@@ -18,6 +18,8 @@ export default function PaginaWebScr({ emp, notify }) {
   const [logoPrev, setLogoPrev] = useState(null)
   const [mapaFile, setMapaFile] = useState(null)
   const [mapaPrev, setMapaPrev] = useState(null)
+  const [vendeFile, setVendeFile] = useState(null)
+  const [vendePrev, setVendePrev] = useState(null)
   const [subdominios, setSubdominios] = useState([])
   const [subSel, setSubSel] = useState(null)
   const s = (k, v) => setF(p => ({ ...p, [k]: v }))
@@ -69,16 +71,23 @@ export default function PaginaWebScr({ emp, notify }) {
     setHeroPrev(sub.hero_url || null)
     setLogoPrev(sub.logo_url || null)
     setMapaPrev(sub.mapa_url || null)
+    setVendePrev(sub.banner_vende_url || null)
     setBannerFile(null)
     setHeroFile(null)
     setLogoFile(null)
     setMapaFile(null)
+    setVendeFile(null)
   }
 
   const onMapa = e => {
     const file = e.target.files?.[0]; if (!file) return
     setMapaFile(file)
     const r = new FileReader(); r.onload = ev => setMapaPrev(ev.target.result); r.readAsDataURL(file)
+  }
+  const onVende = e => {
+    const file = e.target.files?.[0]; if (!file) return
+    setVendeFile(file)
+    const r = new FileReader(); r.onload = ev => setVendePrev(ev.target.result); r.readAsDataURL(file)
   }
 
   const onBanner = e => {
@@ -123,6 +132,12 @@ export default function PaginaWebScr({ emp, notify }) {
         updates.mapa_url = await subirFoto(blob, `mapa_${subSel.subdominio}`)
       } else if (!mapaPrev) {
         updates.mapa_url = null
+      }
+      if (vendeFile) {
+        // GIF animado: subir SIN comprimir para no perder la animación
+        updates.banner_vende_url = await subirFoto(vendeFile, `vende_${subSel.subdominio}`)
+      } else if (!vendePrev) {
+        updates.banner_vende_url = null
       }
       if (!bannerPrev && !bannerFile) updates.banner_url = null
       if (!heroPrev && !heroFile) updates.hero_url = null
@@ -292,6 +307,24 @@ export default function PaginaWebScr({ emp, notify }) {
                 <label style={{ display: 'block', border: '2px dashed ' + G.border, borderRadius: 10, padding: 24, textAlign: 'center', cursor: 'pointer', color: G.muted, fontSize: 13 }}>
                   📷 Subir imagen del mapa
                   <input type="file" accept="image/*" onChange={onMapa} style={{ display: 'none' }} />
+                </label>
+              )}
+            </div>
+
+            {/* BANNER "¿Tienes productos para vender?" */}
+            <div style={{ background: '#fff', borderRadius: 12, padding: 16, marginBottom: 12, border: '1px solid ' + G.border }}>
+              <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>🏷️ Banner "¿Tienes productos para vender?"</p>
+              <p style={{ fontSize: 11, color: G.muted, margin: '0 0 12px' }}>Aparece arriba, junto al carrito. Al tocarlo abre WhatsApp. Puede ser GIF animado.</p>
+              {vendePrev ? (
+                <div style={{ position: 'relative', background: '#faf0f5', borderRadius: 10, padding: 10 }}>
+                  <img src={vendePrev} alt="banner vender" style={{ width: '100%', borderRadius: 6 }} />
+                  <button onClick={() => { setVendePrev(null); setVendeFile(null) }}
+                    style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,0.65)', color: '#fff', border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>Quitar</button>
+                </div>
+              ) : (
+                <label style={{ display: 'block', border: '2px dashed ' + G.border, borderRadius: 10, padding: 24, textAlign: 'center', cursor: 'pointer', color: G.muted, fontSize: 13 }}>
+                  📷 Subir banner (imagen o GIF)
+                  <input type="file" accept="image/*,image/gif" onChange={onVende} style={{ display: 'none' }} />
                 </label>
               )}
             </div>
