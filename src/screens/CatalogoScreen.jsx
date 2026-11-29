@@ -703,7 +703,7 @@ export default function CatalogoScreen(P) {
         {modoSel && <span style={{ display: 'flex', gap: 8 }}><button onClick={selTodos} style={{ background: 'none', border: 'none', color: G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Todos</button><button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, cursor: 'pointer' }}>Ninguno</button></span>}
       </div>
       {/* Pastillas de precios: filtra por precio exacto (según lo ya filtrado) */}
-      {preciosDisp.length > 1 && (
+      {preciosDisp.length > 0 && (
         <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 12px 2px' }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: G.muted, alignSelf: 'center', whiteSpace: 'nowrap' }}>Precio:</span>
           {fPrecio && <button onClick={() => setFPrecio('')} style={{ padding: '5px 12px', borderRadius: 16, border: '1px solid ' + G.border, background: '#fff', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>✕ Todos</button>}
