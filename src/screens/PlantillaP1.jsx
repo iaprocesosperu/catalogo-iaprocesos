@@ -31,16 +31,38 @@ export default function PlantillaP1({
   const [fGenero, setFGenero] = useState('');
   const [fTalla, setFTalla] = useState('');
   const [fColor, setFColor] = useState('');
-  const [fPrecio, setFPrecio] = useState(''); // rango de precio: '' | '0-15' | '15-25' | '25-40' | '40+'
+  const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
 
-  // Rangos de precio fijos (se muestran solo los que tienen productos)
-  const RANGOS_PRECIO = [
-    { k: '0-15', label: 'Hasta S/15', min: 0, max: 15 },
-    { k: '15-25', label: 'S/15 - 25', min: 15, max: 25 },
-    { k: '25-40', label: 'S/25 - 40', min: 25, max: 40 },
-    { k: '40+', label: 'Más de S/40', min: 40, max: Infinity },
-  ];
+  // Rangos de precio AUTOMÁTICOS: toma min/max reales y los divide en tramos redondos.
+  const RANGOS_PRECIO = useMemo(() => {
+    const precios = (Array.isArray(productos) ? productos : [])
+      .map((p) => p.precio_venta ?? p.precio).filter((x) => x != null && !isNaN(x));
+    if (precios.length === 0) return [];
+    const min = Math.min(...precios), max = Math.max(...precios);
+    if (min === max) return []; // todos valen igual → no tiene sentido filtrar por precio
+    // Nº de tramos: 2 si el rango es chico, hasta 4 si es amplio
+    const amplitud = max - min;
+    const nTramos = amplitud <= 10 ? 2 : amplitud <= 30 ? 3 : 4;
+    // Paso redondeado hacia arriba a múltiplo de 5 (más legible)
+    let paso = Math.ceil((amplitud / nTramos) / 5) * 5;
+    if (paso < 1) paso = Math.ceil(amplitud / nTramos) || 1;
+    const rangos = [];
+    let desde = Math.floor(min / 5) * 5; // empezar en múltiplo de 5 por debajo del mínimo
+    let i = 0;
+    while (desde <= max && i < 6) {
+      const hasta = desde + paso;
+      const esUltimo = hasta > max;
+      rangos.push({
+        k: `${desde}-${esUltimo ? 'max' : hasta}`,
+        label: esUltimo ? `Más de S/${desde}` : `S/${desde} - ${hasta}`,
+        min: desde, max: esUltimo ? Infinity : hasta,
+      });
+      desde = hasta; i++;
+    }
+    return rangos;
+  }, [productos]);
+
   const enRango = (precio, k) => {
     const r = RANGOS_PRECIO.find((x) => x.k === k); if (!r) return true;
     return precio >= r.min && precio < r.max;

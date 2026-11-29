@@ -33,13 +33,22 @@ export default function CatalogoScreen(P) {
     ;(vents || []).forEach(v => { if (!v.anulada && v.producto_id && new Date(v.created_at).getTime() >= lim) s.add(v.producto_id) })
     return s
   })()
-  const [f, setF] = useState('')
-  const [fOrigen, setFOrigen] = useState('')
+  // Los filtros se guardan en sessionStorage para no perderlos al editar un producto y volver
+  const FKEY = 'lc_catalogo_filtros'
+  const fGuardados = (() => { try { return JSON.parse(sessionStorage.getItem(FKEY) || '{}') } catch { return {} } })()
+  const [f, setF] = useState(fGuardados.f || '')
+  const [fOrigen, setFOrigen] = useState(fGuardados.fOrigen || '')
+  const [fPrecio, setFPrecio] = useState(fGuardados.fPrecio || '') // filtro rápido por precio exacto
   const [viewerProd, setViewerProd] = useState(null)
   const [fotoCarrito, setFotoCarrito] = useState(null) // índice del item que se está viendo (solo ver fotos)
-  const [ocultarAgotados, setOcultarAgotados] = useState(true)
-  const [verOcultos, setVerOcultos] = useState(false)
-  const [verGenericos, setVerGenericos] = useState(false)
+  const [ocultarAgotados, setOcultarAgotados] = useState(fGuardados.ocultarAgotados !== undefined ? fGuardados.ocultarAgotados : true)
+  const [verOcultos, setVerOcultos] = useState(fGuardados.verOcultos || false)
+  const [verGenericos, setVerGenericos] = useState(fGuardados.verGenericos || false)
+
+  // Persistir filtros cada vez que cambian
+  useEffect(() => {
+    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, ocultarAgotados, verOcultos, verGenericos })) } catch {}
+  }, [f, fOrigen, fPrecio, ocultarAgotados, verOcultos, verGenericos])
 
   // ── Búsqueda visual (foto) ──
   const [bvOpen, setBvOpen] = useState(false)       // menú de foto abierto
@@ -368,7 +377,8 @@ export default function CatalogoScreen(P) {
   const vistaIcono = vista === 'grande' ? '▦' : vista === 'pequeno' ? '▪▪' : '☰'
   const vistaLabel = vista === 'grande' ? 'Grande' : vista === 'pequeno' ? 'Pequeño' : 'Lista'
   const origenesDisp = [...new Set(prods.map(p => p.origenes?.nombre).filter(Boolean))].sort()
-  const fl = prods.filter(p =>
+  // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
+  const flBase = prods.filter(p =>
     (!f || p.nombre?.toLowerCase().includes(f.toLowerCase()) || p.codigo?.toLowerCase().includes(f.toLowerCase())) &&
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
     (verGenericos || !ocultarAgotados || p.cantidad > 0) &&
@@ -376,6 +386,10 @@ export default function CatalogoScreen(P) {
     (verGenericos ? p.es_generico : true) &&
     (!bvIds || bvIds.has(p.id))
   )
+  // Precios distintos presentes en lo filtrado (para las pastillas)
+  const preciosDisp = [...new Set(flBase.map(p => Number(p.precio_venta)).filter(v => !isNaN(v)))].sort((a, b) => a - b)
+  // Filtro final: aplica también el precio exacto elegido
+  const fl = flBase.filter(p => !fPrecio || Number(p.precio_venta) === Number(fPrecio))
 
   // ── Selección múltiple + ZIP fotos ──
   const [modoSel, setModoSel] = useState(false)
@@ -447,6 +461,22 @@ export default function CatalogoScreen(P) {
       await supabase.from('productos').update({ origen_id: parseInt(nuevoOrigen) }).in('id', sel)
       notify(`✅ ${sel.length} movidos a ${oNom}`)
       limpiarSel(); setNuevoOrigen(''); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
+
+  // ── Cambiar precio de venta masivo ──
+  const [pidePrecio, setPidePrecio] = useState(false)
+  const [nuevoPrecio, setNuevoPrecio] = useState('')
+  const cambiarPrecioMasivo = async () => {
+    const precio = parseFloat(nuevoPrecio)
+    if (isNaN(precio) || precio < 0) { notify('Ingresa un precio válido', 'error'); return }
+    if (!confirm(`¿Cambiar el precio de venta de ${sel.length} producto(s) a S/${precio.toFixed(2)}?`)) return
+    setPidePrecio(false); setTrabajando('Actualizando precios...')
+    try {
+      await supabase.from('productos').update({ precio_venta: precio }).in('id', sel)
+      notify(`✅ ${sel.length} producto(s) a S/${precio.toFixed(2)}`)
+      limpiarSel(); setNuevoPrecio(''); await loadAll()
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
@@ -672,6 +702,19 @@ export default function CatalogoScreen(P) {
         <span>{fl.length} productos</span>
         {modoSel && <span style={{ display: 'flex', gap: 8 }}><button onClick={selTodos} style={{ background: 'none', border: 'none', color: G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Todos</button><button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, cursor: 'pointer' }}>Ninguno</button></span>}
       </div>
+      {/* Pastillas de precios: filtra por precio exacto (según lo ya filtrado) */}
+      {preciosDisp.length > 1 && (
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 12px 2px' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: G.muted, alignSelf: 'center', whiteSpace: 'nowrap' }}>Precio:</span>
+          {fPrecio && <button onClick={() => setFPrecio('')} style={{ padding: '5px 12px', borderRadius: 16, border: '1px solid ' + G.border, background: '#fff', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>✕ Todos</button>}
+          {preciosDisp.map(pr => (
+            <button key={pr} onClick={() => setFPrecio(String(pr) === String(fPrecio) ? '' : pr)}
+              style={{ padding: '5px 12px', borderRadius: 16, border: '1px solid ' + (String(pr) === String(fPrecio) ? G.gold : G.border), background: String(pr) === String(fPrecio) ? G.gold : '#fff', color: String(pr) === String(fPrecio) ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
+              S/{pr}
+            </button>
+          ))}
+        </div>
+      )}
       {fl.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 40, color: G.muted }}>
           <p style={{ fontSize: 40 }}>📦</p><p>No hay productos</p>
@@ -746,6 +789,7 @@ export default function CatalogoScreen(P) {
         <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid ' + G.border, padding: 12, boxShadow: '0 -2px 12px rgba(0,0,0,0.12)', zIndex: 50 }}>
           <p style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: G.text, textAlign: 'center' }}>{sel.length} seleccionados</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button onClick={() => { setNuevoPrecio(''); setPidePrecio(true) }} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>💲 Cambiar precio de venta</button>
             <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
             <button onClick={() => { setNuevoOrigen(''); setPideOrigen(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📋 Cambiar origen</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
@@ -991,6 +1035,24 @@ export default function CatalogoScreen(P) {
             </select>
             <button onClick={cambiarOrigen} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Mover</button>
             <button onClick={() => setPideOrigen(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo: cambiar precio de venta masivo */}
+      {pidePrecio && (
+        <div onClick={() => setPidePrecio(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 150, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 360 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>💲 Cambiar precio de venta</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>Nuevo precio para los {sel.length} producto(s) seleccionados:</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+              <span style={{ fontSize: 18, fontWeight: 700, color: G.gold }}>S/</span>
+              <input type="number" step="0.01" min="0" autoFocus value={nuevoPrecio} onChange={e => setNuevoPrecio(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') cambiarPrecioMasivo() }}
+                placeholder="0.00" style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: '1px solid ' + G.border, fontSize: 16, color: G.text }} />
+            </div>
+            <button onClick={cambiarPrecioMasivo} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Aplicar a {sel.length} producto(s)</button>
+            <button onClick={() => setPidePrecio(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
