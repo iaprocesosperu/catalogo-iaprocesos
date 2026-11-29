@@ -26,6 +26,34 @@ export default function PlantillaP1({
   const categorias = Array.isArray(lineas) ? lineas : [];
   const articulos = Array.isArray(productos) ? productos : [];
 
+  // ─── Idioma (solo textos fijos). ?lang=en → inglés ───
+  const lang = (() => {
+    try { return new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'es'; }
+    catch { return 'es'; }
+  })();
+  const T = {
+    es: {
+      buscar: '⌕  Buscar productos...', carrito: 'Carrito', inicio: 'Inicio', visitanos: '📍 Visítanos',
+      comprarCat: 'Compra por categorías', destacados: '✦ Productos destacados', todos: '✦ Todos nuestros productos',
+      todosChip: 'Todos', agregar: '🛒 Agregar', consultar: '📲 Consultar', para: 'PARA', talla: 'TALLA',
+      color: 'COLOR', precio: 'PRECIO', limpiar: '✕ Limpiar filtros', nResultados: (n) => `${n} producto${n !== 1 ? 's' : ''}`,
+      sinResultados: 'No hay productos con ese filtro.', navegar: (i, t) => `${i} de ${t} · usa ‹ › para navegar`,
+      horarios: '🕒 Horarios de atención', contacto: '📞 Contáctanos',
+      benef: [['🚚', 'Tienda física en Caraz', 'Visítanos y encuentra más variedad'], ['🏷️', 'Precios accesibles', 'Para tu hogar y tu familia'], ['🤝', 'Se reciben consignaciones', '']],
+      slogan: 'Variedad, calidad y buenos precios', contactanos: 'Contáctanos', masDe: (v) => `Más de S/${v}`,
+    },
+    en: {
+      buscar: '⌕  Search products...', carrito: 'Cart', inicio: 'Home', visitanos: '📍 Visit us',
+      comprarCat: 'Shop by category', destacados: '✦ Featured products', todos: '✦ All our products',
+      todosChip: 'All', agregar: '🛒 Add', consultar: '📲 Ask', para: 'FOR', talla: 'SIZE',
+      color: 'COLOR', precio: 'PRICE', limpiar: '✕ Clear filters', nResultados: (n) => `${n} product${n !== 1 ? 's' : ''}`,
+      sinResultados: 'No products match that filter.', navegar: (i, t) => `${i} of ${t} · use ‹ › to navigate`,
+      horarios: '🕒 Opening hours', contacto: '📞 Contact us',
+      benef: [['🚚', 'Physical store in Caraz', 'Visit us and find more variety'], ['🏷️', 'Affordable prices', 'For your home and family'], ['🤝', 'We accept consignments', '']],
+      slogan: 'Variety, quality and good prices', contactanos: 'Contact us', masDe: (v) => `Over S/${v}`,
+    },
+  }[lang];
+
   const [busqueda, setBusqueda] = useState('');
   const [lineaSel, setLineaSel] = useState('todas');
   const [fGenero, setFGenero] = useState('');
@@ -55,7 +83,7 @@ export default function PlantillaP1({
       const esUltimo = hasta > max;
       rangos.push({
         k: `${desde}-${esUltimo ? 'max' : hasta}`,
-        label: esUltimo ? `Más de S/${desde}` : `S/${desde} - ${hasta}`,
+        label: esUltimo ? T.masDe(desde) : `S/${desde} - ${hasta}`,
         min: desde, max: esUltimo ? Infinity : hasta,
       });
       desde = hasta; i++;
@@ -182,7 +210,7 @@ export default function PlantillaP1({
             {precio !== undefined && precio !== null && precio !== "" && (
               <span style={{ background: secundario, color: "#74002e", padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
             )}
-            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>🛒 Agregar</button>
+            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{T.agregar}</button>
           </div>
         </div>
       </div>
@@ -216,7 +244,7 @@ export default function PlantillaP1({
               ? <img src={cfg.logo_url} alt={cfg.nombre_tienda || "La Casita del Ahorro"} />
               : <strong style={{ color: primario, fontSize: "22px" }}>{cfg.nombre_tienda || "LA CASITA DEL AHORRO"}</strong>}
           </div>
-          <input className="lc-search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} type="search" placeholder="⌕  Buscar productos..." style={{ outlineColor: primario }} />
+          <input className="lc-search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} type="search" placeholder={T.buscar} style={{ outlineColor: primario }} />
           {cfg.banner_vende_url && (
             <a className="lc-vende" href={`https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent('Hola La Casita del Ahorro! 🛍️ Vi en su página el botón "¿Tienes productos para vender?" y quiero ofrecerles productos para vender / dejar en consignación.')}`}
               target="_blank" rel="noopener noreferrer" style={{ cursor: "pointer", textDecoration: "none" }}>
@@ -224,20 +252,20 @@ export default function PlantillaP1({
             </a>
           )}
           <button className="lc-cart" onClick={onVerCarrito} style={{ background: secundario, border: "none", color: "#74002e", cursor: "pointer", fontWeight: 800, padding: "10px 16px", borderRadius: 25, fontSize: 13, whiteSpace: "nowrap" }}>
-            🛒 {totalItems > 0 ? `${totalItems} · S/ ${Number(totalPrecio).toFixed(2)}` : 'Carrito'}
+            🛒 {totalItems > 0 ? `${totalItems} · S/ ${Number(totalPrecio).toFixed(2)}` : T.carrito}
           </button>
         </header>
 
         <nav style={{ background: `linear-gradient(90deg, ${primario}, #bd004e)`, padding: "12px 4%", display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
           <button onClick={irInicio}
-            style={{ background: lineaSel === 'todas' ? secundario : 'transparent', color: lineaSel === 'todas' ? "#74002e" : '#fff', padding: "9px 25px", borderRadius: "25px", fontWeight: 800, border: 'none', cursor: 'pointer' }}>Inicio</button>
+            style={{ background: lineaSel === 'todas' ? secundario : 'transparent', color: lineaSel === 'todas' ? "#74002e" : '#fff', padding: "9px 25px", borderRadius: "25px", fontWeight: 800, border: 'none', cursor: 'pointer' }}>{T.inicio}</button>
           {hayCategorias && categoriasActivas.map((linea, index) => (
             <button key={linea.id || index} onClick={() => setLineaSel(linea.id)}
               style={{ color: String(lineaSel) === String(linea.id) ? "#74002e" : "#fff", background: String(lineaSel) === String(linea.id) ? secundario : 'transparent', fontWeight: 600, padding: "8px 14px", fontSize: "14px", border: 'none', borderRadius: 25, cursor: 'pointer' }}>
               {linea.icono ? linea.icono + ' ' : ''}{nombreLinea(linea)}
             </button>
           ))}
-          <a href="#visitanos" style={{ color: '#fff', fontWeight: 600, padding: "8px 14px", fontSize: "14px", textDecoration: 'none' }}>📍 Visítanos</a>
+          <a href="#visitanos" style={{ color: '#fff', fontWeight: 600, padding: "8px 14px", fontSize: "14px", textDecoration: 'none' }}>{T.visitanos}</a>
         </nav>
       </div>
 
@@ -254,8 +282,8 @@ export default function PlantillaP1({
           <img className="lc-banner" src={cfg.hero_url} alt={cfg.nombre_tienda || "La Casita del Ahorro"} />
         ) : (
           <div style={{ width: "100%", minHeight: "240px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "30px 6%", textAlign: "center", background: `linear-gradient(120deg, ${primario}, #bd004e)` }}>
-            <h1 style={{ color: "#fff", fontSize: "clamp(26px,4vw,44px)", fontWeight: 900, margin: 0 }}>{cfg.slogan || "Variedad, calidad y buenos precios"}</h1>
-            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ marginTop: 20, background: "#fff", color: primario, padding: "12px 26px", borderRadius: "50px", fontWeight: 900, fontSize: "15px", textDecoration: "none" }}>📲 {whatsapp || "Contáctanos"}</a>
+            <h1 style={{ color: "#fff", fontSize: "clamp(26px,4vw,44px)", fontWeight: 900, margin: 0 }}>{cfg.slogan || T.slogan}</h1>
+            <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ marginTop: 20, background: "#fff", color: primario, padding: "12px 26px", borderRadius: "50px", fontWeight: 900, fontSize: "15px", textDecoration: "none" }}>📲 {whatsapp || T.contactanos}</a>
           </div>
         )}
       </section>
@@ -263,7 +291,7 @@ export default function PlantillaP1({
       {/* ══ COMPRA POR CATEGORÍAS (solo si hay 2+ líneas) ══ */}
       {hayCategorias && (
         <section style={{ padding: "25px 4%" }}>
-          <h2 style={{ textAlign: "center", color: primario, fontSize: "25px", margin: "0 0 22px" }}>Compra por categorías</h2>
+          <h2 style={{ textAlign: "center", color: primario, fontSize: "25px", margin: "0 0 22px" }}>{T.comprarCat}</h2>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "12px" }}>
             {categoriasActivas.map((linea, index) => (
               <div key={linea.id || index} onClick={() => { setLineaSel(linea.id); window.scrollTo({ top: 9999, behavior: 'smooth' }); }}
@@ -286,7 +314,7 @@ export default function PlantillaP1({
         }
       `}</style>
       <section className="lc-benef">
-        {[["🚚", "Tienda física en Caraz", "Visítanos y encuentra más variedad"], ["🏷️", "Precios accesibles", "Para tu hogar y tu familia"], ["🤝", "Se reciben consignaciones", ""]].map((item, index) => (
+        {T.benef.map((item, index) => (
           <div key={index} className="lc-benef-item">
             <span style={{ color: primario, fontSize: "28px" }}>{item[0]}</span>
             <div><strong style={{ color: primario, fontSize: "14px" }}>{item[1]}</strong>{item[2] && <div style={{ fontSize: "12px", color: "#666" }}>{item[2]}</div>}</div>
@@ -297,7 +325,7 @@ export default function PlantillaP1({
       {/* ══ DESTACADOS ══ */}
       {destacados.length > 0 && (
         <section style={{ padding: "0 4% 30px" }}>
-          <h2 style={{ color: primario, fontSize: "26px", margin: "0 0 18px", fontStyle: "italic" }}>✦ Productos destacados</h2>
+          <h2 style={{ color: primario, fontSize: "26px", margin: "0 0 18px", fontStyle: "italic" }}>{T.destacados}</h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "15px", justifyContent: "center" }}>
             {destacados.map((p, i) => renderProducto(p, i))}
           </div>
@@ -306,12 +334,12 @@ export default function PlantillaP1({
 
       {/* ══ TODOS LOS PRODUCTOS + FILTROS ══ */}
       <section style={{ padding: "0 4% 40px", background: "#fffafd" }}>
-        <h2 style={{ color: primario, fontSize: "26px", fontStyle: "italic" }}>✦ Todos nuestros productos</h2>
+        <h2 style={{ color: primario, fontSize: "26px", fontStyle: "italic" }}>{T.todos}</h2>
 
         {/* Chips de línea */}
         {hayCategorias && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "9px", marginBottom: "14px" }}>
-            <span onClick={() => setLineaSel('todas')} style={{ ...boton, padding: "9px 25px", background: lineaSel === 'todas' ? primario : '#fff0f5', color: lineaSel === 'todas' ? '#fff' : '#760035' }}>Todos</span>
+            <span onClick={() => setLineaSel('todas')} style={{ ...boton, padding: "9px 25px", background: lineaSel === 'todas' ? primario : '#fff0f5', color: lineaSel === 'todas' ? '#fff' : '#760035' }}>{T.todosChip}</span>
             {categoriasActivas.map((linea, index) => (
               <span key={linea.id || index} onClick={() => setLineaSel(linea.id)}
                 style={{ background: String(lineaSel) === String(linea.id) ? primario : "#fff0f5", color: String(lineaSel) === String(linea.id) ? '#fff' : "#760035", padding: "9px 20px", borderRadius: "25px", fontSize: "13px", cursor: 'pointer' }}>
@@ -325,44 +353,44 @@ export default function PlantillaP1({
         <div style={{ background: "#fff", border: "1px solid #f3dce5", borderRadius: 16, padding: "12px 14px", marginBottom: 20, display: "flex", flexDirection: "column", gap: 10 }}>
           {opciones.generos.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>PARA</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.para}</span>
               {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
             </div>
           )}
           {opciones.tallas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>TALLA</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.talla}</span>
               {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}
             </div>
           )}
           {opciones.colores.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>COLOR</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.color}</span>
               {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
             </div>
           )}
           {opciones.rangos.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>PRECIO</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.precio}</span>
               {opciones.rangos.map((r) => <span key={r.k} onClick={() => setFPrecio(fPrecio === r.k ? '' : r.k)} style={chipFiltro(fPrecio === r.k)}>{r.label}</span>)}
             </div>
           )}
           {hayFiltros && (
-            <div><span onClick={limpiarFiltros} style={{ fontSize: 12, color: primario, cursor: "pointer", fontWeight: 700, textDecoration: "underline" }}>✕ Limpiar filtros</span></div>
+            <div><span onClick={limpiarFiltros} style={{ fontSize: 12, color: primario, cursor: "pointer", fontWeight: 700, textDecoration: "underline" }}>{T.limpiar}</span></div>
           )}
         </div>
 
-        <p style={{ fontSize: 13, color: "#999", margin: "0 0 14px" }}>{filtrados.length} producto{filtrados.length !== 1 ? 's' : ''}</p>
+        <p style={{ fontSize: 13, color: "#999", margin: "0 0 14px" }}>{T.nResultados(filtrados.length)}</p>
 
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "15px" }}>
           {filtrados.map((p, i) => renderProducto(p, i))}
         </div>
-        {filtrados.length === 0 && <p style={{ textAlign: "center", padding: "35px", color: "#888" }}>No hay productos con ese filtro.</p>}
+        {filtrados.length === 0 && <p style={{ textAlign: "center", padding: "35px", color: "#888" }}>{T.sinResultados}</p>}
       </section>
 
       {/* ══ VISÍTANOS (mapa + horarios + contacto) ══ */}
       <section id="visitanos" style={{ padding: "40px 4%", background: "#fff" }}>
-        <h2 style={{ textAlign: "center", color: primario, fontSize: "26px", margin: "0 0 24px", fontWeight: 900 }}>📍 Visítanos</h2>
+        <h2 style={{ textAlign: "center", color: primario, fontSize: "26px", margin: "0 0 24px", fontWeight: 900 }}>{T.visitanos}</h2>
         <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 24, alignItems: "stretch" }}>
           <div style={{ flex: "1 1 320px", minHeight: 240 }}>
             {cfg.mapa_url
@@ -371,13 +399,13 @@ export default function PlantillaP1({
           </div>
           <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 16 }}>
             <div style={{ background: "#fff0f5", borderRadius: 18, padding: "20px 22px", border: "1px solid #f9e0e9" }}>
-              <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>🕒 Horarios de atención</p>
+              <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.horarios}</p>
               <p style={{ margin: 0, color: "#5a4650", fontSize: 15, lineHeight: 1.7, whiteSpace: "pre-line" }}>
                 {cfg.horarios || "Miércoles, Sábados, Domingos y Feriados\n12:00 pm a 8:00 pm"}
               </p>
             </div>
             <div style={{ background: "#fff0f5", borderRadius: 18, padding: "20px 22px", border: "1px solid #f9e0e9" }}>
-              <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>📞 Contáctanos</p>
+              <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.contacto}</p>
               {cfg.direccion && <p style={{ margin: "0 0 10px", color: "#5a4650", fontSize: 14 }}>📍 {cfg.direccion}</p>}
               {whatsapp && (
                 <a href={whatsappUrl} target="_blank" rel="noopener noreferrer"
@@ -446,10 +474,10 @@ export default function PlantillaP1({
                 </div>
                 {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
                 <div style={{ display: "flex", gap: 10, marginTop: "auto", flexWrap: "wrap", paddingTop: 8 }}>
-                  <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>🛒 Agregar</button>
-                  <a href={waProducto(prodModal)} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>📲 Consultar</a>
+                  <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>{T.agregar}</button>
+                  <a href={waProducto(prodModal)} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>
                 </div>
-                {total > 1 && idx >= 0 && <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", margin: "4px 0 0" }}>{idx + 1} de {total} · usa ‹ › para navegar</p>}
+                {total > 1 && idx >= 0 && <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", margin: "4px 0 0" }}>{T.navegar(idx + 1, total)}</p>}
               </div>
             </div>
           </div>
