@@ -63,6 +63,30 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
     if (delivery && !direccion.trim()) { alert('Ingresa tu dirección de entrega'); return }
     setEnviando(true)
     try {
+      // ─── VALIDACIÓN DE STOCK EN VIVO ───
+      // Reconsultamos el stock real de cada producto justo antes de enviar,
+      // por si se vendió en tienda mientras el cliente navegaba.
+      const ids = carrito.map(i => i.id).filter(Boolean)
+      if (ids.length) {
+        const { data: stockActual } = await supabase.from('productos')
+          .select('id, nombre, codigo, cantidad, activo, oculto, mostrar_en_web').in('id', ids)
+        const porId = Object.fromEntries((stockActual || []).map(p => [p.id, p]))
+        const sinStock = []
+        for (const item of carrito) {
+          const p = porId[item.id]
+          const disp = p ? (p.cantidad || 0) : 0
+          const noDisponible = !p || p.activo === false || p.oculto === true || p.mostrar_en_web === false
+          if (noDisponible || disp < item.cantidad) {
+            sinStock.push(`• ${item.nombre}${item.codigo ? ' (#' + item.codigo + ')' : ''}: ${disp <= 0 || noDisponible ? 'ya no disponible' : 'solo quedan ' + disp}`)
+          }
+        }
+        if (sinStock.length) {
+          setEnviando(false)
+          alert('⚠️ Algunos productos cambiaron de disponibilidad:\n\n' + sinStock.join('\n') + '\n\nPor favor ajusta tu carrito antes de enviar el pedido.')
+          return
+        }
+      }
+
       // Subir fotos comprobante
       const urlsFotos = []
       for (const f of fotos) {

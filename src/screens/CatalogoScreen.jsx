@@ -780,6 +780,11 @@ export default function CatalogoScreen(P) {
                 <button onClick={() => setNavIdx(i => Math.max(0, i - 1))} disabled={navIdx === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx === 0 ? '#f5f5f5' : '#fff', color: navIdx === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
                 <button onClick={() => setNavIdx(i => Math.min(fl.length - 1, i + 1))} disabled={navIdx >= fl.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx >= fl.length - 1 ? '#f5f5f5' : '#fff', color: navIdx >= fl.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx >= fl.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
               </div>
+              <button onClick={async () => { if ((navProd.cantidad || 0) <= 0) { notify('Sin stock', 'error'); return } await agregarAlCarrito(navProd); cerrarNav(); notify('🛒 Agregado al carrito'); }}
+                disabled={(navProd.cantidad || 0) <= 0}
+                style={{ width: '100%', padding: 14, marginTop: 10, borderRadius: 10, border: 'none', background: (navProd.cantidad || 0) <= 0 ? '#ccc' : G.ok, color: '#fff', fontSize: 15, fontWeight: 800, cursor: (navProd.cantidad || 0) <= 0 ? 'default' : 'pointer' }}>
+                🛒 {(navProd.cantidad || 0) <= 0 ? 'Sin stock' : 'Vender (agregar al carrito)'}
+              </button>
               <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar para ZIP'}</button>
               {sel.length > 0 && (
                 <button onClick={() => setPideTipo(true)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>📦 Descargar ZIP ({sel.length})</button>

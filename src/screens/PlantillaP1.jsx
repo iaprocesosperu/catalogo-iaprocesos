@@ -31,7 +31,20 @@ export default function PlantillaP1({
   const [fGenero, setFGenero] = useState('');
   const [fTalla, setFTalla] = useState('');
   const [fColor, setFColor] = useState('');
+  const [fPrecio, setFPrecio] = useState(''); // rango de precio: '' | '0-15' | '15-25' | '25-40' | '40+'
   const [prodModal, setProdModal] = useState(null);
+
+  // Rangos de precio fijos (se muestran solo los que tienen productos)
+  const RANGOS_PRECIO = [
+    { k: '0-15', label: 'Hasta S/15', min: 0, max: 15 },
+    { k: '15-25', label: 'S/15 - 25', min: 15, max: 25 },
+    { k: '25-40', label: 'S/25 - 40', min: 25, max: 40 },
+    { k: '40+', label: 'Más de S/40', min: 40, max: Infinity },
+  ];
+  const enRango = (precio, k) => {
+    const r = RANGOS_PRECIO.find((x) => x.k === k); if (!r) return true;
+    return precio >= r.min && precio < r.max;
+  };
 
   const primario = cfg.color_primario || "#e5005b";
   const secundario = cfg.color_secundario || "#ffcf00";
@@ -69,10 +82,12 @@ export default function PlantillaP1({
     const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
     articulos.forEach((p) => { add(g, generoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
+    const rangos = RANGOS_PRECIO.filter((r) => articulos.some((p) => { const pr = precioProducto(p); return pr != null && pr >= r.min && pr < r.max; }));
     return {
       generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
       tallas: arr(t, 12),
       colores: arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
+      rangos,
     };
   }, [articulos]);
 
@@ -83,13 +98,14 @@ export default function PlantillaP1({
       if (fGenero && generoDe(p) !== fGenero) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
       if (fColor && p.color !== fColor) return false;
+      if (fPrecio && !enRango(precioProducto(p) ?? -1, fPrecio)) return false;
       if (busqueda) {
         const t = busqueda.toLowerCase();
         if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
       }
       return true;
     });
-  }, [articulos, lineaSel, fGenero, fTalla, fColor, busqueda]);
+  }, [articulos, lineaSel, fGenero, fTalla, fColor, fPrecio, busqueda]);
 
   // Destacados: los marcados; si no hay ninguno, los primeros 4 con foto
   const destacados = useMemo(() => {
@@ -99,11 +115,11 @@ export default function PlantillaP1({
   }, [articulos]);
 
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
-  const hayFiltros = fGenero || fTalla || fColor;
-  const limpiarFiltros = () => { setFGenero(''); setFTalla(''); setFColor(''); };
+  const hayFiltros = fGenero || fTalla || fColor || fPrecio;
+  const limpiarFiltros = () => { setFGenero(''); setFTalla(''); setFColor(''); setFPrecio(''); };
   // "Inicio": deja la página como recién entrada (sin filtros, sin búsqueda, arriba)
   const irInicio = () => {
-    setLineaSel('todas'); setFGenero(''); setFTalla(''); setFColor(''); setBusqueda(''); setProdModal(null);
+    setLineaSel('todas'); setFGenero(''); setFTalla(''); setFColor(''); setFPrecio(''); setBusqueda(''); setProdModal(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -292,6 +308,12 @@ export default function PlantillaP1({
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>COLOR</span>
               {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
+            </div>
+          )}
+          {opciones.rangos.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>PRECIO</span>
+              {opciones.rangos.map((r) => <span key={r.k} onClick={() => setFPrecio(fPrecio === r.k ? '' : r.k)} style={chipFiltro(fPrecio === r.k)}>{r.label}</span>)}
             </div>
           )}
           {hayFiltros && (

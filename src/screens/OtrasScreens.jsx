@@ -474,6 +474,12 @@ export function OrigenesScr(P) {
   }
 
   const eliminar = async id => { if (!confirm('¿Eliminar?')) return; await supabase.from('origenes').update({ activo: false }).eq('id', id); notify('Eliminado'); await loadAll() }
+  const toggleRevisado = async (o) => {
+    const nuevo = !(o.revisado === true)
+    const { error } = await supabase.from('origenes').update({ revisado: nuevo }).eq('id', o.id)
+    if (error) { notify('No se pudo actualizar: ' + error.message, 'error'); return }
+    notify(nuevo ? '✅ Marcado como revisado' : 'Marcado como no revisado'); await loadAll()
+  }
   // Filtros
   const orisF = oris.filter(o => {
     if (buscarOri && !((o.nombre || '').toLowerCase().includes(buscarOri.toLowerCase()))) return false
@@ -636,7 +642,11 @@ export function OrigenesScr(P) {
                     {o.observaciones && <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>{o.observaciones}</p>}
                     <p style={{ fontSize: 9, color: G.gold, margin: '2px 0 0' }}>👆 Toca para ver detalle</p>
                   </div>
-                  <div style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
+                  <div style={{ display: 'flex', gap: 4, marginLeft: 8, alignItems: 'center' }}>
+                    <button onClick={() => toggleRevisado(o)} title={o.revisado ? 'Revisado' : 'No revisado'}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: '1px solid ' + (o.revisado ? G.ok : G.border), background: o.revisado ? '#D1FAE5' : '#fff', color: o.revisado ? '#065F46' : G.muted, borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10, fontWeight: 700 }}>
+                      {o.revisado ? '✓ Revisado' : '○ Revisar'}
+                    </button>
                     <button onClick={() => editar(o)} style={{ background: G.goldSf, color: G.goldDk, border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10 }}>Editar</button>
                     <button onClick={() => eliminar(o.id)} style={{ background: '#FEE2E2', color: G.err, border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10 }}>🗑</button>
                   </div>
@@ -1717,27 +1727,45 @@ export function PedidosScr(P) {
   const [entregado, setEntregado] = useState(null) // true/false
   const [procesando, setProcesando] = useState(false)
 
+  const [verProducto, setVerProducto] = useState(null) // producto a visualizar
+
   const cargarPedidos = async () => {
     const { data } = await supabase.from('pedidos').select('*').eq('empresa_id', eid).order('created_at', { ascending: false })
-    setPedidos(data || []); setCargando(false)
+    const peds = data || []
+    // Cargar items (código + producto) de los pedidos tipo carrito
+    const idsCarrito = peds.filter(p => p.tipo_pedido === 'carrito').map(p => p.id)
+    let itemsPorPedido = {}
+    if (idsCarrito.length) {
+      const { data: its } = await supabase.from('pedido_items')
+        .select('pedido_id, producto_id, codigo, nombre, cantidad').in('pedido_id', idsCarrito)
+      for (const it of (its || [])) {
+        (itemsPorPedido[it.pedido_id] = itemsPorPedido[it.pedido_id] || []).push(it)
+      }
+    }
+    setPedidos(peds.map(p => ({ ...p, _items: itemsPorPedido[p.id] || null })))
+    setCargando(false)
   }
 
   useEffect(() => { cargarPedidos() }, [])
 
-  /* ── Descontar stock de un producto ── */
+  // Abrir la ficha de un producto por código o id (para ver la prenda)
+  const abrirProducto = async ({ codigo, producto_id }) => {
+    let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre)').eq('empresa_id', eid)
+    const { data } = producto_id
+      ? await q.eq('id', producto_id).maybeSingle()
+      : await q.eq('codigo', codigo).maybeSingle()
+    if (data) setVerProducto(data)
+    else notify('Producto no encontrado (quizás fue eliminado)', 'error')
+  }
+
+  /* ── Descontar stock de un producto (ATÓMICO, con candado) ── */
   const descontarStock = async (productoId, cantidad) => {
-    const { data: prod } = await supabase.from('productos').select('cantidad, equivalente_granel, origen_id').eq('id', productoId).single()
+    const { data: prod } = await supabase.from('productos').select('equivalente_granel, origen_id').eq('id', productoId).single()
     if (!prod) return
     if (prod.equivalente_granel && prod.origen_id) {
-      // Granel: descontar del origen
-      const { data: origen } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
-      if (origen) {
-        const nuevo = (origen.stock_granel || 0) - (prod.equivalente_granel * cantidad)
-        await supabase.from('origenes').update({ stock_granel: nuevo }).eq('id', prod.origen_id)
-      }
+      await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: prod.equivalente_granel * cantidad })
     } else {
-      // Normal: descontar del producto
-      await supabase.from('productos').update({ cantidad: Math.max(0, (prod.cantidad || 0) - cantidad) }).eq('id', productoId)
+      await supabase.rpc('descontar_stock_producto', { p_producto_id: productoId, p_cantidad: cantidad })
     }
   }
 
@@ -1823,6 +1851,29 @@ export function PedidosScr(P) {
         </div>
       )}
 
+      {/* Visor de producto (desde el link del pedido) */}
+      {verProducto && (
+        <div onClick={() => setVerProducto(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, maxWidth: 380, width: '100%', overflow: 'hidden', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ background: '#fafafa', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 240, position: 'relative' }}>
+              {verProducto.foto_url ? <img src={verProducto.foto_url} alt="" style={{ width: '100%', maxHeight: 320, objectFit: 'contain' }} /> : <span style={{ fontSize: 60, opacity: .3 }}>📦</span>}
+              <button onClick={() => setVerProducto(null)} style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,.5)', color: '#fff', border: 'none', borderRadius: 20, width: 32, height: 32, cursor: 'pointer', fontSize: 16 }}>✕</button>
+              {verProducto.codigo && <span style={{ position: 'absolute', top: 10, left: 10, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 12 }}>#{verProducto.codigo}</span>}
+            </div>
+            <div style={{ padding: 18 }}>
+              <h3 style={{ margin: '0 0 6px', fontSize: 17, fontWeight: 800 }}>{verProducto.nombre}</h3>
+              <p style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 900, color: G.gold }}>S/{verProducto.precio_venta}</p>
+              <p style={{ margin: 0, fontSize: 12, color: G.muted }}>
+                Stock: <strong style={{ color: (verProducto.cantidad || 0) > 0 ? G.ok : G.err }}>{verProducto.cantidad || 0}</strong>
+                {verProducto.color ? ' · ' + verProducto.color : ''}
+                {verProducto.atributos?.talla ? ' · T:' + verProducto.atributos.talla : ''}
+                {verProducto.lineas?.nombre ? ' · ' + verProducto.lineas.nombre : ''}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal confirmación */}
       {modalConfirm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
@@ -1882,7 +1933,27 @@ export function PedidosScr(P) {
               </div>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
                 <div style={{ flex: 1 }}>
-                  <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>{p.nombre_producto}</p>
+                  {p._items && p._items.length ? (
+                    // Pedido tipo carrito: lista cada producto con su código y link
+                    p._items.map((it, i) => (
+                      <p key={i} style={{ fontSize: 12, fontWeight: 600, margin: '0 0 2px' }}>
+                        {it.codigo && <span style={{ color: G.muted, fontWeight: 700 }}>#{it.codigo} </span>}
+                        <span onClick={() => abrirProducto({ codigo: it.codigo, producto_id: it.producto_id })}
+                          style={{ color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>
+                          {it.cantidad}x {it.nombre}
+                        </span>
+                      </p>
+                    ))
+                  ) : (
+                    // Pedido individual
+                    <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>
+                      {p.codigo_producto && <span style={{ color: G.muted, fontWeight: 700 }}>#{p.codigo_producto} </span>}
+                      <span onClick={() => abrirProducto({ codigo: p.codigo_producto, producto_id: p.producto_id })}
+                        style={{ color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>
+                        {p.nombre_producto}
+                      </span>
+                    </p>
+                  )}
                   <p style={{ fontSize: 11, color: G.gold, fontWeight: 700, margin: '2px 0 0' }}>S/{p.total_pedido || p.precio_venta}</p>
                   {p.delivery && <p style={{ fontSize: 10, color: G.muted, margin: '2px 0 0' }}>🛵 {p.distrito}, {p.provincia} — {p.direccion_delivery}</p>}
                   {p.nota && <p style={{ fontSize: 10, color: G.muted, margin: '2px 0 0' }}>{p.nota}</p>}
@@ -2599,6 +2670,7 @@ export function ReporteOrigenesScr(P) {
         return {
           origen_id: o.id,
           origen: o.nombre,
+          revisado: o.revisado === true,
           num_productos: reg.count,
           proveedor_id: o.proveedor_id || null,
           proveedor: o.proveedor_id ? (provName[o.proveedor_id] || '') : '',
@@ -2658,6 +2730,19 @@ export function ReporteOrigenesScr(P) {
     setScr('origenes')
   }
 
+  // ── Cambiar "Revisado" del origen (check) ──
+  const toggleRevisado = async (row) => {
+    const nuevo = !row.revisado
+    setRows(rs => rs.map(r => r.origen_id === row.origen_id ? { ...r, revisado: nuevo } : r))
+    const { error } = await supabase.from('origenes').update({ revisado: nuevo }).eq('id', row.origen_id)
+    if (error) {
+      setRows(rs => rs.map(r => r.origen_id === row.origen_id ? { ...r, revisado: !nuevo } : r))
+      notify('No se pudo actualizar: ' + error.message, 'error')
+    } else {
+      notify(nuevo ? '✅ Marcado como revisado' : 'Marcado como no revisado')
+    }
+  }
+
   // ── Visor de VENDIDOS de un origen ──
   const [popVen, setPopVen] = useState(null) // {nombre}
   const [popVenList, setPopVenList] = useState([])
@@ -2690,9 +2775,9 @@ export function ReporteOrigenesScr(P) {
   }), { und_declaradas: 0, und_registradas: 0, inv_declarada: 0, und_vendidas: 0, vendido_soles: 0, costo_recuperado: 0 })
 
   const exportar = () => {
-    const aoa = [['Origen', 'Proveedor', 'Und declaradas', 'Und registradas', 'Costo unit', 'Inversion declarada', 'Und vendidas', 'Vendido S/', 'Costo recuperado']]
-    visibles.forEach(r => aoa.push([r.origen, r.proveedor, r.und_declaradas, r.und_registradas, r.costo_unit, r.inv_declarada, r.und_vendidas, r.vendido_soles, r.costo_recuperado]))
-    aoa.push(['TOTAL', '', tot.und_declaradas, tot.und_registradas, '', tot.inv_declarada, tot.und_vendidas, tot.vendido_soles, tot.costo_recuperado])
+    const aoa = [['Revisado', 'Origen', 'Proveedor', 'Und declaradas', 'Und registradas', 'Costo unit', 'Inversion declarada', 'Und vendidas', 'Vendido S/', 'Costo recuperado']]
+    visibles.forEach(r => aoa.push([r.revisado ? 'Sí' : 'No', r.origen, r.proveedor, r.und_declaradas, r.und_registradas, r.costo_unit, r.inv_declarada, r.und_vendidas, r.vendido_soles, r.costo_recuperado]))
+    aoa.push(['', 'TOTAL', '', tot.und_declaradas, tot.und_registradas, '', tot.inv_declarada, tot.und_vendidas, tot.vendido_soles, tot.costo_recuperado])
     const ws = XLSX.utils.aoa_to_sheet(aoa)
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Reporte Origenes')
@@ -2745,6 +2830,7 @@ export function ReporteOrigenesScr(P) {
             <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 720 }}>
               <thead>
                 <tr>
+                  <th style={{ ...thS, textAlign: 'center' }}>Rev.</th>
                   <th style={thS}>Origen</th>
                   <th style={thS}>Proveedor</th>
                   <th style={{ ...thS, ...num }}>Und decl.</th>
@@ -2758,7 +2844,13 @@ export function ReporteOrigenesScr(P) {
               </thead>
               <tbody>
                 {visibles.map((r, i) => (
-                  <tr key={i}>
+                  <tr key={i} style={{ background: r.revisado ? '#F0FDF4' : 'transparent' }}>
+                    <td style={{ ...tdS, textAlign: 'center' }}>
+                      <span onClick={() => toggleRevisado(r)} title={r.revisado ? 'Revisado (clic para desmarcar)' : 'No revisado (clic para marcar)'}
+                        style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6, border: '2px solid ' + (r.revisado ? G.ok : G.border), background: r.revisado ? G.ok : '#fff', color: '#fff', fontSize: 14, fontWeight: 900 }}>
+                        {r.revisado ? '✓' : ''}
+                      </span>
+                    </td>
                     <td style={tdS}><span onClick={() => editarOrigen(r)} style={{ color: G.gold, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>{r.origen}</span></td>
                     <td style={tdS}>{r.proveedor || '—'}</td>
                     <td style={{ ...tdS, ...num }}>{r.und_declaradas}</td>
@@ -2777,6 +2869,7 @@ export function ReporteOrigenesScr(P) {
               </tbody>
               <tfoot>
                 <tr style={{ background: G.goldLt, fontWeight: 800 }}>
+                  <td style={tdS}></td>
                   <td style={{ ...tdS, fontWeight: 800 }}>TOTAL</td>
                   <td style={tdS}></td>
                   <td style={{ ...tdS, ...num, fontWeight: 800 }}>{tot.und_declaradas}</td>

@@ -50,6 +50,22 @@ export default function VentaScreen(P) {
       if (fotoYape) { const blob = await comprimirImagen(fotoYape, 600); foto_yape_url = await subirFoto(blob, 'yape_' + Date.now()) }
       let provId = null
       if (prod.origen_id) { const { data: og } = await supabase.from('origenes').select('proveedor_id').eq('id', prod.origen_id).single(); provId = og?.proveedor_id || null }
+
+      // ─── 1) DESCUENTO ATÓMICO DE STOCK (seguro de concurrencia) — ANTES de registrar la venta ───
+      // Funciones RPC que descuentan "solo si hay suficiente", con candado en la BD.
+      // Si falla (sin stock), NO se registra la venta → nunca queda stock negativo ni venta fantasma.
+      if (prod.equivalente_granel && prod.origen_id) {
+        const descuento = prod.equivalente_granel * cant
+        const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: descuento })
+        if (eStock) throw eStock
+        if (ok === false) { notify('El stock del origen cambió y ya no alcanza. Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
+      } else {
+        const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_producto', { p_producto_id: prod.id, p_cantidad: cant })
+        if (eStock) throw eStock
+        if (ok === false) { notify('El stock cambió (otra caja o la web). Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
+      }
+
+      // ─── 2) Registrar la venta (el stock ya se descontó con candado) ───
       await supabase.from('ventas').insert({
         empresa_id: eid, producto_id: prod.id, cliente_id: cliId || null,
         codigo_producto: prod.codigo, nombre_producto: prod.nombre,
@@ -57,14 +73,6 @@ export default function VentaScreen(P) {
         cantidad: cant, total, metodo_pago: metodo, tipo_entrega: entrega, foto_yape: foto_yape_url, nota,
         estado: 'entregado', costo_devuelto: costoDev, proveedor_id: provId, origen_id: prod.origen_id || null
       })
-      // Descuento de stock: granel descuenta del origen, normal descuenta del producto
-      if (prod.equivalente_granel && prod.origen_id) {
-        const descuento = prod.equivalente_granel * cant
-        const { data: origen } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
-        if (origen) await supabase.from('origenes').update({ stock_granel: (origen.stock_granel || 0) - descuento }).eq('id', prod.origen_id)
-      } else {
-        await supabase.from('productos').update({ cantidad: prod.cantidad - cant }).eq('id', prod.id)
-      }
       notify('¡Venta registrada! S/' + total.toFixed(2)); await loadAll(); setScr('catalogo')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setSaving(false)
