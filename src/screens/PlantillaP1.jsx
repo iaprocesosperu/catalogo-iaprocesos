@@ -194,17 +194,20 @@ export default function PlantillaP1({
 
       {/* ══ CABECERA + NAV (fijos) ══ */}
       <style>{`
-        .lc-header { background:#fff; padding:12px 4%; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+        .lc-header { background:#fff; padding:10px 4%; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
         .lc-logo { display:flex; align-items:center; }
-        .lc-logo img { width:220px; max-width:100%; height:55px; object-fit:contain; }
-        .lc-search { flex:1 1 200px; max-width:360px; padding:12px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
+        .lc-logo img { width:200px; max-width:100%; height:48px; object-fit:contain; }
+        .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
+        .lc-vende { flex:0 1 auto; display:flex; align-items:center; }
+        .lc-vende img { height:52px; width:auto; max-width:100%; object-fit:contain; display:block; }
         @media (max-width:640px){
           .lc-header { justify-content:center; }
           .lc-logo { width:100%; justify-content:center; }
-          .lc-logo img { height:46px; }
+          .lc-logo img { height:44px; }
           .lc-search { flex:1 1 auto; max-width:none; }
           .lc-cart { flex:0 0 auto; }
-          .lc-vende { order:3; width:100% !important; max-width:420px !important; min-width:0 !important; justify-content:center; }
+          .lc-vende { order:3; width:100%; justify-content:center; }
+          .lc-vende img { height:auto; width:100%; max-width:360px; }
         }
       `}</style>
       <div style={{ position: "sticky", top: 0, zIndex: 100, boxShadow: "0 2px 10px rgba(0,0,0,.08)" }}>
@@ -217,8 +220,8 @@ export default function PlantillaP1({
           <input className="lc-search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} type="search" placeholder="⌕  Buscar productos..." style={{ outlineColor: primario }} />
           {cfg.banner_vende_url && (
             <a className="lc-vende" href={`https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent('Hola La Casita del Ahorro! 🛍️ Vi en su página el botón "¿Tienes productos para vender?" y quiero ofrecerles productos para vender / dejar en consignación.')}`}
-              target="_blank" rel="noopener noreferrer" style={{ flex: "1 1 280px", maxWidth: 420, minWidth: 220, cursor: "pointer", display: "flex", alignItems: "center" }}>
-              <img src={cfg.banner_vende_url} alt="¿Tienes productos para vender? Click aquí" style={{ width: "100%", height: "auto", objectFit: "contain", display: "block" }} />
+              target="_blank" rel="noopener noreferrer" style={{ cursor: "pointer", textDecoration: "none" }}>
+              <img src={cfg.banner_vende_url} alt="¿Tienes productos para vender? Click aquí" />
             </a>
           )}
           <button className="lc-cart" onClick={onVerCarrito} style={{ background: secundario, border: "none", color: "#74002e", cursor: "pointer", fontWeight: 800, padding: "10px 16px", borderRadius: 25, fontSize: 13, whiteSpace: "nowrap" }}>
