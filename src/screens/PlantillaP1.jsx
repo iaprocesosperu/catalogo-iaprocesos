@@ -198,16 +198,15 @@ export default function PlantillaP1({
         .lc-logo { display:flex; align-items:center; }
         .lc-logo img { width:200px; max-width:100%; height:48px; object-fit:contain; }
         .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
-        .lc-vende { flex:0 1 auto; display:flex; align-items:center; }
-        .lc-vende img { height:52px; width:auto; max-width:100%; object-fit:contain; display:block; }
+        .lc-vende { flex:1 1 260px; max-width:400px; display:flex; align-items:center; justify-content:center; }
+        .lc-vende img { width:100%; height:auto; max-height:56px; object-fit:contain; display:block; }
         @media (max-width:640px){
           .lc-header { justify-content:center; }
           .lc-logo { width:100%; justify-content:center; }
           .lc-logo img { height:44px; }
           .lc-search { flex:1 1 auto; max-width:none; }
           .lc-cart { flex:0 0 auto; }
-          .lc-vende { order:3; width:100%; justify-content:center; }
-          .lc-vende img { height:auto; width:100%; max-width:360px; }
+          .lc-vende { order:3; width:100%; max-width:360px; }
         }
       `}</style>
       <div style={{ position: "sticky", top: 0, zIndex: 100, boxShadow: "0 2px 10px rgba(0,0,0,.08)" }}>
