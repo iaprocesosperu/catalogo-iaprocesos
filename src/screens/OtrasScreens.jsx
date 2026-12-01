@@ -1322,6 +1322,55 @@ export function HistorialScr(P) {
     await loadAll()
   }
 
+  // ─── ACCIONES MASIVAS sobre ventas seleccionadas ───
+  const [accMasiva, setAccMasiva] = useState(false) // panel de acciones abierto
+  const cambiarPagoMasivo = async (metodo) => {
+    if (!selV.length) return
+    if (!confirm(`¿Cambiar el método de pago de ${selV.length} venta(s) a "${metodo}"?`)) return
+    const { error } = await supabase.from('ventas').update({ metodo_pago: metodo }).in('id', selV)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    notify(`✅ ${selV.length} venta(s) → ${metodo}`)
+    setAccMasiva(false); setSelV([]); setModoSelV(false); await loadAll()
+  }
+  const devueltoMasivo = async (valor) => {
+    if (!selV.length) return
+    if (!confirm(`¿Marcar ${selV.length} venta(s) como "${valor ? 'Devuelto' : 'Falta devolver'}"?`)) return
+    const { error } = await supabase.from('ventas').update({ costo_devuelto: valor }).in('id', selV)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    notify(`✅ ${selV.length} venta(s) actualizadas`)
+    setAccMasiva(false); setSelV([]); setModoSelV(false); await loadAll()
+  }
+  const clienteMasivo = async () => {
+    if (!selV.length) return
+    // Clientes conocidos desde las ventas cargadas (id + nombre)
+    const mapaCli = {}
+    ;(ventas || []).forEach(v => { if (v.cliente_id && v.clientes?.nombre) mapaCli[v.clientes.nombre.toLowerCase()] = v.cliente_id })
+    const nombres = Object.keys(mapaCli).length ? Object.keys(mapaCli).join(', ') : '(escribe el nombre exacto)'
+    const nom = prompt(`¿A qué cliente asignar las ${selV.length} venta(s)?\nClientes: ${nombres}`, '')
+    if (!nom) return
+    const cliId = mapaCli[nom.toLowerCase().trim()]
+    if (!cliId) { notify('Cliente no encontrado entre las ventas. Usa la edición individual si es nuevo.', 'error'); return }
+    const { error } = await supabase.from('ventas').update({ cliente_id: cliId }).in('id', selV)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    notify(`✅ ${selV.length} venta(s) → ${nom}`)
+    setAccMasiva(false); setSelV([]); setModoSelV(false); await loadAll()
+  }
+  const eliminarMasivo = async () => {
+    if (!selV.length) return
+    if (!confirm(`¿Enviar ${selV.length} venta(s) a Borrados? Se devolverá su stock. Podrás restaurarlas después.`)) return
+    setEliminando(true)
+    try {
+      for (const id of selV) {
+        const v = (ventas || []).find(x => x.id === id)
+        if (v) await devolverStockDeVenta(v)
+      }
+      await supabase.from('ventas').update({ anulada: true, anulada_at: new Date().toISOString() }).in('id', selV)
+      notify(`🗑️ ${selV.length} venta(s) enviadas a Borrados (stock devuelto)`)
+      setAccMasiva(false); setSelV([]); setModoSelV(false); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setEliminando(false)
+  }
+
   // Agrupación de ventas
   const grupos = (() => {
     if (agrupar === 'detalle') return null
@@ -1433,8 +1482,8 @@ export function HistorialScr(P) {
         {tab === 'lista' && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <span style={{ fontSize: 12, color: G.muted }}>{fl.length} ventas</span>
-              <button onClick={() => { setModoSelV(m => !m); setSelV([]) }} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + (modoSelV ? G.gold : G.border), background: modoSelV ? G.gold : 'transparent', color: modoSelV ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoSelV ? '✕ Cancelar' : '📤 Liquidación'}</button>
+              <span style={{ fontSize: 12, color: G.muted }}>{fl.length} ventas{modoSelV && selV.length ? ` · ${selV.length} sel.` : ''}</span>
+              <button onClick={() => { setModoSelV(m => !m); setSelV([]); setAccMasiva(false) }} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + (modoSelV ? G.gold : G.border), background: modoSelV ? G.gold : 'transparent', color: modoSelV ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoSelV ? '✕ Cancelar' : '☑️ Seleccionar'}</button>
               <button onClick={exp} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>📥 Excel</button>
             </div>
             <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
@@ -1442,6 +1491,35 @@ export function HistorialScr(P) {
                 <button key={k} onClick={() => setAgrupar(k)} style={{ padding: '6px 12px', borderRadius: 16, border: '1px solid ' + (agrupar === k ? G.gold : G.border), background: agrupar === k ? G.gold : '#fff', color: agrupar === k ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{lbl}</button>
               ))}
             </div>
+
+            {/* ── BARRA DE ACCIONES MASIVAS (modo selección con ventas elegidas) ── */}
+            {modoSelV && selV.length > 0 && (
+              <div style={{ background: G.goldLt, border: '1px solid ' + G.gold, borderRadius: 12, padding: 12, marginBottom: 12, position: 'sticky', top: 0, zIndex: 20 }}>
+                <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 8px' }}>⚡ {selV.length} venta(s) seleccionada(s) — acciones:</p>
+                {/* Cambiar método de pago */}
+                <p style={{ fontSize: 11, fontWeight: 700, color: G.muted, margin: '0 0 4px' }}>💳 Cambiar método de pago a:</p>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                  {['Por Pagar', 'Efectivo', 'Yape', 'Plin', 'Transferencia'].map(m => (
+                    <button key={m} onClick={() => cambiarPagoMasivo(m)}
+                      style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: m === 'Por Pagar' ? '#D97706' : G.gold, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                      {m === 'Por Pagar' ? '💳 Por cobrar' : m}
+                    </button>
+                  ))}
+                </div>
+                {/* Otras acciones */}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button onClick={enviarLiquidacion} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#4338CA', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>📤 Liquidación</button>
+                  <button onClick={() => devueltoMasivo(true)} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#D1FAE5', color: '#065F46', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✓ Marcar devuelto</button>
+                  <button onClick={() => devueltoMasivo(false)} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#FEF3C7', color: '#92400E', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>⏳ Falta devolver</button>
+                  <button onClick={clienteMasivo} style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>👥 Asignar cliente</button>
+                  <button onClick={eliminarMasivo} disabled={eliminando} style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#FEE2E2', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>🗑️ Enviar a Borrados</button>
+                </div>
+                <div style={{ marginTop: 8, display: 'flex', gap: 10 }}>
+                  <button onClick={() => setSelV(fl.map(v => v.id))} style={{ background: 'none', border: 'none', color: G.gold, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Seleccionar todas ({fl.length})</button>
+                  <button onClick={() => setSelV([])} style={{ background: 'none', border: 'none', color: G.err, fontSize: 11, cursor: 'pointer' }}>Ninguna</button>
+                </div>
+              </div>
+            )}
             {fl.length === 0 ? <div style={{ textAlign: 'center', padding: 40, color: G.muted }}><p style={{ fontSize: 32 }}>📋</p><p>No hay ventas</p></div>
               : agrupar === 'detalle' ? fl.map(v => renderVenta(v))
               : (grupos || []).map(g => (
