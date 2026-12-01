@@ -1001,7 +1001,90 @@ export function HistorialScr(P) {
   const [ef, setEf] = useState({ cantidad: '', precio_venta_real: '', precio_costo: '', cliente_id: '', metodo_pago: '', tipo_entrega: '', nota: '', costo_devuelto: false, fecha: '' })
   const [filPorPagar, setFilPorPagar] = useState(false)
   const [agrupar, setAgrupar] = useState('detalle') // detalle | cliente | fecha | origen
-  const [fotoVenta, setFotoVenta] = useState(null) // {foto, nombre, codigo} para ver imagen
+  const [fotoVenta, setFotoVenta] = useState(null) // {foto, nombre, codigo, venta} para ver imagen
+  // ─── Buscar producto por palabra clave + color (para asignar código a venta genérica) ───
+  const [buscarKw, setBuscarKw] = useState('')
+  const [buscando, setBuscando] = useState(false)
+  const [candidatos, setCandidatos] = useState(null)
+
+  // Saca el color promedio de una imagen (RGB). Devuelve null si no se puede (CORS, sin foto).
+  const colorPromedio = (url) => new Promise((resolve) => {
+    if (!url) return resolve(null)
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'); const n = 32; c.width = n; c.height = n
+        const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, n, n)
+        const d = ctx.getImageData(0, 0, n, n).data
+        let r = 0, g = 0, b = 0, cnt = 0
+        for (let i = 0; i < d.length; i += 4) {
+          // ignorar pixeles casi blancos (fondo) y casi negros
+          const rr = d[i], gg = d[i + 1], bb = d[i + 2]
+          if (rr > 240 && gg > 240 && bb > 240) continue
+          if (rr < 15 && gg < 15 && bb < 15) continue
+          r += rr; g += gg; b += bb; cnt++
+        }
+        if (!cnt) return resolve(null)
+        resolve([r / cnt, g / cnt, b / cnt])
+      } catch { resolve(null) }
+    }
+    img.onerror = () => resolve(null)
+    img.src = url
+  })
+  const distColor = (a, b) => (a && b) ? Math.sqrt((a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2) : 9999
+
+  const buscarSimilares = async () => {
+    const kw = buscarKw.trim().toLowerCase()
+    if (!kw) { notify('Escribe una palabra clave (ej: safari)', 'error'); return }
+    setBuscando(true); setCandidatos(null)
+    try {
+      // Productos del catálogo con la palabra clave en el nombre, con stock
+      const { data: prods } = await supabase.from('productos')
+        .select('id, codigo, nombre, precio_venta, precio_costo, foto_url, color, cantidad, origen_id, equivalente_granel')
+        .eq('empresa_id', eid).eq('activo', true).ilike('nombre', `%${kw}%`).order('nombre')
+      let lista = prods || []
+      // Si la venta tiene foto, ordenar por parecido de color
+      const fotoRef = fotoVenta?.foto
+      if (fotoRef && lista.length) {
+        const refColor = await colorPromedio(fotoRef)
+        if (refColor) {
+          const conColor = await Promise.all(lista.map(async p => ({ ...p, _d: distColor(refColor, await colorPromedio(p.foto_url)) })))
+          lista = conColor.sort((a, b) => a._d - b._d)
+        }
+      }
+      setCandidatos(lista)
+      if (!lista.length) notify('No se encontraron productos con esa palabra', 'error')
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setBuscando(false)
+  }
+
+  // Asignar el producto real a la venta genérica (cambia código, descuenta stock del real)
+  const asignarProducto = async (prod) => {
+    const v = fotoVenta?.venta
+    if (!v) return
+    if (!confirm(`¿Asignar esta venta al producto #${prod.codigo} "${prod.nombre}"?\nSe descontará su stock.`)) return
+    setBuscando(true)
+    try {
+      // Descontar stock del producto real (atómico)
+      const cant = v.cantidad || 1
+      if (prod.equivalente_granel && prod.origen_id) {
+        const { data: ok } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: prod.equivalente_granel * cant })
+        if (ok === false) { notify('Sin stock suficiente en el origen', 'error'); setBuscando(false); return }
+      } else {
+        const { data: ok } = await supabase.rpc('descontar_stock_producto', { p_producto_id: prod.id, p_cantidad: cant })
+        if (ok === false) { notify('Sin stock suficiente', 'error'); setBuscando(false); return }
+      }
+      // Reasignar la venta al producto real
+      await supabase.from('ventas').update({
+        producto_id: prod.id, codigo_producto: prod.codigo, nombre_producto: prod.nombre,
+        precio_costo: prod.precio_costo, origen_id: prod.origen_id || v.origen_id || null
+      }).eq('id', v.id)
+      notify(`✅ Venta asignada a #${prod.codigo} (stock descontado)`)
+      setFotoVenta(null); setCandidatos(null); setBuscarKw(''); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setBuscando(false)
+  }
   const [verDeben, setVerDeben] = useState(false)
   const [debenAbierto, setDebenAbierto] = useState({})
   const [modoSelV, setModoSelV] = useState(false)
@@ -1432,7 +1515,7 @@ export function HistorialScr(P) {
   const maxProd = porProducto[0]?.cant || 1
   const tabStyle = (t) => ({ flex: 1, padding: '8px 0', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: tab === t ? G.gold : '#F5F5F5', color: tab === t ? '#fff' : G.muted })
 
-  const renderVenta = (v) => (<div key={v.id} style={{ background: '#fff', borderRadius: 10, padding: 12, marginBottom: 6, border: modoSelV && selV.includes(v.id) ? '2px solid ' + G.gold : '1px solid ' + G.border }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 8 }}>{modoSelV && <div onClick={() => toggleSelV(v.id)} style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 12, background: selV.includes(v.id) ? G.gold : '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', marginTop: 2 }}>{selV.includes(v.id) ? '✓' : ''}</div>}<div style={{ flex: 1 }}><p onClick={() => setFotoVenta({ foto: v.productos?.foto_url, nombre: v.nombre_producto, codigo: v.codigo_producto })} style={{ fontSize: 13, fontWeight: 700, margin: 0, color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>{v.nombre_producto}</p><p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}><span style={{ background: '#EEF2FF', color: '#4338CA', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>#{v.id}</span> {v.codigo_producto} • {v.cantidad} und • {v.metodo_pago}{v.tipo_entrega === 'Delivery' ? ' • 🛵' : ''}</p><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{new Date(v.created_at).toLocaleDateString('es-PE')} {new Date(v.created_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}{v.clientes?.nombre ? ' • ' + v.clientes.nombre : ''}</p>{(v.proveedores?.nombre || v.origenes?.nombre) && <p style={{ fontSize: 10, color: G.goldDk, margin: '2px 0 0', fontWeight: 700 }}>{v.proveedores?.nombre ? '🏷️ ' + v.proveedores.nombre : ''}{v.origenes?.nombre ? (v.proveedores?.nombre ? ' • ' : '') + '📋 ' + v.origenes.nombre : ''}</p>}</div><div style={{ textAlign: 'right' }}><p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>S/{v.total.toFixed(2)}</p><p style={{ fontSize: 9, color: G.ok, margin: '2px 0 0' }}>+S/{((v.precio_venta_real - v.precio_costo) * v.cantidad).toFixed(2)}</p>{v.precio_venta_real !== v.precio_venta_original && <p style={{ fontSize: 9, color: G.warn, margin: 0 }}>Orig: S/{v.precio_venta_original}</p>}{v.foto_yape && <span style={{ fontSize: 9, color: G.gold }}>📱 Yape</span>}<div style={{ marginTop: 4, display: 'flex', gap: 3, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{v.metodo_pago === 'Por Pagar' && <button onClick={() => { const m = prompt('¿Con qué pagó? (Efectivo/Yape/Plin/Transferencia)', 'Efectivo'); if (m) marcarPagado(v, m) }} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FFEDD5', color: '#9A3412', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>💳 Cobrar</button>}<button onClick={() => toggleDevuelto(v)} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: v.costo_devuelto ? '#D1FAE5' : '#FEF3C7', color: v.costo_devuelto ? '#065F46' : '#92400E', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>{v.costo_devuelto ? '✓ Devuelto' : '⏳ Falta'}</button><button onClick={() => abrirEdit(v)} style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>✏️</button><button onClick={() => eliminarVenta(v)} disabled={eliminando} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FEE2E2', color: G.err, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>🗑</button></div></div></div></div>)
+  const renderVenta = (v) => (<div key={v.id} style={{ background: '#fff', borderRadius: 10, padding: 12, marginBottom: 6, border: modoSelV && selV.includes(v.id) ? '2px solid ' + G.gold : '1px solid ' + G.border }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 8 }}>{modoSelV && <div onClick={() => toggleSelV(v.id)} style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 12, background: selV.includes(v.id) ? G.gold : '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', marginTop: 2 }}>{selV.includes(v.id) ? '✓' : ''}</div>}<div style={{ flex: 1 }}><p onClick={() => setFotoVenta({ foto: v.productos?.foto_url, nombre: v.nombre_producto, codigo: v.codigo_producto, venta: v })} style={{ fontSize: 13, fontWeight: 700, margin: 0, color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>{v.nombre_producto}</p><p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}><span style={{ background: '#EEF2FF', color: '#4338CA', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>#{v.id}</span> {v.codigo_producto} • {v.cantidad} und • {v.metodo_pago}{v.tipo_entrega === 'Delivery' ? ' • 🛵' : ''}</p><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{new Date(v.created_at).toLocaleDateString('es-PE')} {new Date(v.created_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}{v.clientes?.nombre ? ' • ' + v.clientes.nombre : ''}</p>{(v.proveedores?.nombre || v.origenes?.nombre) && <p style={{ fontSize: 10, color: G.goldDk, margin: '2px 0 0', fontWeight: 700 }}>{v.proveedores?.nombre ? '🏷️ ' + v.proveedores.nombre : ''}{v.origenes?.nombre ? (v.proveedores?.nombre ? ' • ' : '') + '📋 ' + v.origenes.nombre : ''}</p>}</div><div style={{ textAlign: 'right' }}><p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>S/{v.total.toFixed(2)}</p><p style={{ fontSize: 9, color: G.ok, margin: '2px 0 0' }}>+S/{((v.precio_venta_real - v.precio_costo) * v.cantidad).toFixed(2)}</p>{v.precio_venta_real !== v.precio_venta_original && <p style={{ fontSize: 9, color: G.warn, margin: 0 }}>Orig: S/{v.precio_venta_original}</p>}{v.foto_yape && <span style={{ fontSize: 9, color: G.gold }}>📱 Yape</span>}<div style={{ marginTop: 4, display: 'flex', gap: 3, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{v.metodo_pago === 'Por Pagar' && <button onClick={() => { const m = prompt('¿Con qué pagó? (Efectivo/Yape/Plin/Transferencia)', 'Efectivo'); if (m) marcarPagado(v, m) }} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FFEDD5', color: '#9A3412', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>💳 Cobrar</button>}<button onClick={() => toggleDevuelto(v)} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: v.costo_devuelto ? '#D1FAE5' : '#FEF3C7', color: v.costo_devuelto ? '#065F46' : '#92400E', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>{v.costo_devuelto ? '✓ Devuelto' : '⏳ Falta'}</button><button onClick={() => abrirEdit(v)} style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>✏️</button><button onClick={() => eliminarVenta(v)} disabled={eliminando} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FEE2E2', color: G.err, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>🗑</button></div></div></div></div>)
 
   return (
     <div>
@@ -1616,15 +1699,44 @@ export function HistorialScr(P) {
         )}
 
         {fotoVenta && (
-          <div onClick={() => setFotoVenta(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 16 }}>
+          <div onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw('') }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 16 }}>
             <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 16, width: '100%', maxWidth: 360 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div><p style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>{fotoVenta.nombre}</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>{fotoVenta.codigo}</p></div>
-                <button onClick={() => setFotoVenta(null)} style={{ background: G.goldLt, border: 'none', borderRadius: 8, width: 30, height: 30, color: G.goldDk, fontSize: 16, cursor: 'pointer' }}>✕</button>
+                <button onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw('') }} style={{ background: G.goldLt, border: 'none', borderRadius: 8, width: 30, height: 30, color: G.goldDk, fontSize: 16, cursor: 'pointer' }}>✕</button>
               </div>
               {fotoVenta.foto
-                ? <img src={fotoVenta.foto} alt="" style={{ width: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
-                : <div style={{ width: '100%', height: 260, background: G.goldLt, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: G.muted }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span><p style={{ fontSize: 12, marginTop: 8 }}>Sin foto</p></div>}
+                ? <img src={fotoVenta.foto} alt="" style={{ width: '100%', maxHeight: '45vh', objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
+                : <div style={{ width: '100%', height: 200, background: G.goldLt, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: G.muted }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span><p style={{ fontSize: 12, marginTop: 8 }}>Sin foto</p></div>}
+
+              {/* ── Buscar producto real por palabra clave + color ── */}
+              {fotoVenta.venta && (
+                <div style={{ marginTop: 14, borderTop: '1px solid ' + G.border, paddingTop: 12 }}>
+                  <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 6px' }}>🔍 ¿Tiene código? Búscalo y asígnalo</p>
+                  <p style={{ fontSize: 10, color: G.muted, margin: '0 0 8px' }}>Escribe una palabra del nombre (ej: safari). Busca los parecidos por color.</p>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input value={buscarKw} onChange={e => setBuscarKw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') buscarSimilares() }}
+                      placeholder="Palabra clave..." style={{ flex: 1, padding: '9px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13 }} />
+                    <button onClick={buscarSimilares} disabled={buscando} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{buscando ? '...' : 'Buscar'}</button>
+                  </div>
+
+                  {candidatos && (
+                    <div style={{ marginTop: 10, maxHeight: '32vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {candidatos.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 10 }}>Nada encontrado</p>}
+                      {candidatos.map(p => (
+                        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid ' + G.border, borderRadius: 10, padding: 6 }}>
+                          {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} /> : <div style={{ width: 46, height: 46, background: G.goldLt, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>📦</div>}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <p style={{ fontSize: 12, fontWeight: 700, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span style={{ color: G.muted }}>#{p.codigo}</span> {p.nombre}</p>
+                            <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>Stock: {p.cantidad} {p.color ? '• ' + p.color : ''} • S/{p.precio_venta}</p>
+                          </div>
+                          <button onClick={() => asignarProducto(p)} disabled={buscando} style={{ padding: '7px 11px', borderRadius: 8, border: 'none', background: G.ok, color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}>Es este</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
