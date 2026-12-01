@@ -1073,16 +1073,16 @@ export function HistorialScr(P) {
       else q = q.not('foto_url', 'is', null)
       const { data: prods } = await q.order('nombre')
       let lista = prods || []
-      // Comparar color con la foto de la venta (en vivo, gratis)
+      // Intentar ordenar por color parecido (si se puede leer la foto); si no, queda por nombre.
       const fotoRef = fotoVenta?.foto
       if (fotoRef && lista.length) {
-        const ref = await huellaColor(fotoRef)
-        if (ref) {
-          const conColor = await Promise.all(lista.map(async p => ({ ...p, _d: distHSV(ref, await huellaColor(p.foto_url)) })))
-          lista = conColor.sort((a, b) => a._d - b._d)
-        } else {
-          notify('No pude leer el color de la foto de la venta; muestro por nombre', 'error')
-        }
+        try {
+          const ref = await huellaColor(fotoRef)
+          if (ref) {
+            const conColor = await Promise.all(lista.map(async p => ({ ...p, _d: distHSV(ref, await huellaColor(p.foto_url)) })))
+            lista = conColor.sort((a, b) => a._d - b._d)
+          }
+        } catch {}
       }
       setCandidatos(lista)
       if (!lista.length) notify('No se encontraron productos', 'error')
@@ -1730,60 +1730,86 @@ export function HistorialScr(P) {
         )}
 
         {fotoVenta && (
-          <div onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw(''); setColorSel('') }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 16 }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 16, width: '100%', maxWidth: 360 }}>
+          <div onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw(''); setColorSel('') }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 12 }}>
+            <style>{`
+              .lc-vmodal { display:flex; gap:14px; }
+              .lc-vcol-foto { flex:0 0 42%; max-width:42%; position:sticky; top:0; align-self:flex-start; }
+              .lc-vcol-cand { flex:1 1 58%; min-width:0; }
+              .lc-cand-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+              @media (max-width:640px){
+                .lc-vmodal { flex-direction:column; }
+                .lc-vcol-foto { flex:none; max-width:none; width:100%; position:static; }
+                .lc-cand-grid { grid-template-columns:1fr; }
+              }
+            `}</style>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 16, width: '100%', maxWidth: fotoVenta.venta ? 820 : 380, maxHeight: '92vh', overflowY: 'auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div><p style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>{fotoVenta.nombre}</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>{fotoVenta.codigo}</p></div>
                 <button onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw(''); setColorSel('') }} style={{ background: G.goldLt, border: 'none', borderRadius: 8, width: 30, height: 30, color: G.goldDk, fontSize: 16, cursor: 'pointer' }}>✕</button>
               </div>
-              {fotoVenta.foto
-                ? <img src={fotoVenta.foto} alt="" style={{ width: '100%', maxHeight: '45vh', objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
-                : <div style={{ width: '100%', height: 200, background: G.goldLt, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: G.muted }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span><p style={{ fontSize: 12, marginTop: 8 }}>Sin foto</p></div>}
 
-              {/* ── Buscar producto real por palabra clave + color ── */}
-              {fotoVenta.venta && (
-                <div style={{ marginTop: 14, borderTop: '1px solid ' + G.border, paddingTop: 12 }}>
-                  <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 6px' }}>🔍 ¿Tiene código? Búscalo por imagen y asígnalo</p>
-                  <p style={{ fontSize: 10, color: G.muted, margin: '0 0 8px' }}>Ordena por color parecido a la foto. La palabra clave es opcional (ej: safari) para acotar.</p>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input value={buscarKw} onChange={e => setBuscarKw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') buscarSimilares() }}
-                      placeholder="Palabra clave (opcional)..." style={{ flex: 1, padding: '9px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13 }} />
-                    <button onClick={buscarSimilares} disabled={buscando} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{buscando ? '...' : '🎨 Parecidos'}</button>
-                  </div>
-
-                  {/* Filtro rápido por color (los colores que existen entre los resultados) */}
-                  {candidatos && candidatos.length > 0 && (() => {
-                    const colores = [...new Set(candidatos.map(p => p.color).filter(Boolean))]
-                    if (colores.length < 2) return null
-                    return (
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
-                        <span style={{ fontSize: 10, fontWeight: 700, color: G.muted }}>Color:</span>
-                        {colorSel && <button onClick={() => setColorSel('')} style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + G.border, background: '#fff', color: G.err, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>✕ Todos</button>}
-                        {colores.map(c => (
-                          <button key={c} onClick={() => setColorSel(colorSel === c ? '' : c)}
-                            style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + (colorSel === c ? G.gold : G.border), background: colorSel === c ? G.gold : '#fff', color: colorSel === c ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{c}</button>
-                        ))}
-                      </div>
-                    )
-                  })()}
-
-                  {candidatos && (
-                    <div style={{ marginTop: 10, maxHeight: '32vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {candidatos.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 10 }}>Nada encontrado</p>}
-                      {candidatos.filter(p => !colorSel || p.color === colorSel).map(p => (
-                        <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid ' + G.border, borderRadius: 10, padding: 6 }}>
-                          {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} /> : <div style={{ width: 46, height: 46, background: G.goldLt, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>📦</div>}
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <p style={{ fontSize: 12, fontWeight: 700, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span style={{ color: G.muted }}>#{p.codigo}</span> {p.nombre}</p>
-                            <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>Stock: {p.cantidad} {p.color ? '• ' + p.color : ''} • S/{p.precio_venta}</p>
-                          </div>
-                          <button onClick={() => asignarProducto(p)} disabled={buscando} style={{ padding: '7px 11px', borderRadius: 8, border: 'none', background: G.ok, color: '#fff', fontSize: 11, fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}>Es este</button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+              <div className="lc-vmodal">
+                {/* IZQUIERDA: foto de la venta (fija) */}
+                <div className="lc-vcol-foto">
+                  <p style={{ fontSize: 11, fontWeight: 700, color: G.muted, margin: '0 0 6px' }}>📷 Venta (la que vendiste)</p>
+                  {fotoVenta.foto
+                    ? <img src={fotoVenta.foto} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
+                    : <div style={{ width: '100%', height: 200, background: G.goldLt, borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: G.muted }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span><p style={{ fontSize: 12, marginTop: 8 }}>Sin foto</p></div>}
                 </div>
-              )}
+
+                {/* DERECHA: buscador + candidatos para comparar */}
+                {fotoVenta.venta && (
+                  <div className="lc-vcol-cand">
+                    <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 6px' }}>🔍 Busca el producto real y compáralo</p>
+                    <p style={{ fontSize: 10, color: G.muted, margin: '0 0 8px' }}>Escribe una palabra (ej: safari) y/o elige el color. Compara con la foto de la izquierda.</p>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input value={buscarKw} onChange={e => setBuscarKw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') buscarSimilares() }}
+                        placeholder="Palabra clave..." style={{ flex: 1, padding: '9px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13 }} />
+                      <button onClick={buscarSimilares} disabled={buscando} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{buscando ? '...' : '🔍 Buscar'}</button>
+                    </div>
+
+                    {/* Filtro por color registrado */}
+                    {candidatos && candidatos.length > 0 && (() => {
+                      const colores = [...new Set(candidatos.map(p => p.color).filter(Boolean))]
+                      if (colores.length < 2) return null
+                      return (
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                          <span style={{ fontSize: 10, fontWeight: 700, color: G.muted }}>Color:</span>
+                          {colorSel && <button onClick={() => setColorSel('')} style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + G.border, background: '#fff', color: G.err, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>✕ Todos</button>}
+                          {colores.map(c => (
+                            <button key={c} onClick={() => setColorSel(colorSel === c ? '' : c)}
+                              style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + (colorSel === c ? G.gold : G.border), background: colorSel === c ? G.gold : '#fff', color: colorSel === c ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{c}</button>
+                          ))}
+                        </div>
+                      )
+                    })()}
+
+                    {candidatos && (() => {
+                      const vis = candidatos.filter(p => !colorSel || p.color === colorSel)
+                      return (
+                        <>
+                          <p style={{ fontSize: 10, color: G.muted, margin: '10px 0 6px' }}>{vis.length} resultado(s) — toca "Es este" en el correcto:</p>
+                          <div className="lc-cand-grid">
+                            {vis.map(p => (
+                              <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+                                {p.foto_url
+                                  ? <img src={p.foto_url} alt="" style={{ width: '100%', aspectRatio: '1/1', objectFit: 'cover', display: 'block', background: G.goldLt }} />
+                                  : <div style={{ width: '100%', aspectRatio: '1/1', background: G.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 36, opacity: .3 }}>📦</span></div>}
+                                <div style={{ padding: 8 }}>
+                                  <p style={{ fontSize: 11, fontWeight: 700, margin: 0 }}><span style={{ color: G.muted }}>#{p.codigo}</span> {p.nombre}</p>
+                                  <p style={{ fontSize: 10, color: G.muted, margin: '2px 0 6px' }}>Stock: {p.cantidad} {p.color ? '• ' + p.color : ''} • S/{p.precio_venta}</p>
+                                  <button onClick={() => asignarProducto(p)} disabled={buscando} style={{ width: '100%', padding: '8px', borderRadius: 8, border: 'none', background: G.ok, color: '#fff', fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>✓ Es este</button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          {vis.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 10 }}>Nada con ese filtro</p>}
+                        </>
+                      )
+                    })()}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
