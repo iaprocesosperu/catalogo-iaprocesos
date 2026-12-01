@@ -1006,55 +1006,86 @@ export function HistorialScr(P) {
   const [buscarKw, setBuscarKw] = useState('')
   const [buscando, setBuscando] = useState(false)
   const [candidatos, setCandidatos] = useState(null)
+  const [colorSel, setColorSel] = useState('') // color elegido para filtrar los candidatos
 
   // Saca el color promedio de una imagen (RGB). Devuelve null si no se puede (CORS, sin foto).
-  const colorPromedio = (url) => new Promise((resolve) => {
+  // Huella de color en HSV (tono/saturación/valor) ignorando fondo claro/oscuro/gris.
+  // El cache-buster ?t= evita leer una versión cacheada SIN permiso CORS (lo que fallaba antes).
+  const rgb2hsv = (r, g, b) => {
+    r /= 255; g /= 255; b /= 255
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn
+    let h = 0
+    if (df) {
+      if (mx === r) h = ((g - b) / df) % 6
+      else if (mx === g) h = (b - r) / df + 2
+      else h = (r - g) / df + 4
+      h *= 60; if (h < 0) h += 360
+    }
+    return [h, mx ? df / mx : 0, mx] // h:0-360, s:0-1, v:0-1
+  }
+  const _cacheColor = {}
+  const huellaColor = (url) => new Promise((resolve) => {
     if (!url) return resolve(null)
+    if (_cacheColor[url] !== undefined) return resolve(_cacheColor[url])
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
       try {
-        const c = document.createElement('canvas'); const n = 32; c.width = n; c.height = n
+        const c = document.createElement('canvas'); const n = 40; c.width = n; c.height = n
         const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, n, n)
         const d = ctx.getImageData(0, 0, n, n).data
-        let r = 0, g = 0, b = 0, cnt = 0
-        for (let i = 0; i < d.length; i += 4) {
-          // ignorar pixeles casi blancos (fondo) y casi negros
-          const rr = d[i], gg = d[i + 1], bb = d[i + 2]
-          if (rr > 240 && gg > 240 && bb > 240) continue
-          if (rr < 15 && gg < 15 && bb < 15) continue
-          r += rr; g += gg; b += bb; cnt++
+        // Acumula el tono (como vector en círculo) de los pixeles coloridos del centro
+        let sx = 0, sy = 0, ss = 0, sv = 0, cnt = 0
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          // peso al centro (donde suele estar la prenda, no el fondo/manos)
+          const cx = (x - n / 2) / (n / 2), cy = (y - n / 2) / (n / 2)
+          if (cx * cx + cy * cy > 1) continue
+          const i = (y * n + x) * 4
+          const [h, s, v] = rgb2hsv(d[i], d[i + 1], d[i + 2])
+          if (v > 0.95 || v < 0.12 || s < 0.15) continue // ignora blanco, negro y gris (fondo)
+          const rad = h * Math.PI / 180
+          sx += Math.cos(rad) * s; sy += Math.sin(rad) * s; ss += s; sv += v; cnt++
         }
-        if (!cnt) return resolve(null)
-        resolve([r / cnt, g / cnt, b / cnt])
-      } catch { resolve(null) }
+        if (cnt < 8) return resolve(_cacheColor[url] = null)
+        const h = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360
+        resolve(_cacheColor[url] = [h, ss / cnt, sv / cnt])
+      } catch { resolve(_cacheColor[url] = null) }
     }
-    img.onerror = () => resolve(null)
-    img.src = url
+    img.onerror = () => resolve(_cacheColor[url] = null)
+    img.src = url + (url.includes('?') ? '&' : '?') + 't=1'
   })
-  const distColor = (a, b) => (a && b) ? Math.sqrt((a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2) : 9999
+  // Distancia de tono (circular) + saturación/valor
+  const distHSV = (a, b) => {
+    if (!a || !b) return 9999
+    let dh = Math.abs(a[0] - b[0]); if (dh > 180) dh = 360 - dh
+    return dh + Math.abs(a[1] - b[1]) * 80 + Math.abs(a[2] - b[2]) * 40
+  }
 
   const buscarSimilares = async () => {
     const kw = buscarKw.trim().toLowerCase()
-    if (!kw) { notify('Escribe una palabra clave (ej: safari)', 'error'); return }
-    setBuscando(true); setCandidatos(null)
+    setBuscando(true); setCandidatos(null); setColorSel('')
     try {
-      // Productos del catálogo con la palabra clave en el nombre, con stock
-      const { data: prods } = await supabase.from('productos')
-        .select('id, codigo, nombre, precio_venta, precio_costo, foto_url, color, cantidad, origen_id, equivalente_granel')
-        .eq('empresa_id', eid).eq('activo', true).ilike('nombre', `%${kw}%`).order('nombre')
+      // Productos (si hay palabra clave filtra por nombre; si no, todo el catálogo con foto)
+      let q = supabase.from('productos')
+        .select('id, codigo, nombre, precio_venta, precio_costo, foto_url, color, cantidad, origen_id, equivalente_granel, atributos')
+        .eq('empresa_id', eid).eq('activo', true)
+      if (kw) q = q.ilike('nombre', `%${kw}%`)
+      else q = q.not('foto_url', 'is', null)
+      const { data: prods } = await q.order('nombre')
       let lista = prods || []
-      // Si la venta tiene foto, ordenar por parecido de color
+      // Comparar color con la foto de la venta (en vivo, gratis)
       const fotoRef = fotoVenta?.foto
       if (fotoRef && lista.length) {
-        const refColor = await colorPromedio(fotoRef)
-        if (refColor) {
-          const conColor = await Promise.all(lista.map(async p => ({ ...p, _d: distColor(refColor, await colorPromedio(p.foto_url)) })))
+        const ref = await huellaColor(fotoRef)
+        if (ref) {
+          const conColor = await Promise.all(lista.map(async p => ({ ...p, _d: distHSV(ref, await huellaColor(p.foto_url)) })))
           lista = conColor.sort((a, b) => a._d - b._d)
+        } else {
+          notify('No pude leer el color de la foto de la venta; muestro por nombre', 'error')
         }
       }
       setCandidatos(lista)
-      if (!lista.length) notify('No se encontraron productos con esa palabra', 'error')
+      if (!lista.length) notify('No se encontraron productos', 'error')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setBuscando(false)
   }
@@ -1699,11 +1730,11 @@ export function HistorialScr(P) {
         )}
 
         {fotoVenta && (
-          <div onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw('') }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 16 }}>
+          <div onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw(''); setColorSel('') }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 155, padding: 16 }}>
             <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 16, width: '100%', maxWidth: 360 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div><p style={{ fontSize: 14, fontWeight: 800, margin: 0 }}>{fotoVenta.nombre}</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>{fotoVenta.codigo}</p></div>
-                <button onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw('') }} style={{ background: G.goldLt, border: 'none', borderRadius: 8, width: 30, height: 30, color: G.goldDk, fontSize: 16, cursor: 'pointer' }}>✕</button>
+                <button onClick={() => { setFotoVenta(null); setCandidatos(null); setBuscarKw(''); setColorSel('') }} style={{ background: G.goldLt, border: 'none', borderRadius: 8, width: 30, height: 30, color: G.goldDk, fontSize: 16, cursor: 'pointer' }}>✕</button>
               </div>
               {fotoVenta.foto
                 ? <img src={fotoVenta.foto} alt="" style={{ width: '100%', maxHeight: '45vh', objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
@@ -1712,18 +1743,34 @@ export function HistorialScr(P) {
               {/* ── Buscar producto real por palabra clave + color ── */}
               {fotoVenta.venta && (
                 <div style={{ marginTop: 14, borderTop: '1px solid ' + G.border, paddingTop: 12 }}>
-                  <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 6px' }}>🔍 ¿Tiene código? Búscalo y asígnalo</p>
-                  <p style={{ fontSize: 10, color: G.muted, margin: '0 0 8px' }}>Escribe una palabra del nombre (ej: safari). Busca los parecidos por color.</p>
+                  <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 6px' }}>🔍 ¿Tiene código? Búscalo por imagen y asígnalo</p>
+                  <p style={{ fontSize: 10, color: G.muted, margin: '0 0 8px' }}>Ordena por color parecido a la foto. La palabra clave es opcional (ej: safari) para acotar.</p>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input value={buscarKw} onChange={e => setBuscarKw(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') buscarSimilares() }}
-                      placeholder="Palabra clave..." style={{ flex: 1, padding: '9px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13 }} />
-                    <button onClick={buscarSimilares} disabled={buscando} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{buscando ? '...' : 'Buscar'}</button>
+                      placeholder="Palabra clave (opcional)..." style={{ flex: 1, padding: '9px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13 }} />
+                    <button onClick={buscarSimilares} disabled={buscando} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{buscando ? '...' : '🎨 Parecidos'}</button>
                   </div>
+
+                  {/* Filtro rápido por color (los colores que existen entre los resultados) */}
+                  {candidatos && candidatos.length > 0 && (() => {
+                    const colores = [...new Set(candidatos.map(p => p.color).filter(Boolean))]
+                    if (colores.length < 2) return null
+                    return (
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: G.muted }}>Color:</span>
+                        {colorSel && <button onClick={() => setColorSel('')} style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + G.border, background: '#fff', color: G.err, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>✕ Todos</button>}
+                        {colores.map(c => (
+                          <button key={c} onClick={() => setColorSel(colorSel === c ? '' : c)}
+                            style={{ padding: '4px 10px', borderRadius: 14, border: '1px solid ' + (colorSel === c ? G.gold : G.border), background: colorSel === c ? G.gold : '#fff', color: colorSel === c ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{c}</button>
+                        ))}
+                      </div>
+                    )
+                  })()}
 
                   {candidatos && (
                     <div style={{ marginTop: 10, maxHeight: '32vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {candidatos.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 10 }}>Nada encontrado</p>}
-                      {candidatos.map(p => (
+                      {candidatos.filter(p => !colorSel || p.color === colorSel).map(p => (
                         <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid ' + G.border, borderRadius: 10, padding: 6 }}>
                           {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} /> : <div style={{ width: 46, height: 46, background: G.goldLt, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>📦</div>}
                           <div style={{ flex: 1, minWidth: 0 }}>
