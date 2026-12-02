@@ -1148,16 +1148,15 @@ export function HistorialScr(P) {
       if (reasignarId && reasignarId !== editV.producto_id) {
         const prodReal = (allProds || []).find(p => p.id === reasignarId)
         if (!prodReal) { notify('Producto no encontrado', 'error'); setGuardandoV(false); return }
-        // 1) Devolver lo que la venta descontaba antes
+        // 1) Devolver lo que la venta descontaba antes (atómico)
         if (esGenerica && oriAnterior) {
-          const { data: oa } = await supabase.from('origenes').select('cantidad').eq('id', oriAnterior).single()
-          if (oa) await supabase.from('origenes').update({ cantidad: (oa.cantidad || 0) + editV.cantidad }).eq('id', oriAnterior)
+          await supabase.rpc('sumar_origen_cantidad', { p_origen_id: oriAnterior, p_cantidad: editV.cantidad })
         } else if (!esGenerica && editV.producto_id) {
-          const { data: pOld } = await supabase.from('productos').select('cantidad').eq('id', editV.producto_id).single()
-          if (pOld) await supabase.from('productos').update({ cantidad: (pOld.cantidad || 0) + editV.cantidad }).eq('id', editV.producto_id)
+          await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: editV.cantidad })
         }
-        // 2) Descontar del producto real la nueva cantidad
-        await supabase.from('productos').update({ cantidad: (prodReal.cantidad || 0) - nuevaCant }).eq('id', reasignarId)
+        // 2) Descontar del producto real la nueva cantidad (atómico, con candado)
+        const { data: okR } = await supabase.rpc('descontar_stock_producto', { p_producto_id: reasignarId, p_cantidad: nuevaCant })
+        if (okR === false) { notify('⚠️ El producto real no tiene stock suficiente. Revisa y reintenta.', 'error'); setGuardandoV(false); await loadAll(); return }
         // 3) Reasignar la venta al producto real (deja de ser genérica, sin origen)
         await supabase.from('ventas').update({
           producto_id: reasignarId,
@@ -1183,29 +1182,46 @@ export function HistorialScr(P) {
       if (esGenerica) {
         // VENTA GENÉRICA (rápida): el stock vive en el ORIGEN (cantidad). Nunca toca stock de producto.
         if (oriAnterior !== nuevoOri) {
-          // Redirección de origen: devolver al anterior la cant. original, descontar del nuevo la nueva cant.
-          if (oriAnterior) {
-            const { data: oa } = await supabase.from('origenes').select('cantidad').eq('id', oriAnterior).single()
-            if (oa) await supabase.from('origenes').update({ cantidad: (oa.cantidad || 0) + editV.cantidad }).eq('id', oriAnterior)
-          }
+          // Redirección de origen: devolver al anterior la cant. original, descontar del nuevo la nueva cant. (atómico)
+          if (oriAnterior) await supabase.rpc('sumar_origen_cantidad', { p_origen_id: oriAnterior, p_cantidad: editV.cantidad })
           if (nuevoOri) {
-            const { data: on } = await supabase.from('origenes').select('cantidad').eq('id', nuevoOri).single()
-            if (on) await supabase.from('origenes').update({ cantidad: (on.cantidad || 0) - nuevaCant }).eq('id', nuevoOri)
+            const { data: okO } = await supabase.rpc('descontar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: nuevaCant })
+            if (okO === false) {
+              // Revertir la devolución al anterior para no descuadrar, y avisar
+              if (oriAnterior) await supabase.rpc('descontar_origen_cantidad', { p_origen_id: oriAnterior, p_cantidad: editV.cantidad })
+              notify('⚠️ El origen elegido no tiene stock suficiente. Revisa y reintenta.', 'error'); setGuardandoV(false); await loadAll(); return
+            }
           }
         } else if (difCant !== 0 && nuevoOri) {
-          // Mismo origen, cambió la cantidad: ajustar la diferencia
-          const { data: on } = await supabase.from('origenes').select('cantidad').eq('id', nuevoOri).single()
-          if (on) await supabase.from('origenes').update({ cantidad: (on.cantidad || 0) - difCant }).eq('id', nuevoOri)
+          // Mismo origen, cambió la cantidad: ajustar la diferencia (atómico)
+          if (difCant > 0) {
+            const { data: okO } = await supabase.rpc('descontar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: difCant })
+            if (okO === false) { notify('⚠️ El origen no tiene stock suficiente para aumentar la cantidad.', 'error'); setGuardandoV(false); await loadAll(); return }
+          } else {
+            await supabase.rpc('sumar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: -difCant })
+          }
         }
       } else if (difCant !== 0 && editV.producto_id) {
-        // VENTA NORMAL: ajusta stock del producto (o granel), como siempre. No se redirecciona a origen.
+        // VENTA NORMAL: ajusta stock del producto (o granel). (atómico)
         const { data: prod } = await supabase.from('productos').select('cantidad, equivalente_granel, origen_id').eq('id', editV.producto_id).single()
         if (prod) {
           if (prod.equivalente_granel && prod.origen_id) {
-            const { data: origen } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
-            if (origen) await supabase.from('origenes').update({ stock_granel: (origen.stock_granel || 0) - (prod.equivalente_granel * difCant) }).eq('id', prod.origen_id)
+            const desc = prod.equivalente_granel * difCant
+            if (desc > 0) {
+              const { data: okG } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: desc })
+              if (okG === false) { notify('⚠️ El origen (granel) no tiene stock suficiente.', 'error'); setGuardandoV(false); await loadAll(); return }
+            } else {
+              // devolución granel (desc < 0): sumar de vuelta
+              const { data: og } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
+              if (og) await supabase.from('origenes').update({ stock_granel: (og.stock_granel || 0) - desc }).eq('id', prod.origen_id)
+            }
           } else {
-            await supabase.from('productos').update({ cantidad: (prod.cantidad || 0) - difCant }).eq('id', editV.producto_id)
+            if (difCant > 0) {
+              const { data: okP } = await supabase.rpc('descontar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: difCant })
+              if (okP === false) { notify('⚠️ El producto no tiene stock suficiente.', 'error'); setGuardandoV(false); await loadAll(); return }
+            } else {
+              await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: -difCant })
+            }
           }
         }
       }
@@ -2907,7 +2923,7 @@ export function ReporteOrigenesScr(P) {
         supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre'),
         supabase.from('origenes').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre'),
         supabase.from('productos').select('id,origen_id,cantidad,precio_costo').eq('empresa_id', eid).eq('activo', true),
-        supabase.from('ventas').select('producto_id,cantidad,total,precio_costo,precio_venta_real').eq('empresa_id', eid)
+        supabase.from('ventas').select('producto_id,origen_id,cantidad,total,precio_costo,precio_venta_real').eq('empresa_id', eid)
       ])
       setProveedores(prov.data || [])
       const P2 = prov.data || [], O = oris.data || [], PR = prods.data || [], V = vtas.data || []
@@ -2921,7 +2937,8 @@ export function ReporteOrigenesScr(P) {
       })
       // agregados por origen desde ventas
       const venByOri = {}; V.forEach(v => {
-        const oid = prodOrigen[v.producto_id]; if (!oid) return
+        // Ventas normales: origen vía producto. Ventas redireccionadas a origen (genéricas): origen_id directo.
+        const oid = prodOrigen[v.producto_id] || v.origen_id; if (!oid) return
         const o = venByOri[oid] || { und: 0, soles: 0, costo: 0 }
         o.und += (v.cantidad || 0); o.soles += (v.total || 0); o.costo += (v.precio_costo || 0) * (v.cantidad || 0)
         venByOri[oid] = o
