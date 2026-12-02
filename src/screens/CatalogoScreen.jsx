@@ -114,6 +114,9 @@ export default function CatalogoScreen(P) {
   const [liqOpen, setLiqOpen] = useState(false)
   const [liqMetodo, setLiqMetodo] = useState('Efectivo')
   const [liqFecha, setLiqFecha] = useState('')
+  // Pago dividido ("Varios"): lista de { medio, monto }
+  const [liqPagos, setLiqPagos] = useState([{ medio: 'Efectivo', monto: '' }, { medio: 'Por Pagar', monto: '' }])
+  const MEDIOS_PAGO = ['Efectivo', 'Yape', 'Plin', 'Transferencia', 'Por Pagar']
 
   const cargarCarritos = async () => {
     const { data } = await supabase.from('carritos').select('*,clientes(nombre)').eq('empresa_id', eid).eq('estado', 'abierto').order('created_at')
@@ -228,17 +231,34 @@ export default function CatalogoScreen(P) {
     if (!carItems.length) { notify('El carrito está vacío', 'error'); return }
     const car = carritos.find(c => c.id === carActivo)
     if (!car?.cliente_id) { notify('Asigna un cliente antes de liquidar', 'error'); return }
+
+    // --- Pago "Varios": validar que los montos sumen el total ---
+    const esVarios = liqMetodo === 'Varios'
+    let pagoDetalle = null, deudaTotal = 0
+    if (esVarios) {
+      const pagos = liqPagos.map(p => ({ medio: p.medio, monto: parseFloat(p.monto) || 0 })).filter(p => p.monto > 0)
+      if (!pagos.length) { notify('Agrega al menos un medio con monto', 'error'); return }
+      const suma = pagos.reduce((s, p) => s + p.monto, 0)
+      if (Math.abs(suma - totalCarrito) > 0.01) { notify(`La suma (S/${suma.toFixed(2)}) debe ser igual al total S/${totalCarrito.toFixed(2)}`, 'error'); return }
+      pagoDetalle = pagos
+      deudaTotal = pagos.filter(p => p.medio === 'Por Pagar').reduce((s, p) => s + p.monto, 0)
+    }
+
     setCarLiq(true)
     try {
       const fechaVenta = liqFecha ? new Date(liqFecha + 'T12:00:00').toISOString() : new Date().toISOString()
       // 1) una venta por prenda
       for (const it of carItems) {
+        const totalIt = it.precio_unit * it.cantidad
+        // Repartir la deuda "Por Pagar" proporcional al total de cada prenda
+        const saldoIt = esVarios && deudaTotal > 0 ? +(deudaTotal * (totalIt / totalCarrito)).toFixed(2) : (liqMetodo === 'Por Pagar' ? totalIt : 0)
         await supabase.from('ventas').insert({
           empresa_id: eid, producto_id: it.producto_id, cliente_id: car?.cliente_id || null,
           codigo_producto: it.codigo, nombre_producto: it.nombre,
           precio_costo: it.precio_costo || 0, precio_venta_original: it.precio_unit, precio_venta_real: it.precio_unit,
-          cantidad: it.cantidad, total: it.precio_unit * it.cantidad, metodo_pago: liqMetodo, tipo_entrega: 'Tienda',
+          cantidad: it.cantidad, total: totalIt, metodo_pago: liqMetodo, tipo_entrega: 'Tienda',
           estado: 'entregado', costo_devuelto: false, proveedor_id: it.proveedor_id || null, origen_id: it.origen_id || null,
+          pago_detalle: pagoDetalle, saldo_pendiente: saldoIt,
           created_at: fechaVenta
         })
         // 2) descontar stock
@@ -266,6 +286,7 @@ export default function CatalogoScreen(P) {
       await supabase.from('carritos').delete().eq('id', carActivo)
       notify(`✅ Carrito liquidado: S/${totalCarrito.toFixed(2)} (${liqMetodo})`)
       setLiqOpen(false); setLiqFecha(''); setLiqMetodo('Efectivo')
+      setLiqPagos([{ medio: 'Efectivo', monto: '' }, { medio: 'Por Pagar', monto: '' }])
       setCarActivo(null); setCarItems([])
       await cargarCarritos(); await loadAll()
     } catch (e) { notify('Error: ' + e.message, 'error') }
@@ -947,8 +968,30 @@ export default function CatalogoScreen(P) {
                   <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>{carItems.length} prendas</p>
                   <label style={{ fontSize: 11, color: G.muted }}>Método de pago</label>
                   <select value={liqMetodo} onChange={e => setLiqMetodo(e.target.value)} style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 14, background: '#fff', marginBottom: 10, boxSizing: 'border-box' }}>
-                    <option value="Efectivo">💵 Efectivo</option><option value="Yape">📱 Yape</option><option value="Plin">📱 Plin</option><option value="Transferencia">🏦 Transferencia</option><option value="Por Pagar">⏳ Por Pagar (fiado)</option>
+                    <option value="Efectivo">💵 Efectivo</option><option value="Yape">📱 Yape</option><option value="Plin">📱 Plin</option><option value="Transferencia">🏦 Transferencia</option><option value="Por Pagar">⏳ Por Pagar (fiado)</option><option value="Varios">✂️ Varios (dividir pago)</option>
                   </select>
+                  {liqMetodo === 'Varios' && (() => {
+                    const asignado = liqPagos.reduce((s, p) => s + (parseFloat(p.monto) || 0), 0)
+                    const falta = +(totalCarrito - asignado).toFixed(2)
+                    const ok = Math.abs(falta) < 0.01
+                    return (
+                      <div style={{ background: '#F9FAFB', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                        {liqPagos.map((p, i) => (
+                          <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                            <select value={p.medio} onChange={e => setLiqPagos(a => a.map((x, j) => j === i ? { ...x, medio: e.target.value } : x))} style={{ flex: 1, padding: '8px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 12, background: '#fff' }}>
+                              {MEDIOS_PAGO.map(m => <option key={m} value={m}>{m === 'Por Pagar' ? '⏳ Por Pagar' : m}</option>)}
+                            </select>
+                            <input type="number" inputMode="decimal" placeholder="S/" value={p.monto} onChange={e => setLiqPagos(a => a.map((x, j) => j === i ? { ...x, monto: e.target.value } : x))} style={{ width: 90, padding: '8px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 12, boxSizing: 'border-box' }} />
+                            {liqPagos.length > 1 && <button onClick={() => setLiqPagos(a => a.filter((_, j) => j !== i))} style={{ padding: '0 10px', borderRadius: 7, border: 'none', background: '#FEE2E2', color: '#B91C1C', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>✕</button>}
+                          </div>
+                        ))}
+                        <button onClick={() => setLiqPagos(a => [...a, { medio: 'Efectivo', monto: '' }])} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio</button>
+                        <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 800, color: ok ? '#059669' : (falta < 0 ? '#B91C1C' : '#D97706') }}>
+                          {ok ? '✓ Cuadra S/' + totalCarrito.toFixed(2) : (falta > 0 ? 'Falta asignar S/' + falta.toFixed(2) : 'Te pasaste S/' + Math.abs(falta).toFixed(2))}
+                        </div>
+                      </div>
+                    )
+                  })()}
                   <label style={{ fontSize: 11, color: G.muted }}>Fecha de venta (vacío = hoy)</label>
                   <input type="date" value={liqFecha} onChange={e => setLiqFecha(e.target.value)} style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 14 }} />
                   <button onClick={liquidarCarrito} disabled={carLiq} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: '#059669', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{carLiq ? '⏳ Liquidando...' : '✅ Confirmar venta'}</button>

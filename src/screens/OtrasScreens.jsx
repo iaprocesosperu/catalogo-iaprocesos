@@ -1127,7 +1127,11 @@ export function HistorialScr(P) {
 
   const abrirEdit = (v) => {
     setEditV(v)
-    setEf({ cantidad: String(v.cantidad), precio_venta_real: String(v.precio_venta_real), precio_costo: v.precio_costo != null ? String(v.precio_costo) : '', cliente_id: v.cliente_id || '', metodo_pago: v.metodo_pago || '', tipo_entrega: v.tipo_entrega || '', nota: v.nota || '', costo_devuelto: !!v.costo_devuelto, fecha: v.created_at ? v.created_at.slice(0, 10) : '', origen_id: v.origen_id != null ? String(v.origen_id) : '', reasignar_producto_id: '', buscarProd: '' })
+    // Precargar desglose de pago si la venta ya era "Varios"
+    const pagosIni = Array.isArray(v.pago_detalle) && v.pago_detalle.length
+      ? v.pago_detalle.map(p => ({ medio: p.medio, monto: String(p.monto) }))
+      : [{ medio: 'Efectivo', monto: '' }, { medio: 'Por Pagar', monto: '' }]
+    setEf({ cantidad: String(v.cantidad), precio_venta_real: String(v.precio_venta_real), precio_costo: v.precio_costo != null ? String(v.precio_costo) : '', cliente_id: v.cliente_id || '', metodo_pago: v.metodo_pago || '', tipo_entrega: v.tipo_entrega || '', nota: v.nota || '', costo_devuelto: !!v.costo_devuelto, fecha: v.created_at ? v.created_at.slice(0, 10) : '', origen_id: v.origen_id != null ? String(v.origen_id) : '', reasignar_producto_id: '', buscarProd: '', pagos: pagosIni })
   }
 
   const guardarEdit = async () => {
@@ -1136,6 +1140,23 @@ export function HistorialScr(P) {
     const nuevoPV = parseFloat(ef.precio_venta_real)
     if (nuevaCant <= 0) { notify('Cantidad inválida', 'error'); return }
     if (isNaN(nuevoPV)) { notify('Precio inválido', 'error'); return }
+
+    // ─── Pago "Varios": validar y construir desglose + saldo ───
+    const totalNuevo = nuevoPV * nuevaCant
+    let pagoDetalleEd = null, saldoEd = null
+    if (ef.metodo_pago === 'Varios') {
+      const pagos = (ef.pagos || []).map(p => ({ medio: p.medio, monto: parseFloat(p.monto) || 0 })).filter(p => p.monto > 0)
+      if (!pagos.length) { notify('Agrega al menos un medio con monto', 'error'); return }
+      const suma = pagos.reduce((s, p) => s + p.monto, 0)
+      if (Math.abs(suma - totalNuevo) > 0.01) { notify(`La suma (S/${suma.toFixed(2)}) debe ser igual al total S/${totalNuevo.toFixed(2)}`, 'error'); return }
+      pagoDetalleEd = pagos
+      saldoEd = pagos.filter(p => p.medio === 'Por Pagar').reduce((s, p) => s + p.monto, 0)
+    } else if (ef.metodo_pago === 'Por Pagar') {
+      saldoEd = totalNuevo // fiado completo
+    } else if (ef.metodo_pago) {
+      saldoEd = 0 // pagado con un solo medio
+    }
+
     setGuardandoV(true)
     try {
       const difCant = nuevaCant - editV.cantidad // positivo = se vendió más → descontar stock
@@ -1170,6 +1191,8 @@ export function HistorialScr(P) {
           total: nuevoPV * nuevaCant,
           cliente_id: ef.cliente_id || null,
           metodo_pago: ef.metodo_pago || null,
+          pago_detalle: pagoDetalleEd,
+          saldo_pendiente: saldoEd,
           tipo_entrega: ef.tipo_entrega || null,
           nota: ef.nota || null,
           costo_devuelto: ef.costo_devuelto,
@@ -1232,6 +1255,8 @@ export function HistorialScr(P) {
         total: nuevoPV * nuevaCant,
         cliente_id: ef.cliente_id || null,
         metodo_pago: ef.metodo_pago || null,
+        pago_detalle: pagoDetalleEd,
+        saldo_pendiente: saldoEd,
         tipo_entrega: ef.tipo_entrega || null,
         nota: ef.nota || null,
         costo_devuelto: ef.costo_devuelto,
@@ -1328,6 +1353,10 @@ export function HistorialScr(P) {
   // Papelera: ventas anuladas, del más reciente al más antiguo
   const anuladas = (vents || []).filter(v => v.anulada).sort((a, b) => new Date(b.anulada_at || b.created_at) - new Date(a.anulada_at || a.created_at))
 
+  // Saldo que una venta aún debe. Retrocompatible: ventas viejas "Por Pagar"
+  // sin saldo_pendiente definido deben su total completo.
+  const saldoDeuda = (v) => (v.saldo_pendiente != null) ? Number(v.saldo_pendiente) : (v.metodo_pago === 'Por Pagar' ? v.total : 0)
+
   const fl = vents.filter(v => {
     if (v.anulada) return false // ocultar anuladas de la lista normal
     if (desde && new Date(v.created_at) < new Date(desde)) return false
@@ -1335,7 +1364,7 @@ export function HistorialScr(P) {
     if (filCliente && String(v.cliente_id) !== String(filCliente)) return false
     if (filProveedor && String(v.proveedor_id) !== String(filProveedor)) return false
     if (filPendiente && v.costo_devuelto) return false
-    if (filPorPagar && v.metodo_pago !== 'Por Pagar') return false
+    if (filPorPagar && saldoDeuda(v) <= 0) return false
     if (buscar) {
       const t = buscar.toLowerCase().trim()
       const tId = t.replace('#', '')
@@ -1350,19 +1379,29 @@ export function HistorialScr(P) {
   const tV = fl.reduce((s, v) => s + v.total, 0)
   const tG = fl.reduce((s, v) => s + (v.precio_venta_real - v.precio_costo) * v.cantidad, 0)
   const tPend = fl.filter(v => !v.costo_devuelto).reduce((s, v) => s + (v.precio_costo || 0) * v.cantidad, 0)
-  const tPorCobrar = fl.filter(v => v.metodo_pago === 'Por Pagar').reduce((s, v) => s + v.total, 0)
+  const tPorCobrar = fl.reduce((s, v) => s + saldoDeuda(v), 0)
   const marcarPagado = async (v, metodo) => {
-    await supabase.from('ventas').update({ metodo_pago: metodo }).eq('id', v.id)
+    // Cobrar lo que falta: el saldo pasa a 0. Si era pago dividido, se registra
+    // en pago_detalle con qué se cobró la parte que estaba "Por Pagar".
+    const upd = { saldo_pendiente: 0 }
+    if (v.metodo_pago === 'Por Pagar') {
+      // Venta 100% fiada → ahora pagada con "metodo"
+      upd.metodo_pago = metodo
+    } else if (Array.isArray(v.pago_detalle)) {
+      // Pago "Varios": reemplaza la parte "Por Pagar" por el método con que se cobró
+      upd.pago_detalle = v.pago_detalle.map(p => p.medio === 'Por Pagar' ? { ...p, medio: metodo } : p)
+    }
+    await supabase.from('ventas').update(upd).eq('id', v.id)
     await loadAll()
   }
 
-  // Deuda (fiado) agrupada por cliente
+  // Deuda (fiado) agrupada por cliente — usa el saldo real pendiente
   const debenPorCliente = (() => {
     const mapa = {}
-    fl.filter(v => v.metodo_pago === 'Por Pagar').forEach(v => {
+    fl.filter(v => saldoDeuda(v) > 0).forEach(v => {
       const clave = v.cliente_id || 'sin'
       if (!mapa[clave]) mapa[clave] = { clave, nombre: v.clientes?.nombre || 'Sin cliente', total: 0, ventas: [] }
-      mapa[clave].total += v.total
+      mapa[clave].total += saldoDeuda(v)
       mapa[clave].ventas.push(v)
     })
     return Object.values(mapa).sort((a, b) => b.total - a.total)
@@ -1447,7 +1486,13 @@ export function HistorialScr(P) {
   const cobrarCliente = async (grupo) => {
     const m = prompt(`${grupo.nombre} debe S/${grupo.total.toFixed(2)}. ¿Con qué pagó? (Efectivo/Yape/Plin/Transferencia)`, 'Efectivo')
     if (!m) return
-    await supabase.from('ventas').update({ metodo_pago: m }).in('id', grupo.ventas.map(v => v.id))
+    // Cobra el saldo de cada venta respetando los pagos "Varios"
+    for (const v of grupo.ventas) {
+      const upd = { saldo_pendiente: 0 }
+      if (v.metodo_pago === 'Por Pagar') upd.metodo_pago = m
+      else if (Array.isArray(v.pago_detalle)) upd.pago_detalle = v.pago_detalle.map(p => p.medio === 'Por Pagar' ? { ...p, medio: m } : p)
+      await supabase.from('ventas').update(upd).eq('id', v.id)
+    }
     notify(`✅ ${grupo.nombre}: S/${grupo.total.toFixed(2)} cobrado`)
     await loadAll()
   }
@@ -1562,7 +1607,7 @@ export function HistorialScr(P) {
   const maxProd = porProducto[0]?.cant || 1
   const tabStyle = (t) => ({ flex: 1, padding: '8px 0', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, background: tab === t ? G.gold : '#F5F5F5', color: tab === t ? '#fff' : G.muted })
 
-  const renderVenta = (v) => (<div key={v.id} style={{ background: '#fff', borderRadius: 10, padding: 12, marginBottom: 6, border: modoSelV && selV.includes(v.id) ? '2px solid ' + G.gold : '1px solid ' + G.border }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 8 }}>{modoSelV && <div onClick={() => toggleSelV(v.id)} style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 12, background: selV.includes(v.id) ? G.gold : '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', marginTop: 2 }}>{selV.includes(v.id) ? '✓' : ''}</div>}<div style={{ flex: 1 }}><p onClick={() => setFotoVenta({ foto: v.productos?.foto_url, nombre: v.nombre_producto, codigo: v.codigo_producto, venta: v })} style={{ fontSize: 13, fontWeight: 700, margin: 0, color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>{v.nombre_producto}</p><p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}><span style={{ background: '#EEF2FF', color: '#4338CA', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>#{v.id}</span> {v.codigo_producto} • {v.cantidad} und • {v.metodo_pago}{v.tipo_entrega === 'Delivery' ? ' • 🛵' : ''}</p><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{new Date(v.created_at).toLocaleDateString('es-PE')} {new Date(v.created_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}{v.clientes?.nombre ? ' • ' + v.clientes.nombre : ''}</p>{(v.proveedores?.nombre || v.origenes?.nombre) && <p style={{ fontSize: 10, color: G.goldDk, margin: '2px 0 0', fontWeight: 700 }}>{v.proveedores?.nombre ? '🏷️ ' + v.proveedores.nombre : ''}{v.origenes?.nombre ? (v.proveedores?.nombre ? ' • ' : '') + '📋 ' + v.origenes.nombre : ''}</p>}</div><div style={{ textAlign: 'right' }}><p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>S/{v.total.toFixed(2)}</p><p style={{ fontSize: 9, color: G.ok, margin: '2px 0 0' }}>+S/{((v.precio_venta_real - v.precio_costo) * v.cantidad).toFixed(2)}</p>{v.precio_venta_real !== v.precio_venta_original && <p style={{ fontSize: 9, color: G.warn, margin: 0 }}>Orig: S/{v.precio_venta_original}</p>}{v.foto_yape && <span style={{ fontSize: 9, color: G.gold }}>📱 Yape</span>}<div style={{ marginTop: 4, display: 'flex', gap: 3, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{v.metodo_pago === 'Por Pagar' && <button onClick={() => { const m = prompt('¿Con qué pagó? (Efectivo/Yape/Plin/Transferencia)', 'Efectivo'); if (m) marcarPagado(v, m) }} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FFEDD5', color: '#9A3412', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>💳 Cobrar</button>}<button onClick={() => toggleDevuelto(v)} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: v.costo_devuelto ? '#D1FAE5' : '#FEF3C7', color: v.costo_devuelto ? '#065F46' : '#92400E', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>{v.costo_devuelto ? '✓ Devuelto' : '⏳ Falta'}</button><button onClick={() => abrirEdit(v)} style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>✏️</button><button onClick={() => eliminarVenta(v)} disabled={eliminando} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FEE2E2', color: G.err, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>🗑</button></div></div></div></div>)
+  const renderVenta = (v) => (<div key={v.id} style={{ background: '#fff', borderRadius: 10, padding: 12, marginBottom: 6, border: modoSelV && selV.includes(v.id) ? '2px solid ' + G.gold : '1px solid ' + G.border }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 8 }}>{modoSelV && <div onClick={() => toggleSelV(v.id)} style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 12, background: selV.includes(v.id) ? G.gold : '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', marginTop: 2 }}>{selV.includes(v.id) ? '✓' : ''}</div>}<div style={{ flex: 1 }}><p onClick={() => setFotoVenta({ foto: v.productos?.foto_url, nombre: v.nombre_producto, codigo: v.codigo_producto, venta: v })} style={{ fontSize: 13, fontWeight: 700, margin: 0, color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>{v.nombre_producto}</p><p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}><span style={{ background: '#EEF2FF', color: '#4338CA', borderRadius: 4, padding: '0 4px', fontWeight: 700 }}>#{v.id}</span> {v.codigo_producto} • {v.cantidad} und • {v.metodo_pago === 'Varios' && Array.isArray(v.pago_detalle) ? '✂️ ' + v.pago_detalle.map(p => p.medio + ' S/' + p.monto).join(' + ') : v.metodo_pago}{v.tipo_entrega === 'Delivery' ? ' • 🛵' : ''}</p><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{new Date(v.created_at).toLocaleDateString('es-PE')} {new Date(v.created_at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}{v.clientes?.nombre ? ' • ' + v.clientes.nombre : ''}</p>{(v.proveedores?.nombre || v.origenes?.nombre) && <p style={{ fontSize: 10, color: G.goldDk, margin: '2px 0 0', fontWeight: 700 }}>{v.proveedores?.nombre ? '🏷️ ' + v.proveedores.nombre : ''}{v.origenes?.nombre ? (v.proveedores?.nombre ? ' • ' : '') + '📋 ' + v.origenes.nombre : ''}</p>}</div><div style={{ textAlign: 'right' }}><p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>S/{v.total.toFixed(2)}</p><p style={{ fontSize: 9, color: G.ok, margin: '2px 0 0' }}>+S/{((v.precio_venta_real - v.precio_costo) * v.cantidad).toFixed(2)}</p>{v.precio_venta_real !== v.precio_venta_original && <p style={{ fontSize: 9, color: G.warn, margin: 0 }}>Orig: S/{v.precio_venta_original}</p>}{v.foto_yape && <span style={{ fontSize: 9, color: G.gold }}>📱 Yape</span>}<div style={{ marginTop: 4, display: 'flex', gap: 3, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{saldoDeuda(v) > 0 && <button onClick={() => { const m = prompt('¿Con qué pagó el saldo de S/' + saldoDeuda(v).toFixed(2) + '? (Efectivo/Yape/Plin/Transferencia)', 'Efectivo'); if (m) marcarPagado(v, m) }} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FFEDD5', color: '#9A3412', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>💳 Cobrar S/{saldoDeuda(v).toFixed(2)}</button>}<button onClick={() => toggleDevuelto(v)} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: v.costo_devuelto ? '#D1FAE5' : '#FEF3C7', color: v.costo_devuelto ? '#065F46' : '#92400E', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>{v.costo_devuelto ? '✓ Devuelto' : '⏳ Falta'}</button><button onClick={() => abrirEdit(v)} style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>✏️</button><button onClick={() => eliminarVenta(v)} disabled={eliminando} style={{ padding: '3px 8px', borderRadius: 6, border: 'none', background: '#FEE2E2', color: G.err, fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>🗑</button></div></div></div></div>)
 
   return (
     <div>
@@ -1884,11 +1929,35 @@ export function HistorialScr(P) {
                 <div style={{ display: 'flex', gap: 8 }}>
                   <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Método pago</label>
                     <select value={ef.metodo_pago} onChange={e => setEf(s => ({ ...s, metodo_pago: e.target.value }))} style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}>
-                      <option value="">—</option><option value="Efectivo">Efectivo</option><option value="Yape">Yape</option><option value="Plin">Plin</option><option value="Transferencia">Transferencia</option><option value="Por Pagar">Por Pagar (fiado)</option></select></div>
+                      <option value="">—</option><option value="Efectivo">Efectivo</option><option value="Yape">Yape</option><option value="Plin">Plin</option><option value="Transferencia">Transferencia</option><option value="Por Pagar">Por Pagar (fiado)</option><option value="Varios">✂️ Varios (dividir)</option></select></div>
                   <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Entrega</label>
                     <select value={ef.tipo_entrega} onChange={e => setEf(s => ({ ...s, tipo_entrega: e.target.value }))} style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13, background: '#fff', boxSizing: 'border-box' }}>
                       <option value="">—</option><option value="Tienda">Tienda</option><option value="Delivery">Delivery</option></select></div>
                 </div>
+                {ef.metodo_pago === 'Varios' && (() => {
+                  const totalVenta = (parseFloat(ef.precio_venta_real) || 0) * (parseInt(ef.cantidad) || 0)
+                  const asignado = (ef.pagos || []).reduce((s, p) => s + (parseFloat(p.monto) || 0), 0)
+                  const falta = +(totalVenta - asignado).toFixed(2)
+                  const ok = Math.abs(falta) < 0.01
+                  return (
+                    <div style={{ background: '#F9FAFB', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, margin: '8px 0' }}>
+                      <p style={{ fontSize: 11, color: G.muted, margin: '0 0 6px' }}>Dividir S/{totalVenta.toFixed(2)} en varios medios:</p>
+                      {(ef.pagos || []).map((p, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                          <select value={p.medio} onChange={e => setEf(s => ({ ...s, pagos: s.pagos.map((x, j) => j === i ? { ...x, medio: e.target.value } : x) }))} style={{ flex: 1, padding: '8px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 12, background: '#fff' }}>
+                            {['Efectivo', 'Yape', 'Plin', 'Transferencia', 'Por Pagar'].map(m => <option key={m} value={m}>{m === 'Por Pagar' ? '⏳ Por Pagar' : m}</option>)}
+                          </select>
+                          <input type="number" inputMode="decimal" placeholder="S/" value={p.monto} onChange={e => setEf(s => ({ ...s, pagos: s.pagos.map((x, j) => j === i ? { ...x, monto: e.target.value } : x) }))} style={{ width: 90, padding: '8px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 12, boxSizing: 'border-box' }} />
+                          {(ef.pagos || []).length > 1 && <button onClick={() => setEf(s => ({ ...s, pagos: s.pagos.filter((_, j) => j !== i) }))} style={{ padding: '0 10px', borderRadius: 7, border: 'none', background: '#FEE2E2', color: '#B91C1C', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>✕</button>}
+                        </div>
+                      ))}
+                      <button onClick={() => setEf(s => ({ ...s, pagos: [...(s.pagos || []), { medio: 'Efectivo', monto: '' }] }))} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio</button>
+                      <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 800, color: ok ? '#059669' : (falta < 0 ? '#B91C1C' : '#D97706') }}>
+                        {ok ? '✓ Cuadra S/' + totalVenta.toFixed(2) : (falta > 0 ? 'Falta asignar S/' + falta.toFixed(2) : 'Te pasaste S/' + Math.abs(falta).toFixed(2))}
+                      </div>
+                    </div>
+                  )
+                })()}
                 <label style={{ fontSize: 11, color: G.muted, display: 'block', marginTop: 8 }}>Fecha de venta</label>
                 <input type="date" value={ef.fecha} onChange={e => setEf(s => ({ ...s, fecha: e.target.value }))} style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13, boxSizing: 'border-box', marginBottom: 8 }} />
                 <label style={{ fontSize: 11, color: G.muted, display: 'block' }}>Nota</label>
