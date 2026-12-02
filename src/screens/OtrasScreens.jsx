@@ -3036,10 +3036,18 @@ export function ReporteOrigenesScr(P) {
     const ids = (prodsO || []).map(p => p.id)
     const mapP = {}; (prodsO || []).forEach(p => { mapP[p.id] = p })
     if (!ids.length) { setPopVenLoad(false); return }
+    // 1) Ventas que apuntan directo a un producto de este origen
     const { data: vtas } = await supabase.from('ventas')
-      .select('producto_id,cantidad,precio_venta_real,metodo_pago,created_at')
+      .select('id,producto_id,nombre_producto,codigo_producto,cantidad,precio_venta_real,metodo_pago,created_at,foto_url')
       .eq('empresa_id', eid).in('producto_id', ids).order('created_at', { ascending: false })
-    const lista = (vtas || []).map(v => ({ ...v, prod: mapP[v.producto_id] || {} }))
+    // 2) Ventas genéricas (sin producto) redirigidas a este origen — también cuentan en el reporte
+    const { data: vtasGen } = await supabase.from('ventas')
+      .select('id,producto_id,nombre_producto,codigo_producto,cantidad,precio_venta_real,metodo_pago,created_at,foto_url')
+      .eq('empresa_id', eid).eq('origen_id', row.origen_id).is('producto_id', null).order('created_at', { ascending: false })
+    const lista = [
+      ...(vtas || []).map(v => ({ ...v, prod: { ...(mapP[v.producto_id] || {}), foto_url: (mapP[v.producto_id] || {}).foto_url || v.foto_url } })),
+      ...(vtasGen || []).map(v => ({ ...v, prod: { nombre: v.nombre_producto || 'Venta genérica', codigo: v.codigo_producto || '—', foto_url: v.foto_url } }))
+    ].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
     setPopVenList(lista); setPopVenLoad(false)
   }
   const cerrarVen = () => { setPopVen(null); setPopVenList([]); setPopVenIdx(0) }
