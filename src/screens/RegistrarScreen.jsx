@@ -462,6 +462,12 @@ export default function RegistrarScreen(P) {
                   ✨ Mejorar IA
                 </button>
               )}
+              {!foto.es_principal && (
+                <button onClick={()=>{marcarPrincipal(fotoViewer);notify('⭐ Foto principal actualizada')}}
+                  style={{flex:1,padding:'12px 0',borderRadius:10,border:'none',background:G.gold,color:'#fff',fontSize:13,fontWeight:800,cursor:'pointer'}}>
+                  ⭐ Hacer principal
+                </button>
+              )}
               <button onClick={()=>copiarAlPortapapeles(foto.url)}
                 style={{flex:1,padding:'12px 0',borderRadius:10,border:'none',background:'#2563EB',color:'#fff',fontSize:13,fontWeight:700,cursor:'pointer'}}>
                 📋 Copiar
@@ -517,21 +523,21 @@ export default function RegistrarScreen(P) {
                 <div key={i} style={{ position: 'relative', borderRadius: 8, overflow: 'hidden', border: foto.es_principal ? '2px solid ' + G.gold : '2px solid transparent', cursor: 'pointer' }} onClick={() => setFotoViewer(i)}>
                   <img src={foto.url} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover' }} />
                   {foto.es_principal && (
-                    <div style={{ position: 'absolute', top: 2, left: 2, background: G.gold, color: '#fff', fontSize: 8, padding: '1px 4px', borderRadius: 4, fontWeight: 700 }}>⭐</div>
+                    <div style={{ position: 'absolute', top: 2, left: 2, background: G.gold, color: '#fff', fontSize: 9, padding: '2px 6px', borderRadius: 4, fontWeight: 800 }}>⭐ PRINCIPAL</div>
                   )}
                   {foto.esNueva && (
                     <div style={{ position: 'absolute', top: 2, right: 2, background: G.ok, color: '#fff', fontSize: 8, padding: '1px 4px', borderRadius: 4 }}>NEW</div>
                   )}
                   <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, display: 'flex', background: 'rgba(0,0,0,0.6)' }}>
                     {!foto.es_principal && (
-                      <button onClick={() => marcarPrincipal(i)} style={{ flex: 1, padding: '3px 0', border: 'none', background: 'transparent', color: G.gold, fontSize: 10, cursor: 'pointer' }}>⭐</button>
+                      <button onClick={(e) => { e.stopPropagation(); marcarPrincipal(i); notify('⭐ Foto principal actualizada') }} style={{ flex: 2, padding: '4px 0', border: 'none', background: G.gold, color: '#fff', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>⭐ Principal</button>
                     )}
                     {emp?.api_openai_key && (
-                      <button onClick={() => mejorarFotoEnReg(i)} disabled={mejorandoIdx === i} style={{ flex: 1, padding: '3px 0', border: 'none', background: 'transparent', color: '#a78bfa', fontSize: 10, cursor: 'pointer' }}>
+                      <button onClick={(e) => { e.stopPropagation(); mejorarFotoEnReg(i) }} disabled={mejorandoIdx === i} style={{ flex: 1, padding: '4px 0', border: 'none', background: 'transparent', color: '#a78bfa', fontSize: 10, cursor: 'pointer' }}>
                         {mejorandoIdx === i ? '⏳' : '✨'}
                       </button>
                     )}
-                    <button onClick={() => eliminarFoto(i)} style={{ flex: 1, padding: '3px 0', border: 'none', background: 'transparent', color: '#ff6b6b', fontSize: 10, cursor: 'pointer' }}>🗑</button>
+                    <button onClick={(e) => { e.stopPropagation(); eliminarFoto(i) }} style={{ flex: 1, padding: '4px 0', border: 'none', background: 'transparent', color: '#ff6b6b', fontSize: 10, cursor: 'pointer' }}>🗑</button>
                   </div>
                 </div>
               ))}
