@@ -60,7 +60,49 @@ export default function CatalogoScreen(P) {
   const bvCamRef = useRef(null)
   const RAILWAY = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAILWAY_URL) || emp?.railway_url || ''
 
-  const recibirFotoBV = (file) => { if (!file) return; setBvFoto({ blob: file, preview: URL.createObjectURL(file) }) }
+  const [bvCands, setBvCands] = useState(null) // candidatos ordenados por parecido (galería)
+  const recibirFotoBV = (file) => { if (!file) return; setBvCands(null); setBvFoto({ blob: file, preview: URL.createObjectURL(file) }) }
+
+  // Huella de color (HSV) para ordenar candidatos por parecido — igual que el "cambio de código"
+  const bvHuella = (url) => new Promise((resolve) => {
+    const img = new Image(); img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas'), ctx = c.getContext('2d')
+        c.width = 32; c.height = 32; ctx.drawImage(img, 0, 0, 32, 32)
+        const d = ctx.getImageData(0, 0, 32, 32).data
+        let r = 0, g = 0, b = 0, n = 0
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++ }
+        resolve([r / n, g / n, b / n])
+      } catch { resolve(null) }
+    }
+    img.onerror = () => resolve(null)
+    img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now()
+  })
+  const bvDist = (a, b) => a && b ? Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) : 9999
+
+  // Busca Etiqueta: toma la foto y arma una galería de candidatos ordenada por color parecido
+  const buscarEtiqueta = async () => {
+    if (!bvFoto?.blob) return
+    setBvBusy(true); setBvCands(null)
+    try {
+      const url = URL.createObjectURL(bvFoto.blob)
+      const ref = await bvHuella(url); URL.revokeObjectURL(url)
+      const base = (allProds || prods).filter(p => p.foto_url && p.activo !== false)
+      let lista = base
+      if (ref && base.length) {
+        const conColor = await Promise.all(base.map(async p => ({ ...p, _d: bvDist(ref, await bvHuella(p.foto_url)) })))
+        lista = conColor.sort((a, b) => a._d - b._d)
+      }
+      setBvCands(lista.slice(0, 24))
+      if (!lista.length) notify('No hay productos con foto para comparar', 'error')
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setBvBusy(false)
+  }
+  const copiarCodigo = (cod) => {
+    try { navigator.clipboard?.writeText(String(cod)) } catch {}
+    notify('📋 Código ' + cod + ' copiado')
+  }
   useEffect(() => {
     if (!bvOpen) return
     const onPaste = (e) => { const items = e.clipboardData?.items; if (!items) return; for (const it of items) { if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) { recibirFotoBV(f); notify('📋 Foto pegada') } break } } }
@@ -694,7 +736,7 @@ export default function CatalogoScreen(P) {
         <div style={{ display: 'flex', gap: 6 }}>
           <input value={f} onChange={e => setF(e.target.value)} placeholder="Filtrar por nombre, código..."
             style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: 'rgba(255,255,255,0.9)', boxSizing: 'border-box' }} />
-          <button onClick={() => { setBvOpen(true); setBvFoto(null) }} style={{ padding: '10px 14px', borderRadius: 10, border: 'none', background: '#fff', color: G.gold, fontSize: 16, cursor: 'pointer', fontWeight: 700 }}>📷</button>
+          <button onClick={() => { setBvOpen(true); setBvFoto(null); setBvCands(null) }} title="Busca Etiqueta" style={{ padding: '10px 14px', borderRadius: 10, border: 'none', background: '#fff', color: G.gold, fontSize: 16, cursor: 'pointer', fontWeight: 700 }}>🏷️</button>
         </div>
         {bvLabel && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,0.9)', borderRadius: 8, padding: '6px 12px', marginTop: 8 }}>
@@ -862,17 +904,40 @@ export default function CatalogoScreen(P) {
 
       {/* Modal: búsqueda visual */}
       {bvOpen && (
-        <div onClick={() => { setBvOpen(false); setBvFoto(null) }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 165, padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 360 }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>📷 Buscar por foto</h3>
-            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>Toma, carga o pega una foto (Ctrl+V)</p>
-            {bvFoto ? (
+        <div onClick={() => { setBvOpen(false); setBvFoto(null); setBvCands(null) }} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 165, padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: bvCands ? 560 : 360, maxHeight: '92vh', overflowY: 'auto' }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>🏷️ Busca Etiqueta</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>Toma o pega la foto de la prenda sin etiqueta y encuentra su código.</p>
+
+            {/* Resultados: galería de candidatos ordenados por parecido */}
+            {bvCands ? (
+              <>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+                  {bvFoto && <img src={bvFoto.preview} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10, border: '2px solid ' + G.gold }} />}
+                  <div><p style={{ fontSize: 13, fontWeight: 800, margin: 0, color: G.text }}>Tu foto</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Los más parecidos primero. Busca el que es y copia su código.</p></div>
+                </div>
+                {bvCands.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Sin resultados</p> : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                    {bvCands.map(p => (
+                      <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+                        <img src={p.foto_url} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', background: G.goldLt }} />
+                        <div style={{ padding: 8 }}>
+                          <p style={{ fontSize: 11, color: G.muted, margin: '0 0 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</p>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'space-between' }}>
+                            <span style={{ fontSize: 18, fontWeight: 900, color: G.gold }}>{p.codigo}</span>
+                            <button onClick={() => copiarCodigo(p.codigo)} style={{ padding: '5px 8px', borderRadius: 7, border: 'none', background: G.goldLt, color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>📋</button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <button onClick={() => { setBvCands(null); setBvFoto(null) }} style={{ width: '100%', padding: 11, marginTop: 12, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🔄 Otra foto</button>
+              </>
+            ) : bvFoto ? (
               <>
                 <img src={bvFoto.preview} alt="" style={{ width: '100%', height: 200, objectFit: 'contain', borderRadius: 10, background: G.goldLt, marginBottom: 12 }} />
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button onClick={buscarColor} disabled={bvBusy} style={{ flex: 1, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{bvBusy ? '⏳' : '🎨 Por color'}</button>
-                  <button onClick={buscarSimilar} disabled={bvBusy} style={{ flex: 1, padding: 13, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{bvBusy ? '⏳' : '🔍 Similar'}</button>
-                </div>
+                <button onClick={buscarEtiqueta} disabled={bvBusy} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{bvBusy ? '⏳ Buscando...' : '🔍 Buscar código'}</button>
                 <button onClick={() => setBvFoto(null)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Otra foto</button>
               </>
             ) : (
@@ -886,7 +951,7 @@ export default function CatalogoScreen(P) {
             )}
             <input ref={bvGalRef} type="file" accept="image/*" onChange={e => { const f2 = e.target.files?.[0]; if (f2) recibirFotoBV(f2); e.target.value = '' }} style={{ display: 'none' }} />
             <input ref={bvCamRef} type="file" accept="image/*" capture="environment" onChange={e => { const f2 = e.target.files?.[0]; if (f2) recibirFotoBV(f2); e.target.value = '' }} style={{ display: 'none' }} />
-            <button onClick={() => { setBvOpen(false); setBvFoto(null) }} style={{ width: '100%', padding: 10, marginTop: 12, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+            <button onClick={() => { setBvOpen(false); setBvFoto(null); setBvCands(null) }} style={{ width: '100%', padding: 10, marginTop: 12, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
@@ -985,7 +1050,7 @@ export default function CatalogoScreen(P) {
                             {liqPagos.length > 1 && <button onClick={() => setLiqPagos(a => a.filter((_, j) => j !== i))} style={{ padding: '0 10px', borderRadius: 7, border: 'none', background: '#FEE2E2', color: '#B91C1C', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>✕</button>}
                           </div>
                         ))}
-                        <button onClick={() => setLiqPagos(a => [...a, { medio: 'Efectivo', monto: '' }])} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio</button>
+                        {falta > 0.009 && <button onClick={() => setLiqPagos(a => [...a, { medio: 'Efectivo', monto: falta.toFixed(2) }])} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio (falta S/{falta.toFixed(2)})</button>}
                         <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 800, color: ok ? '#059669' : (falta < 0 ? '#B91C1C' : '#D97706') }}>
                           {ok ? '✓ Cuadra S/' + totalCarrito.toFixed(2) : (falta > 0 ? 'Falta asignar S/' + falta.toFixed(2) : 'Te pasaste S/' + Math.abs(falta).toFixed(2))}
                         </div>
