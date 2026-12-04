@@ -35,7 +35,7 @@ export default function PlantillaP1({
     es: {
       buscar: '⌕  Buscar productos...', carrito: 'Carrito', inicio: 'Inicio', visitanos: '📍 Visítanos',
       comprarCat: 'Compra por categorías', destacados: '✦ Productos destacados', todos: '✦ Todos nuestros productos',
-      todosChip: 'Todos', agregar: '🛒 Agregar', consultar: '📲 Consultar', para: 'PARA', talla: 'TALLA',
+      todosChip: 'Todos', agregar: '🛒 Agregar', consultar: '📲 Consultar', para: 'PARA', tipo: 'TIPO', talla: 'TALLA',
       color: 'COLOR', precio: 'PRECIO', limpiar: '✕ Limpiar filtros', nResultados: (n) => `${n} producto${n !== 1 ? 's' : ''}`,
       sinResultados: 'No hay productos con ese filtro.', navegar: (i, t) => `${i} de ${t} · usa ‹ › para navegar`,
       horarios: '🕒 Horarios de atención', contacto: '📞 Contáctanos',
@@ -45,7 +45,7 @@ export default function PlantillaP1({
     en: {
       buscar: '⌕  Search products...', carrito: 'Cart', inicio: 'Home', visitanos: '📍 Visit us',
       comprarCat: 'Shop by category', destacados: '✦ Featured products', todos: '✦ All our products',
-      todosChip: 'All', agregar: '🛒 Add', consultar: '📲 Ask', para: 'FOR', talla: 'SIZE',
+      todosChip: 'All', agregar: '🛒 Add', consultar: '📲 Ask', para: 'FOR', tipo: 'TYPE', talla: 'SIZE',
       color: 'COLOR', precio: 'PRICE', limpiar: '✕ Clear filters', nResultados: (n) => `${n} product${n !== 1 ? 's' : ''}`,
       sinResultados: 'No products match that filter.', navegar: (i, t) => `${i} of ${t} · use ‹ › to navigate`,
       horarios: '🕒 Opening hours', contacto: '📞 Contact us',
@@ -57,6 +57,7 @@ export default function PlantillaP1({
   const [busqueda, setBusqueda] = useState('');
   const [lineaSel, setLineaSel] = useState('todas');
   const [fGenero, setFGenero] = useState('');
+  const [fTipo, setFTipo] = useState('');
   const [fTalla, setFTalla] = useState('');
   const [fColor, setFColor] = useState('');
   const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
@@ -111,6 +112,7 @@ export default function PlantillaP1({
   const imagenProducto = (item) => item.foto_url || item.imagen_url || "";
   const precioProducto = (item) => item.precio_venta ?? item.precio;
   const generoDe = (p) => (p.atributos && p.atributos.genero) || '';
+  const tipoDe = (p) => (p.categorias && p.categorias.nombre) || '';
   const tallaDe = (p) => (p.atributos && p.atributos.talla) || '';
   const formatPrecio = (precio) =>
     precio !== undefined && precio !== null && precio !== "" ? `S/ ${Number(precio).toFixed(2)}` : "";
@@ -128,13 +130,14 @@ export default function PlantillaP1({
 
   // ─── Valores disponibles para los FILTROS (solo lo que existe en los productos visibles) ───
   const opciones = useMemo(() => {
-    const g = new Map(), t = new Map(), c = new Map();
+    const g = new Map(), tp = new Map(), t = new Map(), c = new Map();
     const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
-    articulos.forEach((p) => { add(g, generoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
+    articulos.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     const rangos = RANGOS_PRECIO.filter((r) => articulos.some((p) => { const pr = precioProducto(p); return pr != null && pr >= r.min && pr < r.max; }));
     return {
       generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
+      tipos: arr(tp, 12),
       tallas: arr(t, 12),
       colores: arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
       rangos,
@@ -146,6 +149,7 @@ export default function PlantillaP1({
     return articulos.filter((p) => {
       if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
       if (fGenero && generoDe(p) !== fGenero) return false;
+      if (fTipo && tipoDe(p) !== fTipo) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
       if (fColor && p.color !== fColor) return false;
       if (fPrecio && !enRango(precioProducto(p) ?? -1, fPrecio)) return false;
@@ -155,7 +159,7 @@ export default function PlantillaP1({
       }
       return true;
     });
-  }, [articulos, lineaSel, fGenero, fTalla, fColor, fPrecio, busqueda]);
+  }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda]);
 
   // Destacados: los marcados; si no hay ninguno, los primeros 4 con foto
   const destacados = useMemo(() => {
@@ -165,11 +169,11 @@ export default function PlantillaP1({
   }, [articulos]);
 
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
-  const hayFiltros = fGenero || fTalla || fColor || fPrecio;
-  const limpiarFiltros = () => { setFGenero(''); setFTalla(''); setFColor(''); setFPrecio(''); };
+  const hayFiltros = fGenero || fTipo || fTalla || fColor || fPrecio;
+  const limpiarFiltros = () => { setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFPrecio(''); };
   // "Inicio": deja la página como recién entrada (sin filtros, sin búsqueda, arriba)
   const irInicio = () => {
-    setLineaSel('todas'); setFGenero(''); setFTalla(''); setFColor(''); setFPrecio(''); setBusqueda(''); setProdModal(null);
+    setLineaSel('todas'); setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFPrecio(''); setBusqueda(''); setProdModal(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -222,19 +226,30 @@ export default function PlantillaP1({
 
       {/* ══ CABECERA + NAV (fijos) ══ */}
       <style>{`
+        /* ─── ESCRITORIO (sin cambios) ─── */
         .lc-header { background:#fff; padding:10px 4%; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
         .lc-logo { display:flex; align-items:center; }
         .lc-logo img { width:200px; max-width:100%; height:48px; object-fit:contain; }
         .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
         .lc-vende { flex:1 1 260px; max-width:400px; display:flex; align-items:center; justify-content:center; }
         .lc-vende img { width:100%; height:auto; max-height:56px; object-fit:contain; display:block; }
+        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
+        .lc-navbtn { padding:9px 20px; border-radius:25px; font-weight:800; border:none; cursor:pointer; font-size:14px; }
+        .lc-navbtn .ic { display:none; }
+
+        /* ─── MÓVIL (≤640px): cabecera en 4 filas, como la referencia ─── */
         @media (max-width:640px){
-          .lc-header { justify-content:center; }
-          .lc-logo { width:100%; justify-content:center; }
-          .lc-logo img { height:44px; }
-          .lc-search { flex:1 1 auto; max-width:none; }
-          .lc-cart { flex:0 0 auto; }
-          .lc-vende { order:3; width:100%; max-width:360px; }
+          .lc-header { padding:10px 14px; display:grid; grid-template-columns:1fr auto; grid-template-areas:"logo cart" "search search" "vende vende"; gap:10px 8px; align-items:center; }
+          .lc-logo { grid-area:logo; justify-content:flex-start; }
+          .lc-logo img { height:44px; width:auto; }
+          .lc-cart { grid-area:cart; }
+          .lc-search { grid-area:search; flex:none; width:100%; max-width:none; }
+          .lc-vende { grid-area:vende; width:100%; max-width:none; }
+          .lc-vende img { max-height:62px; }
+          /* Nav móvil: botones grandes con ícono arriba */
+          .lc-nav { padding:10px 10px 12px; gap:8px; }
+          .lc-navbtn { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 4px; border-radius:16px; font-size:12px; line-height:1.1; }
+          .lc-navbtn .ic { display:block; font-size:20px; }
         }
       `}</style>
       <div style={{ position: "sticky", top: 0, zIndex: 100, boxShadow: "0 2px 10px rgba(0,0,0,.08)" }}>
@@ -256,16 +271,20 @@ export default function PlantillaP1({
           </button>
         </header>
 
-        <nav style={{ background: `linear-gradient(90deg, ${primario}, #bd004e)`, padding: "12px 4%", display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", flexWrap: "wrap" }}>
-          <button onClick={irInicio}
-            style={{ background: lineaSel === 'todas' ? secundario : 'transparent', color: lineaSel === 'todas' ? "#74002e" : '#fff', padding: "9px 25px", borderRadius: "25px", fontWeight: 800, border: 'none', cursor: 'pointer' }}>{T.inicio}</button>
+        <nav className="lc-nav">
+          <button className="lc-navbtn" onClick={irInicio}
+            style={{ background: lineaSel === 'todas' ? secundario : 'rgba(255,255,255,.12)', color: lineaSel === 'todas' ? "#74002e" : '#fff' }}>
+            <span className="ic">🏠</span>{T.inicio}
+          </button>
           {hayCategorias && categoriasActivas.map((linea, index) => (
-            <button key={linea.id || index} onClick={() => setLineaSel(linea.id)}
-              style={{ color: String(lineaSel) === String(linea.id) ? "#74002e" : "#fff", background: String(lineaSel) === String(linea.id) ? secundario : 'transparent', fontWeight: 600, padding: "8px 14px", fontSize: "14px", border: 'none', borderRadius: 25, cursor: 'pointer' }}>
-              {linea.icono ? linea.icono + ' ' : ''}{nombreLinea(linea)}
+            <button key={linea.id || index} className="lc-navbtn" onClick={() => setLineaSel(linea.id)}
+              style={{ color: String(lineaSel) === String(linea.id) ? "#74002e" : "#fff", background: String(lineaSel) === String(linea.id) ? secundario : 'rgba(255,255,255,.12)', fontWeight: 700 }}>
+              <span className="ic">{linea.icono || '🏷️'}</span>{nombreLinea(linea)}
             </button>
           ))}
-          <a href="#visitanos" style={{ color: '#fff', fontWeight: 600, padding: "8px 14px", fontSize: "14px", textDecoration: 'none' }}>{T.visitanos}</a>
+          <a href="#visitanos" className="lc-navbtn" style={{ color: '#fff', textDecoration: 'none', background: 'rgba(255,255,255,.12)', fontWeight: 700, display: 'flex' }}>
+            <span className="ic">📍</span>{lang === 'en' ? 'Visit us' : 'Visítanos'}
+          </a>
         </nav>
       </div>
 
@@ -308,16 +327,24 @@ export default function PlantillaP1({
       <style>{`
         .lc-benef { margin:0 4% 22px; padding:14px 18px; border:1px solid ${secundario}; border-radius:24px; background:#fffafd; display:flex; flex-wrap:wrap; justify-content:space-around; gap:14px; }
         .lc-benef-item { display:flex; align-items:center; gap:12px; flex:1 1 200px; }
+        .lc-benef-item .ic { color:${primario}; font-size:28px; }
+        .lc-benef-item .tit { color:${primario}; font-size:14px; font-weight:800; }
+        .lc-benef-item .sub { font-size:12px; color:#666; }
+        /* Móvil: 3 columnas compactas con separadores, como la referencia */
         @media (max-width:640px){
-          .lc-benef { flex-direction:column; gap:10px; padding:14px 16px; }
-          .lc-benef-item { flex:1 1 auto; width:100%; }
+          .lc-benef { margin:0 14px 18px; padding:12px 6px; gap:0; flex-wrap:nowrap; }
+          .lc-benef-item { flex:1 1 0; min-width:0; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:0 6px; }
+          .lc-benef-item + .lc-benef-item { border-left:1px solid #f3d6e2; }
+          .lc-benef-item .ic { font-size:22px; }
+          .lc-benef-item .tit { font-size:12px; line-height:1.15; }
+          .lc-benef-item .sub { font-size:10px; line-height:1.2; }
         }
       `}</style>
       <section className="lc-benef">
         {T.benef.map((item, index) => (
           <div key={index} className="lc-benef-item">
-            <span style={{ color: primario, fontSize: "28px" }}>{item[0]}</span>
-            <div><strong style={{ color: primario, fontSize: "14px" }}>{item[1]}</strong>{item[2] && <div style={{ fontSize: "12px", color: "#666" }}>{item[2]}</div>}</div>
+            <span className="ic">{item[0]}</span>
+            <div><strong className="tit">{item[1]}</strong>{item[2] && <div className="sub">{item[2]}</div>}</div>
           </div>
         ))}
       </section>
@@ -355,6 +382,12 @@ export default function PlantillaP1({
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.para}</span>
               {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
+            </div>
+          )}
+          {opciones.tipos.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.tipo}</span>
+              {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
             </div>
           )}
           {opciones.tallas.length > 0 && (
@@ -436,34 +469,46 @@ export default function PlantillaP1({
             <style>{`
               .lc-modal { background:#fff; border-radius:20px; max-width:780px; width:100%; max-height:92vh; overflow:auto; display:flex; flex-wrap:wrap; position:relative; }
               .lc-modal-img { flex:1 1 300px; background:#fffafa; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
-              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; }
+              .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:auto; touch-action:pinch-zoom; -webkit-overflow-scrolling:touch; border-radius:12px; }
+              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; cursor:zoom-in; transition:transform .15s ease; transform-origin:center; }
+              .lc-modal-img img.lc-zoomed { transform:scale(2.2); cursor:zoom-out; }
               .lc-modal-info { flex:1 1 280px; padding:22px; display:flex; flex-direction:column; gap:11px; }
-              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.2); font-size:22px; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:#74002e; }
+              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:#c2185b; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
+              .lc-nav:hover { background:#c2185b; color:#fff; transform:translateY(-50%) scale(1.06); }
+              .lc-close { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.18); font-size:22px; cursor:pointer; z-index:10; display:flex; align-items:center; justify-content:center; color:#555; line-height:1; }
+              .lc-close:hover { background:#c2185b; color:#fff; }
+              .lc-hint { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.45); color:#fff; font-size:11px; padding:3px 10px; border-radius:12px; pointer-events:none; }
               @media (max-width:640px){
-                .lc-modal-img { min-height:200px; max-height:38vh; }
-                .lc-modal-img img { max-height:36vh; }
-                .lc-modal-info { padding:16px; }
-                .lc-nav { width:36px; height:36px; font-size:18px; }
+                .lc-modal-img { min-height:200px; max-height:42vh; }
+                .lc-modal-img img { max-height:40vh; }
+                .lc-modal-info { padding:16px; padding-top:10px; }
+                .lc-nav { width:40px; height:40px; font-size:22px; }
               }
             `}</style>
             <div onClick={(e) => e.stopPropagation()} className="lc-modal">
+              {/* Botón cerrar flotante (arriba-derecha, no choca con flechas) */}
+              <button className="lc-close" onClick={() => setProdModal(null)}>✕</button>
               {/* Flechas */}
               {total > 1 && (
                 <>
-                  <button className="lc-nav" style={{ left: 8 }} onClick={() => navegarModal(-1)}>‹</button>
-                  <button className="lc-nav" style={{ right: 8 }} onClick={() => navegarModal(1)}>›</button>
+                  <button className="lc-nav" style={{ left: 10 }} onClick={() => navegarModal(-1)}>‹</button>
+                  <button className="lc-nav" style={{ right: 10 }} onClick={() => navegarModal(1)}>›</button>
                 </>
               )}
               <div className="lc-modal-img">
-                {imagenProducto(prodModal)
-                  ? <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} />
-                  : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
-                {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14 }}>#{prodModal.codigo}</span>}
+                <div className="lc-zoom">
+                  {imagenProducto(prodModal)
+                    ? <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)}
+                        onClick={(e) => { e.currentTarget.classList.toggle('lc-zoomed') }}
+                        onDoubleClick={(e) => { e.currentTarget.classList.toggle('lc-zoomed') }} />
+                    : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
+                </div>
+                {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
+                {imagenProducto(prodModal) && <span className="lc-hint">🔍 Pellizca o toca para ampliar</span>}
               </div>
               <div className="lc-modal-info">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
                   <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: "#34303a", lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
-                  <button onClick={() => setProdModal(null)} style={{ background: "none", border: "none", fontSize: 24, cursor: "pointer", color: "#999", lineHeight: 1 }}>✕</button>
                 </div>
                 <p style={{ margin: 0, fontSize: 28, fontWeight: 900, color: primario }}>{formatPrecio(precioProducto(prodModal))}</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>

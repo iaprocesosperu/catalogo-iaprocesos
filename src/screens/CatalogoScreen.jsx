@@ -45,6 +45,43 @@ export default function CatalogoScreen(P) {
   const [verOcultos, setVerOcultos] = useState(fGuardados.verOcultos || false)
   const [verGenericos, setVerGenericos] = useState(fGuardados.verGenericos || false)
 
+  // ── GRUPOS INTERNOS DE REVISIÓN (solo admin) ──
+  const [grupos, setGrupos] = useState([])              // [{id, nombre}]
+  const [grupoMap, setGrupoMap] = useState({})          // { producto_id: [grupo_id, ...] }
+  const [fGrupo, setFGrupo] = useState('')              // id de grupo filtrado (''=todos)
+  const [navGruposOpen, setNavGruposOpen] = useState(false) // panel de grupos abierto en el visor
+  const cargarGrupos = async () => {
+    const { data: gs } = await supabase.from('grupos_revision').select('id,nombre').eq('empresa_id', eid).order('nombre')
+    setGrupos(gs || [])
+    const { data: pg } = await supabase.from('producto_grupo').select('grupo_id,producto_id')
+    const m = {}; (pg || []).forEach(r => { (m[r.producto_id] = m[r.producto_id] || []).push(r.grupo_id) }); setGrupoMap(m)
+  }
+  useEffect(() => { if (eid) cargarGrupos() }, [eid])
+  const crearGrupo = async (nombre) => {
+    const nom = (nombre || '').trim(); if (!nom) return null
+    const { data, error } = await supabase.from('grupos_revision').insert({ empresa_id: eid, nombre: nom }).select('id,nombre').single()
+    if (error) { notify('Error al crear grupo', 'error'); return null }
+    await cargarGrupos(); notify('🏷️ Grupo "' + nom + '" creado'); return data
+  }
+  const toggleProductoGrupo = async (productoId, grupoId) => {
+    const yaEsta = (grupoMap[productoId] || []).includes(grupoId)
+    if (yaEsta) await supabase.from('producto_grupo').delete().eq('grupo_id', grupoId).eq('producto_id', productoId)
+    else await supabase.from('producto_grupo').insert({ grupo_id: grupoId, producto_id: productoId })
+    await cargarGrupos()
+  }
+  const vaciarGrupo = async (grupoId) => {
+    if (!confirm('¿Vaciar el grupo? Los productos NO se borran, solo salen del grupo.')) return
+    await supabase.from('producto_grupo').delete().eq('grupo_id', grupoId)
+    await cargarGrupos(); notify('Grupo vaciado')
+  }
+  const eliminarGrupo = async (grupoId) => {
+    if (!confirm('¿Eliminar el grupo? Los productos NO se borran. Solo se elimina el grupo.')) return
+    await supabase.from('producto_grupo').delete().eq('grupo_id', grupoId)
+    await supabase.from('grupos_revision').delete().eq('id', grupoId)
+    setFGrupo(''); await cargarGrupos(); notify('Grupo eliminado')
+  }
+  const nombreGrupo = (id) => grupos.find(g => g.id === id)?.nombre || ''
+
   // Persistir filtros cada vez que cambian
   useEffect(() => {
     try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, ocultarAgotados, verOcultos, verGenericos })) } catch {}
@@ -447,7 +484,8 @@ export default function CatalogoScreen(P) {
     (verGenericos || !ocultarAgotados || p.cantidad > 0) &&
     (verOcultos ? true : !p.oculto) &&
     (verGenericos ? p.es_generico : true) &&
-    (!bvIds || bvIds.has(p.id))
+    (!bvIds || bvIds.has(p.id)) &&
+    (!fGrupo || (grupoMap[p.id] || []).includes(Number(fGrupo)))
   )
   // Precios distintos presentes en lo filtrado (para las pastillas)
   const preciosDisp = [...new Set(flBase.map(p => Number(p.precio_venta)).filter(v => !isNaN(v)))].sort((a, b) => a - b)
@@ -547,7 +585,7 @@ export default function CatalogoScreen(P) {
   // ── Modo navegación (visor) ──
   const navProd = navIdx != null ? fl[navIdx] : null
   const abrirNav = (p) => { const i = fl.findIndex(x => x.id === p.id); setNavIdx(i >= 0 ? i : 0) }
-  const cerrarNav = () => setNavIdx(null)
+  const cerrarNav = () => { setNavIdx(null); setNavGruposOpen(false) }
   const editarDesdeNav = () => {
     if (!navProd) return
     if (setRetorno) setRetorno('catalogo')
@@ -755,12 +793,29 @@ export default function CatalogoScreen(P) {
           <button onClick={() => setOcultarAgotados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: ocultarAgotados ? '#fff' : 'rgba(255,255,255,0.2)', color: ocultarAgotados ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{ocultarAgotados ? '✓ Sin agotados' : 'Ver agotados'}</button>
           <button onClick={() => setVerOcultos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verOcultos ? '#374151' : 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verOcultos ? '👁️‍🗨️ Viendo ocultos' : 'Ver ocultos'}</button>
           <button onClick={() => setVerGenericos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verGenericos ? '#fff' : 'rgba(255,255,255,0.2)', color: verGenericos ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verGenericos ? '⚡ Solo genéricos' : 'Genéricos'}</button>
+          <select value={fGrupo} onChange={e => {
+            if (e.target.value === '__nuevo') { const n = prompt('Nombre del nuevo grupo:'); if (n) crearGrupo(n); return }
+            setFGrupo(e.target.value)
+          }} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: fGrupo ? '#fff' : 'rgba(255,255,255,0.2)', color: fGrupo ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <option value="">🏷️ Grupos</option>
+            {grupos.map(g => <option key={g.id} value={g.id}>{g.nombre} ({Object.values(grupoMap).filter(a => a.includes(g.id)).length})</option>)}
+            <option value="__nuevo">➕ Crear grupo…</option>
+          </select>
         </div>
       </div>
       <div style={{ background: '#fff' }}>
         <LineSel lineas={lineas} linAct={linAct} setLinAct={setLinAct} />
       </div>
       </div>
+      {fGrupo && (
+        <div style={{ margin: '6px 12px 0', padding: '8px 12px', background: G.goldLt, borderRadius: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13, fontWeight: 800, color: G.goldDk }}>🏷️ {nombreGrupo(Number(fGrupo))} · {fl.length}</span>
+          <div style={{ flex: 1 }} />
+          {modoSel && sel.length > 0 && <button onClick={async () => { for (const id of sel) await supabase.from('producto_grupo').delete().eq('grupo_id', Number(fGrupo)).eq('producto_id', id); limpiarSel(); await cargarGrupos(); notify('Quitados del grupo') }} style={{ padding: '5px 10px', borderRadius: 7, border: 'none', background: '#F59E0B', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Quitar selección del grupo ({sel.length})</button>}
+          <button onClick={() => vaciarGrupo(Number(fGrupo))} style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Vaciar</button>
+          <button onClick={() => eliminarGrupo(Number(fGrupo))} style={{ padding: '5px 10px', borderRadius: 7, border: 'none', background: '#FEE2E2', color: '#B91C1C', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Eliminar grupo</button>
+        </div>
+      )}
       <div style={{ padding: '4px 12px 0', fontSize: 12, color: G.muted, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span>{fl.length} productos</span>
         {modoSel && <span style={{ display: 'flex', gap: 8 }}><button onClick={selTodos} style={{ background: 'none', border: 'none', color: G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Todos</button><button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, cursor: 'pointer' }}>Ninguno</button></span>}
@@ -813,6 +868,7 @@ export default function CatalogoScreen(P) {
                 style={{ cursor: 'pointer', position: 'relative' }}>
                 {modoSel && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, width: 26, height: 26, borderRadius: 13, background: sel.includes(p.id) ? G.gold : 'rgba(255,255,255,0.85)', border: '2px solid ' + (sel.includes(p.id) ? G.gold : '#fff'), display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 800 }}>{sel.includes(p.id) ? '✓' : ''}</div>}
                 {p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#374151', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>👁️‍🗨️ Oculto</div>}
+                {(grupoMap[p.id] || []).length > 0 && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: G.gold, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>🏷️ {(grupoMap[p.id] || []).length === 1 ? nombreGrupo(grupoMap[p.id][0]).slice(0, 10) : (grupoMap[p.id] || []).length + ' grupos'}</div>}
                 {p.foto_url
                   ? <img src={p.foto_url} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 90 : 130, objectFit: 'cover' }} />
                   : <div style={{ width: '100%', height: vista === 'pequeno' ? 90 : 130, background: G.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 36, opacity: 0.3 }}>📦</span></div>
@@ -884,8 +940,8 @@ export default function CatalogoScreen(P) {
               <p style={{ fontSize: 15, fontWeight: 700, margin: '6px 0 2px', color: G.text }}>{navProd.nombre}{navProd.oculto ? ' 👁️‍🗨️' : ''}</p>
               <p style={{ fontSize: 12, color: G.muted, margin: 0 }}>Stock: {navProd.cantidad}{navProd.color ? ' • ' + navProd.color : ''}{navProd.atributos?.talla ? ' • T:' + navProd.atributos.talla : ''}</p>
               <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-                <button onClick={() => setNavIdx(i => Math.max(0, i - 1))} disabled={navIdx === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx === 0 ? '#f5f5f5' : '#fff', color: navIdx === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
-                <button onClick={() => setNavIdx(i => Math.min(fl.length - 1, i + 1))} disabled={navIdx >= fl.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx >= fl.length - 1 ? '#f5f5f5' : '#fff', color: navIdx >= fl.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx >= fl.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
+                <button onClick={() => { setNavGruposOpen(false); setNavIdx(i => Math.max(0, i - 1)) }} disabled={navIdx === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx === 0 ? '#f5f5f5' : '#fff', color: navIdx === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
+                <button onClick={() => { setNavGruposOpen(false); setNavIdx(i => Math.min(fl.length - 1, i + 1)) }} disabled={navIdx >= fl.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx >= fl.length - 1 ? '#f5f5f5' : '#fff', color: navIdx >= fl.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx >= fl.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
               </div>
               <button onClick={async () => { if ((navProd.cantidad || 0) <= 0) { notify('Sin stock', 'error'); return } await agregarAlCarrito(navProd); cerrarNav(); notify('🛒 Agregado al carrito'); }}
                 disabled={(navProd.cantidad || 0) <= 0}
@@ -897,6 +953,25 @@ export default function CatalogoScreen(P) {
                 <button onClick={() => setPideTipo(true)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>📦 Descargar ZIP ({sel.length})</button>
               )}
               <button onClick={editarDesdeNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar en catálogo</button>
+
+              {/* Grupos internos (solo admin) */}
+              <button onClick={() => setNavGruposOpen(o => !o)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.gold, background: (grupoMap[navProd.id] || []).length ? G.goldLt : '#fff', color: G.goldDk, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+                🏷️ Grupos{(grupoMap[navProd.id] || []).length ? ' (' + (grupoMap[navProd.id] || []).length + ')' : ''} {navGruposOpen ? '▲' : '▼'}
+              </button>
+              {navGruposOpen && (
+                <div style={{ marginTop: 6, border: '1px solid ' + G.border, borderRadius: 10, padding: 8, maxHeight: 180, overflowY: 'auto' }}>
+                  {grupos.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', margin: '6px 0' }}>Aún no hay grupos</p>}
+                  {grupos.map(g => {
+                    const dentro = (grupoMap[navProd.id] || []).includes(g.id)
+                    return (
+                      <button key={g.id} onClick={() => toggleProductoGrupo(navProd.id, g.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', marginBottom: 4, borderRadius: 8, border: '1px solid ' + (dentro ? G.gold : G.border), background: dentro ? G.goldLt : '#fff', color: G.text, fontSize: 13, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
+                        <span style={{ fontSize: 15 }}>{dentro ? '✅' : '⬜'}</span> {g.nombre}
+                      </button>
+                    )
+                  })}
+                  <button onClick={async () => { const n = prompt('Nombre del nuevo grupo:'); if (n) { const g = await crearGrupo(n); if (g) await toggleProductoGrupo(navProd.id, g.id) } }} style={{ width: '100%', padding: '9px 10px', marginTop: 2, borderRadius: 8, border: '1px dashed ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>➕ Nuevo grupo y agregar aquí</button>
+                </div>
+              )}
             </div>
           </div>
         </div>

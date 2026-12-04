@@ -1951,7 +1951,7 @@ export function HistorialScr(P) {
                           {(ef.pagos || []).length > 1 && <button onClick={() => setEf(s => ({ ...s, pagos: s.pagos.filter((_, j) => j !== i) }))} style={{ padding: '0 10px', borderRadius: 7, border: 'none', background: '#FEE2E2', color: '#B91C1C', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>✕</button>}
                         </div>
                       ))}
-                      <button onClick={() => setEf(s => ({ ...s, pagos: [...(s.pagos || []), { medio: 'Efectivo', monto: '' }] }))} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio</button>
+                      {falta > 0.009 && <button onClick={() => setEf(s => ({ ...s, pagos: [...(s.pagos || []), { medio: 'Efectivo', monto: falta.toFixed(2) }] }))} style={{ width: '100%', padding: 8, borderRadius: 7, border: '1px dashed ' + G.border, background: '#fff', color: G.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>+ Agregar medio (falta S/{falta.toFixed(2)})</button>}
                       <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 800, color: ok ? '#059669' : (falta < 0 ? '#B91C1C' : '#D97706') }}>
                         {ok ? '✓ Cuadra S/' + totalVenta.toFixed(2) : (falta > 0 ? 'Falta asignar S/' + falta.toFixed(2) : 'Te pasaste S/' + Math.abs(falta).toFixed(2))}
                       </div>
