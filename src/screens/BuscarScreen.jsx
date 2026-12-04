@@ -1,11 +1,13 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { supabase, comprimirImagen } from '../supabase'
 import { G, iS } from '../constants'
 import { blobToBase64, detectColor } from '../helpers'
 import { CamModal, Hdr } from '../components/index'
 
 export default function BuscarScreen(P) {
-  const { tit, allProds, notify, setScr, setEditP, setVentaP } = P
+  const { tit, allProds, notify, setScr, setEditP, setVentaP, eid, emp } = P
+  // Backend CLIP (busca por imagen con IA)
+  const CLIP_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CLIP_URL) || emp?.clip_url || 'https://web-production-c41605f8.up.railway.app'
   const [modo, setModo] = useState('texto')
   const [busqVisual, setBusqVisual] = useState(false)
   const [q, setQ] = useState('')
@@ -35,19 +37,24 @@ export default function BuscarScreen(P) {
   const buscarPorSimilitud = async (blob) => {
     setBusy(true)
     try {
-      if (!RAILWAY) { notify('Backend no configurado', 'error'); setBusy(false); return }
-      // Obtener hashes de productos con foto
-      const prodsConHash = allProds.filter(p => p.imagen_hash)
-      if (!prodsConHash.length) { notify('No hay productos vectorizados aún. Vectoriza primero.', 'error'); setBusy(false); return }
-      const hashes = JSON.stringify(prodsConHash.map(p => ({ id: p.id, hash: p.imagen_hash, codigo: p.codigo, nombre: p.nombre })))
+      // Búsqueda por imagen con IA (CLIP): compara la foto contra los embeddings del catálogo
       const fd = new FormData()
-      fd.append('imagen', blob instanceof File ? blob : new File([blob], 'search.jpg'))
-      const resp = await fetch(RAILWAY + '/buscar-similar', { method: 'POST', headers: { 'hashes': hashes }, body: fd })
+      fd.append('file', blob instanceof File ? blob : new File([blob], 'search.jpg', { type: 'image/jpeg' }))
+      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=24', {
+        method: 'POST', headers: { 'empresa-id': String(eid) }, body: fd
+      })
+      if (!resp.ok) { notify('El servicio de IA no respondió. Reintenta.', 'error'); setBusy(false); return }
       const data = await resp.json()
-      if (data.resultados?.length) {
-        const ids = new Set(data.resultados.map(r => r.id))
-        setResults(allProds.filter(p => ids.has(p.id)))
-        notify(data.resultados.length + ' producto(s) similares encontrados')
+      const cands = data.candidatos || []
+      if (cands.length) {
+        // ordenar los productos del catálogo según el ranking de la IA, con su % de similitud
+        const simById = {}; cands.forEach(c => { simById[c.producto_id] = c.similitud })
+        const orden = cands.map(c => c.producto_id)
+        const encontrados = allProds.filter(p => simById[p.id] != null)
+          .map(p => ({ ...p, _sim: simById[p.id] }))
+          .sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id))
+        setResults(encontrados)
+        notify(encontrados.length + ' producto(s) parecidos encontrados')
       } else notify('No se encontraron productos similares', 'error')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setBusy(false)
@@ -69,6 +76,17 @@ export default function BuscarScreen(P) {
 
   const onCamProdCapture = b => { setCam(null); if (modo === 'visual') buscarPorSimilitud(b); else buscarPorFoto(b) }
   const onFileSearch = e => { const f = e.target.files?.[0]; if (!f) return; if (modo === 'visual') buscarPorSimilitud(f); else buscarPorFoto(f); e.target.value = '' }
+
+  // Pegar imagen con Ctrl+V cuando estás en modo "Similar"
+  useEffect(() => {
+    if (modo !== 'visual') return
+    const onPaste = e => {
+      const items = e.clipboardData?.items; if (!items) return
+      for (const it of items) { if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) { notify('📋 Foto pegada'); buscarPorSimilitud(f) } break } }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [modo])
 
   return (
     <div>
@@ -95,13 +113,25 @@ export default function BuscarScreen(P) {
         )}
         {modo === 'visual' && (
           <div>
-            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Toma o sube foto de una prenda para encontrar productos similares en tu catálogo.</p>
+            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Toma, sube o pega (Ctrl+V) la foto de una prenda y la IA busca las parecidas en tu catálogo.</p>
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setCam('visual')} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.gold, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
                 <span style={{ fontSize: 22, display: 'block' }}>📷</span><span style={{ fontSize: 11, color: G.gold, fontWeight: 600 }}>{busy ? 'Buscando...' : 'Cámara'}</span>
               </button>
               <button onClick={() => fileRef.current?.click()} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.border, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
                 <span style={{ fontSize: 22, display: 'block' }}>📁</span><span style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Galería</span>
+              </button>
+              <button onClick={async () => {
+                try {
+                  const items = await navigator.clipboard.read()
+                  for (const it of items) {
+                    const type = it.types.find(t => t.startsWith('image/'))
+                    if (type) { const b = await it.getType(type); buscarPorSimilitud(new File([b], 'pegada.jpg', { type })); return }
+                  }
+                  notify('No hay imagen en el portapapeles. Copia una foto primero o usa Ctrl+V.', 'error')
+                } catch { notify('Usa Ctrl+V para pegar la imagen aquí.', 'info') }
+              }} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.border, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
+                <span style={{ fontSize: 22, display: 'block' }}>📋</span><span style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Pegar</span>
               </button>
             </div>
           </div>
@@ -123,9 +153,12 @@ export default function BuscarScreen(P) {
             {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 8 }} />
               : <div style={{ width: 60, height: 60, background: G.goldLt, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 18, opacity: 0.3 }}>📦</span></div>}
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 9, background: G.goldSf, color: G.goldDk, padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>{p.codigo}</span>
-                <span style={{ fontSize: 12, fontWeight: 800, color: G.gold }}>S/{p.precio_venta}</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {p._sim != null && <span style={{ fontSize: 9, background: '#111', color: '#fff', padding: '2px 6px', borderRadius: 10, fontWeight: 700 }}>{p._sim}%</span>}
+                  <span style={{ fontSize: 12, fontWeight: 800, color: G.gold }}>S/{p.precio_venta}</span>
+                </div>
               </div>
               <p style={{ fontSize: 11, fontWeight: 600, margin: '2px 0' }}>{p.nombre}</p>
               <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>Stock: {p.cantidad}</p>
