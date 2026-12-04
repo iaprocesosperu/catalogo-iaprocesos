@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
 
 // ═══════════════════════════════════════════════════════════════
 // PLANTILLA PERSONALIZADO 1 — "La Casita del Ahorro" (diseño rosa)
@@ -62,6 +62,36 @@ export default function PlantillaP1({
   const [fColor, setFColor] = useState('');
   const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
+  // ── Zoom táctil (pellizco + arrastre) de la foto en el popup ──
+  const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0, moving: false });
+  const zoomRef = useRef(null);
+  const pinch = useRef({ dist0: 0, s0: 1, x0: 0, y0: 0, mx: 0, my: 0, mode: null });
+  const distEntre = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const onZoomTouchStart = (e) => {
+    if (e.touches.length === 2) {
+      pinch.current = { dist0: distEntre(e.touches), s0: zoom.s, x0: zoom.x, y0: zoom.y, mode: 'pinch' };
+    } else if (e.touches.length === 1 && zoom.s > 1) {
+      pinch.current = { ...pinch.current, mx: e.touches[0].clientX, my: e.touches[0].clientY, x0: zoom.x, y0: zoom.y, mode: 'pan' };
+    }
+  };
+  const onZoomTouchMove = (e) => {
+    if (pinch.current.mode === 'pinch' && e.touches.length === 2) {
+      e.preventDefault();
+      const d = distEntre(e.touches);
+      let s = Math.min(4, Math.max(1, pinch.current.s0 * (d / pinch.current.dist0)));
+      setZoom(z => ({ ...z, s, moving: true }));
+    } else if (pinch.current.mode === 'pan' && e.touches.length === 1 && zoom.s > 1) {
+      e.preventDefault();
+      const dx = (e.touches[0].clientX - pinch.current.mx) / zoom.s;
+      const dy = (e.touches[0].clientY - pinch.current.my) / zoom.s;
+      setZoom(z => ({ ...z, x: pinch.current.x0 + dx, y: pinch.current.y0 + dy, moving: true }));
+    }
+  };
+  const onZoomTouchEnd = () => {
+    pinch.current.mode = null;
+    setZoom(z => z.s <= 1.02 ? { s: 1, x: 0, y: 0, moving: false } : { ...z, moving: false });
+  };
+  const resetZoom = () => setZoom({ s: 1, x: 0, y: 0, moving: false });
 
   // Rangos de precio AUTOMÁTICOS: toma min/max reales y los divide en tramos redondos.
   const RANGOS_PRECIO = useMemo(() => {
@@ -183,6 +213,7 @@ export default function PlantillaP1({
     const idx = filtrados.findIndex((p) => p.id === prodModal.id);
     if (idx === -1) return;
     const next = (idx + dir + filtrados.length) % filtrados.length;
+    resetZoom();
     setProdModal(filtrados[next]);
   };
 
@@ -233,7 +264,7 @@ export default function PlantillaP1({
         .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
         .lc-vende { flex:1 1 260px; max-width:400px; display:flex; align-items:center; justify-content:center; }
         .lc-vende img { width:100%; height:auto; max-height:56px; object-fit:contain; display:block; }
-        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
+        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:flex-start; gap:12px; flex-wrap:wrap; }
         .lc-navbtn { padding:9px 20px; border-radius:25px; font-weight:800; border:none; cursor:pointer; font-size:14px; }
         .lc-navbtn .ic { display:none; }
 
@@ -246,10 +277,6 @@ export default function PlantillaP1({
           .lc-search { grid-area:search; flex:none; width:100%; max-width:none; }
           .lc-vende { grid-area:vende; width:100%; max-width:none; }
           .lc-vende img { max-height:62px; }
-          /* Nav móvil: botones grandes con ícono arriba */
-          .lc-nav { padding:10px 10px 12px; gap:8px; }
-          .lc-navbtn { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 4px; border-radius:16px; font-size:12px; line-height:1.1; }
-          .lc-navbtn .ic { display:block; font-size:20px; }
         }
       `}</style>
       <div style={{ position: "sticky", top: 0, zIndex: 100, boxShadow: "0 2px 10px rgba(0,0,0,.08)" }}>
@@ -465,13 +492,12 @@ export default function PlantillaP1({
         const idx = filtrados.findIndex((p) => p.id === prodModal.id);
         const total = filtrados.length;
         return (
-          <div onClick={() => setProdModal(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+          <div onClick={() => { resetZoom(); setProdModal(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
             <style>{`
               .lc-modal { background:#fff; border-radius:20px; max-width:780px; width:100%; max-height:92vh; overflow:auto; display:flex; flex-wrap:wrap; position:relative; }
               .lc-modal-img { flex:1 1 300px; background:#fffafa; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
-              .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:auto; touch-action:pinch-zoom; -webkit-overflow-scrolling:touch; border-radius:12px; }
-              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; cursor:zoom-in; transition:transform .15s ease; transform-origin:center; }
-              .lc-modal-img img.lc-zoomed { transform:scale(2.2); cursor:zoom-out; }
+              .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:12px; }
+              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; transform-origin:center; user-select:none; -webkit-user-select:none; }
               .lc-modal-info { flex:1 1 280px; padding:22px; display:flex; flex-direction:column; gap:11px; }
               .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:#c2185b; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
               .lc-nav:hover { background:#c2185b; color:#fff; transform:translateY(-50%) scale(1.06); }
@@ -486,7 +512,7 @@ export default function PlantillaP1({
             `}</style>
             <div onClick={(e) => e.stopPropagation()} className="lc-modal">
               {/* Botón cerrar flotante (arriba-derecha, no choca con flechas) */}
-              <button className="lc-close" onClick={() => setProdModal(null)}>✕</button>
+              <button className="lc-close" onClick={() => { resetZoom(); setProdModal(null); }}>✕</button>
               {/* Flechas */}
               {total > 1 && (
                 <>
@@ -495,11 +521,12 @@ export default function PlantillaP1({
                 </>
               )}
               <div className="lc-modal-img">
-                <div className="lc-zoom">
+                <div className="lc-zoom" ref={zoomRef}>
                   {imagenProducto(prodModal)
-                    ? <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)}
-                        onClick={(e) => { e.currentTarget.classList.toggle('lc-zoomed') }}
-                        onDoubleClick={(e) => { e.currentTarget.classList.toggle('lc-zoomed') }} />
+                    ? <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
+                        style={{ transform: `scale(${zoom.s}) translate(${zoom.x}px, ${zoom.y}px)`, transition: zoom.moving ? 'none' : 'transform .15s ease', touchAction: 'none', cursor: zoom.s > 1 ? 'grab' : 'zoom-in' }}
+                        onDoubleClick={() => setZoom(z => z.s > 1 ? { s: 1, x: 0, y: 0, moving: false } : { s: 2.4, x: 0, y: 0, moving: false })}
+                        onTouchStart={onZoomTouchStart} onTouchMove={onZoomTouchMove} onTouchEnd={onZoomTouchEnd} />
                     : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
                 </div>
                 {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
