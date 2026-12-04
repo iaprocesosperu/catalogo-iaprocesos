@@ -477,12 +477,11 @@ export default function PlantillaP1({
               .lc-nav:hover { background:#c2185b; color:#fff; transform:translateY(-50%) scale(1.06); }
               .lc-close { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.18); font-size:22px; cursor:pointer; z-index:10; display:flex; align-items:center; justify-content:center; color:#555; line-height:1; }
               .lc-close:hover { background:#c2185b; color:#fff; }
-              .lc-hint { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.45); color:#fff; font-size:11px; padding:3px 10px; border-radius:12px; pointer-events:none; }
               @media (max-width:640px){
-                .lc-modal-img { min-height:200px; max-height:42vh; }
-                .lc-modal-img img { max-height:40vh; }
-                .lc-modal-info { padding:16px; padding-top:10px; }
-                .lc-nav { width:40px; height:40px; font-size:22px; }
+                .lc-modal-img { min-height:200px; max-height:38vh; }
+                .lc-modal-img img { max-height:36vh; }
+                .lc-modal-info { padding:16px; }
+                .lc-nav { width:36px; height:36px; font-size:18px; }
               }
             `}</style>
             <div onClick={(e) => e.stopPropagation()} className="lc-modal">
@@ -504,7 +503,6 @@ export default function PlantillaP1({
                     : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
                 </div>
                 {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
-                {imagenProducto(prodModal) && <span className="lc-hint">🔍 Pellizca o toca para ampliar</span>}
               </div>
               <div className="lc-modal-info">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
