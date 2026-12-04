@@ -152,11 +152,12 @@ export default function BuscarScreen(P) {
             <input ref={fileRef} type="file" accept="image/*" onChange={onFileSearch} style={{ display: 'none' }} />
           </div>
         )}
-        {/* Tu foto de búsqueda (la que pegaste/subiste), para comparar */}
+        {/* Tu foto de búsqueda (la que pegaste/subiste), grande para verla bien */}
         {modo === 'visual' && fotoBusqueda && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '12px 0 4px', padding: 8, background: '#fff', borderRadius: 10, border: '1px solid ' + G.border }}>
-            <img src={fotoBusqueda} alt="" style={{ width: 54, height: 54, objectFit: 'cover', borderRadius: 8, border: '2px solid ' + G.gold }} />
-            <div><p style={{ fontSize: 12, fontWeight: 800, margin: 0, color: G.text }}>Tu foto</p><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>Toca un resultado para verlo grande y navegar.</p></div>
+          <div style={{ margin: '12px 0 4px', padding: 12, background: '#fff', borderRadius: 12, border: '1px solid ' + G.border, textAlign: 'center' }}>
+            <p style={{ fontSize: 12, fontWeight: 800, margin: '0 0 8px', color: G.text }}>📸 Tu foto</p>
+            <img src={fotoBusqueda} alt="" style={{ width: '100%', maxWidth: 260, maxHeight: 260, objectFit: 'contain', borderRadius: 10, border: '2px solid ' + G.gold, background: G.goldLt }} />
+            <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0' }}>Toca un resultado para verlo grande y navegar.</p>
           </div>
         )}
         {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{results.length} resultado(s)</p>}
