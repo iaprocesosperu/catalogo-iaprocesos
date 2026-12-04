@@ -119,10 +119,39 @@ export default function CatalogoScreen(P) {
   const bvDist = (a, b) => a && b ? Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) : 9999
 
   // Busca Etiqueta: toma la foto y arma una galería de candidatos ordenada por color parecido
+  // Backend CLIP (busca por imagen con IA). Configurable; por defecto el servicio desplegado.
+  const CLIP_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CLIP_URL) || emp?.clip_url || 'https://web-production-c41605f8.up.railway.app'
+
   const buscarEtiqueta = async () => {
     if (!bvFoto?.blob) return
     setBvBusy(true); setBvCands(null)
     try {
+      // 1) Intento con IA (CLIP): compara la foto contra los embeddings del catálogo
+      const fd = new FormData()
+      fd.append('file', new File([bvFoto.blob], 'foto.jpg', { type: bvFoto.blob.type || 'image/jpeg' }))
+      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=24', {
+        method: 'POST', headers: { 'empresa-id': String(eid) }, body: fd
+      })
+      if (resp.ok) {
+        const data = await resp.json()
+        const cands = (data.candidatos || [])
+        if (cands.length) {
+          // enriquecer con nombre/código del catálogo local
+          const byId = {}; (allProds || prods).forEach(p => { byId[p.id] = p })
+          const lista = cands.map(c => {
+            const p = byId[c.producto_id] || {}
+            return { ...p, id: c.producto_id, foto_url: c.foto_url || p.foto_url, codigo: p.codigo, nombre: p.nombre, _sim: c.similitud }
+          })
+          setBvCands(lista)
+          setBvBusy(false)
+          return
+        }
+        notify('La IA no encontró coincidencias. Indexa el catálogo o reintenta.', 'error')
+        setBvBusy(false)
+        return
+      }
+      // 2) Respaldo por color si el servicio IA no responde
+      notify('IA no disponible, usando comparación por color…', 'info')
       const url = URL.createObjectURL(bvFoto.blob)
       const ref = await bvHuella(url); URL.revokeObjectURL(url)
       const base = (allProds || prods).filter(p => p.foto_url && p.activo !== false)
@@ -132,7 +161,6 @@ export default function CatalogoScreen(P) {
         lista = conColor.sort((a, b) => a._d - b._d)
       }
       setBvCands(lista.slice(0, 24))
-      if (!lista.length) notify('No hay productos con foto para comparar', 'error')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setBvBusy(false)
   }
@@ -796,10 +824,10 @@ export default function CatalogoScreen(P) {
           <select value={fGrupo} onChange={e => {
             if (e.target.value === '__nuevo') { const n = prompt('Nombre del nuevo grupo:'); if (n) crearGrupo(n); return }
             setFGrupo(e.target.value)
-          }} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: fGrupo ? '#fff' : 'rgba(255,255,255,0.2)', color: fGrupo ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <option value="">🏷️ Grupos</option>
-            {grupos.map(g => <option key={g.id} value={g.id}>{g.nombre} ({Object.values(grupoMap).filter(a => a.includes(g.id)).length})</option>)}
-            <option value="__nuevo">➕ Crear grupo…</option>
+          }} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: fGrupo ? '#fff' : 'rgba(255,255,255,0.2)', color: fGrupo ? G.goldDk : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            <option value="" style={{ color: '#333', background: '#fff' }}>🏷️ Grupos</option>
+            {grupos.map(g => <option key={g.id} value={g.id} style={{ color: '#333', background: '#fff' }}>{g.nombre} ({Object.values(grupoMap).filter(a => a.includes(g.id)).length})</option>)}
+            <option value="__nuevo" style={{ color: G.goldDk, background: '#fff' }}>➕ Crear grupo…</option>
           </select>
         </div>
       </div>
@@ -994,7 +1022,8 @@ export default function CatalogoScreen(P) {
                 {bvCands.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Sin resultados</p> : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                     {bvCands.map(p => (
-                      <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+                      <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff', position: 'relative' }}>
+                        {p._sim != null && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 10 }}>{p._sim}%</span>}
                         <img src={p.foto_url} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', background: G.goldLt }} />
                         <div style={{ padding: 8 }}>
                           <p style={{ fontSize: 11, color: G.muted, margin: '0 0 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</p>
