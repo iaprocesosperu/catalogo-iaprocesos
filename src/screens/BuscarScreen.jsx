@@ -18,6 +18,7 @@ export default function BuscarScreen(P) {
   const [fotoBusqueda, setFotoBusqueda] = useState(null) // preview de la foto que subiste/pegaste
   const [blobPend, setBlobPend] = useState(null)         // blob de la foto cargada, lista para buscar
   const [visorIdx, setVisorIdx] = useState(null)         // índice del resultado abierto en el visor
+  const [soloStock, setSoloStock] = useState(true)       // mostrar solo productos con stock (marcado por defecto)
   const [perfiles, setPerfiles] = useState([])           // modelos de búsqueda disponibles
   const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
 
@@ -117,6 +118,9 @@ export default function BuscarScreen(P) {
     return () => window.removeEventListener('paste', onPaste)
   }, [modo])
 
+  // Lista mostrada: aplica el filtro "solo con stock" sin re-buscar (filtra el resultado en vivo)
+  const resultsView = (results || []).filter(p => !soloStock || Number(p.cantidad) > 0)
+
   return (
     <div>
       <Hdr tit={tit} sec="🔍 Buscar" onBack={() => setScr('catalogo')} />
@@ -153,6 +157,11 @@ export default function BuscarScreen(P) {
                 <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>Si no sale, cambia de modelo y vuelve a buscar la misma foto.</p>
               </div>
             )}
+            {/* Checkbox: filtrar solo productos con stock (siempre visible en modo visual) */}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', margin: '0 0 10px' }}>
+              <input type="checkbox" checked={soloStock} onChange={e => { setSoloStock(e.target.checked); setVisorIdx(null) }} style={{ width: 16, height: 16, cursor: 'pointer', accentColor: G.gold }} />
+              Solo productos con stock
+            </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setCam('visual')} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.gold, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
                 <span style={{ fontSize: 22, display: 'block' }}>📷</span><span style={{ fontSize: 11, color: G.gold, fontWeight: 600 }}>{busy ? 'Buscando...' : 'Cámara'}</span>
@@ -198,8 +207,8 @@ export default function BuscarScreen(P) {
             <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0' }}>Cambia el modelo arriba y vuelve a buscar la misma foto.</p>
           </div>
         )}
-        {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{results.length} resultado(s)</p>}
-        {results?.map((p, i) => (
+        {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{resultsView.length} resultado(s){soloStock && results.length !== resultsView.length ? ' (de ' + results.length + ')' : ''}</p>}
+        {resultsView.map((p, i) => (
           <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 10, marginBottom: 8, display: 'flex', gap: 10, border: '1px solid ' + G.border }}>
             {p.foto_url ? <img src={p.foto_url} alt="" onClick={() => setVisorIdx(i)} style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} />
               : <div style={{ width: 60, height: 60, background: G.goldLt, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 18, opacity: 0.3 }}>📦</span></div>}
@@ -223,22 +232,32 @@ export default function BuscarScreen(P) {
         ))}
       </div>
 
-      {/* Visor de resultados (estilo catálogo): foto grande + flechas + comparar con tu foto */}
-      {visorIdx != null && results?.[visorIdx] && (() => {
-        const p = results[visorIdx]
+      {/* Visor de resultados: DOBLE PANTALLA — tu foto a la izq, el candidato a la der */}
+      {visorIdx != null && resultsView[visorIdx] && (() => {
+        const p = resultsView[visorIdx]
         return (
           <div onClick={() => setVisorIdx(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, maxHeight: '92vh', overflowY: 'auto' }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, maxHeight: '92vh', overflowY: 'auto' }}>
               <div style={{ background: G.gold, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px 16px 0 0' }}>
-                <p style={{ color: '#fff', fontSize: 14, fontWeight: 800, margin: 0 }}>{visorIdx + 1} / {results.length}{p._sim != null ? '  ·  ' + p._sim + '% parecido' : ''}</p>
+                <p style={{ color: '#fff', fontSize: 14, fontWeight: 800, margin: 0 }}>{visorIdx + 1} / {resultsView.length}{p._sim != null ? '  ·  ' + p._sim + '% parecido' : ''}</p>
                 <button onClick={() => setVisorIdx(null)} style={{ background: 'rgba(255,255,255,.25)', border: 'none', color: '#fff', width: 30, height: 30, borderRadius: 15, fontSize: 18, cursor: 'pointer' }}>✕</button>
               </div>
               <div style={{ padding: 16 }}>
-                {/* Tu foto chica, para comparar */}
-                {fotoBusqueda && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><img src={fotoBusqueda} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8, border: '2px solid ' + G.gold }} /><span style={{ fontSize: 11, color: G.muted }}>Tu foto — compárala con la de abajo</span></div>}
-                {p.foto_url
-                  ? <img src={p.foto_url} alt="" style={{ width: '100%', height: 340, objectFit: 'contain', borderRadius: 12, background: G.goldLt }} />
-                  : <div style={{ width: '100%', height: 340, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span></div>}
+                {/* DOBLE PANTALLA: tu foto (izq) vs el candidato (der), lado a lado */}
+                <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
+                  <div style={{ flex: 1, textAlign: 'center' }}>
+                    <p style={{ fontSize: 11, fontWeight: 800, margin: '0 0 6px', color: G.gold }}>📸 TU FOTO</p>
+                    {fotoBusqueda
+                      ? <img src={fotoBusqueda} alt="" style={{ width: '100%', height: 260, objectFit: 'contain', borderRadius: 12, background: G.goldLt, border: '2px solid ' + G.gold }} />
+                      : <div style={{ width: '100%', height: 260, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 40, opacity: 0.3 }}>📷</span></div>}
+                  </div>
+                  <div style={{ flex: 1, textAlign: 'center' }}>
+                    <p style={{ fontSize: 11, fontWeight: 800, margin: '0 0 6px', color: G.text }}>🏷️ ALTERNATIVA</p>
+                    {p.foto_url
+                      ? <img src={p.foto_url} alt="" style={{ width: '100%', height: 260, objectFit: 'contain', borderRadius: 12, background: G.goldLt, border: '2px solid ' + G.border }} />
+                      : <div style={{ width: '100%', height: 260, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 40, opacity: 0.3 }}>📦</span></div>}
+                  </div>
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
                   <span style={{ fontSize: 13, background: G.goldSf, color: G.goldDk, padding: '3px 10px', borderRadius: 6, fontWeight: 800 }}>{p.codigo}</span>
                   <span style={{ fontSize: 18, fontWeight: 900, color: G.gold }}>S/{p.precio_venta}</span>
@@ -247,7 +266,7 @@ export default function BuscarScreen(P) {
                 <p style={{ fontSize: 12, color: G.muted, margin: 0 }}>Stock: {p.cantidad}{p.color ? ' • ' + p.color : ''}{p.atributos?.talla ? ' • T:' + p.atributos.talla : ''}</p>
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <button onClick={() => setVisorIdx(i => Math.max(0, i - 1))} disabled={visorIdx === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: visorIdx === 0 ? '#f5f5f5' : '#fff', color: visorIdx === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: visorIdx === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
-                  <button onClick={() => setVisorIdx(i => Math.min(results.length - 1, i + 1))} disabled={visorIdx >= results.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: visorIdx >= results.length - 1 ? '#f5f5f5' : '#fff', color: visorIdx >= results.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: visorIdx >= results.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
+                  <button onClick={() => setVisorIdx(i => Math.min(resultsView.length - 1, i + 1))} disabled={visorIdx >= resultsView.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: visorIdx >= resultsView.length - 1 ? '#f5f5f5' : '#fff', color: visorIdx >= resultsView.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: visorIdx >= resultsView.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar</button>

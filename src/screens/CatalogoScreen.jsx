@@ -98,6 +98,8 @@ export default function CatalogoScreen(P) {
   const RAILWAY = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAILWAY_URL) || emp?.railway_url || ''
 
   const [bvCands, setBvCands] = useState(null) // candidatos ordenados por parecido (galería)
+  const [bvSoloStock, setBvSoloStock] = useState(true) // solo productos con stock (marcado por defecto)
+  const [bvVisor, setBvVisor] = useState(null)      // índice del candidato abierto en el visor doble
   const [bvPerfiles, setBvPerfiles] = useState([])  // modelos de búsqueda disponibles
   const [bvPerfil, setBvPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
   const recibirFotoBV = (file) => { if (!file) return; setBvCands(null); setBvFoto({ blob: file, preview: URL.createObjectURL(file) }) }
@@ -135,7 +137,7 @@ export default function CatalogoScreen(P) {
 
   const buscarEtiqueta = async () => {
     if (!bvFoto?.blob) return
-    setBvBusy(true); setBvCands(null)
+    setBvBusy(true); setBvCands(null); setBvVisor(null)
     try {
       // 1) Intento con IA (CLIP): compara la foto contra los embeddings del catálogo
       const fd = new FormData()
@@ -1028,25 +1030,35 @@ export default function CatalogoScreen(P) {
               <>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 10 }}>
                   {bvFoto && <img src={bvFoto.preview} alt="" style={{ width: 70, height: 70, objectFit: 'cover', borderRadius: 10, border: '2px solid ' + G.gold }} />}
-                  <div><p style={{ fontSize: 13, fontWeight: 800, margin: 0, color: G.text }}>Tu foto</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Los más parecidos primero. Busca el que es y copia su código.</p></div>
+                  <div><p style={{ fontSize: 13, fontWeight: 800, margin: 0, color: G.text }}>Tu foto</p><p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Toca una foto para comparar lado a lado. Copia el código del que es.</p></div>
                 </div>
-                {bvCands.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Sin resultados</p> : (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-                    {bvCands.map(p => (
-                      <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff', position: 'relative' }}>
-                        {p._sim != null && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 10 }}>{p._sim}%</span>}
-                        <img src={p.foto_url} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', background: G.goldLt }} />
-                        <div style={{ padding: 8 }}>
-                          <p style={{ fontSize: 11, color: G.muted, margin: '0 0 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</p>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'space-between' }}>
-                            <span style={{ fontSize: 18, fontWeight: 900, color: G.gold }}>{p.codigo}</span>
-                            <button onClick={() => copiarCodigo(p.codigo)} style={{ padding: '5px 8px', borderRadius: 7, border: 'none', background: G.goldLt, color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>📋</button>
+                {(() => {
+                  const bvCandsView = bvCands.filter(p => !bvSoloStock || Number(p.cantidad) > 0)
+                  return (<>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', marginBottom: 10 }}>
+                      <input type="checkbox" checked={bvSoloStock} onChange={e => setBvSoloStock(e.target.checked)} style={{ width: 16, height: 16, cursor: 'pointer', accentColor: G.gold }} />
+                      Solo con stock {bvSoloStock && bvCands.length !== bvCandsView.length ? '(' + bvCandsView.length + ' de ' + bvCands.length + ')' : ''}
+                    </label>
+                    {bvCandsView.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Sin resultados</p> : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                        {bvCandsView.map((p, i) => (
+                          <div key={p.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, overflow: 'hidden', background: '#fff', position: 'relative' }}>
+                            {p._sim != null && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 10 }}>{p._sim}%</span>}
+                            <img src={p.foto_url} alt="" onClick={() => setBvVisor(i)} style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', background: G.goldLt, cursor: 'pointer' }} />
+                            <div style={{ padding: 8 }}>
+                              <p style={{ fontSize: 11, color: G.muted, margin: '0 0 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</p>
+                              <p style={{ fontSize: 10, color: Number(p.cantidad) > 0 ? G.muted : '#c00', margin: '0 0 3px' }}>Stock: {p.cantidad}</p>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'space-between' }}>
+                                <span style={{ fontSize: 18, fontWeight: 900, color: G.gold }}>{p.codigo}</span>
+                                <button onClick={() => copiarCodigo(p.codigo)} style={{ padding: '5px 8px', borderRadius: 7, border: 'none', background: G.goldLt, color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>📋</button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    )}
+                  </>)
+                })()}
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <button onClick={() => setBvCands(null)} style={{ flex: 1, padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🧠 Cambiar modelo</button>
                   <button onClick={() => { setBvCands(null); setBvFoto(null) }} style={{ flex: 1, padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🔄 Otra foto</button>
@@ -1065,6 +1077,10 @@ export default function CatalogoScreen(P) {
                     <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>Si no sale, cambia de modelo y busca de nuevo.</p>
                   </div>
                 )}
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', marginBottom: 12 }}>
+                  <input type="checkbox" checked={bvSoloStock} onChange={e => setBvSoloStock(e.target.checked)} style={{ width: 16, height: 16, cursor: 'pointer', accentColor: G.gold }} />
+                  Solo productos con stock
+                </label>
                 <button onClick={buscarEtiqueta} disabled={bvBusy} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{bvBusy ? '⏳ Buscando...' : '🔍 Buscar código'}</button>
                 <button onClick={() => setBvFoto(null)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Otra foto</button>
               </>
@@ -1083,6 +1099,45 @@ export default function CatalogoScreen(P) {
           </div>
         </div>
       )}
+
+      {/* Visor DOBLE PANTALLA de Busca Etiqueta: tu foto (izq) vs candidato (der) */}
+      {bvVisor != null && bvCands && (() => {
+        const vista = bvCands.filter(p => !bvSoloStock || Number(p.cantidad) > 0)
+        const p = vista[bvVisor]
+        if (!p) return null
+        return (
+          <div onClick={() => setBvVisor(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 180, padding: 16 }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 560, maxHeight: '92vh', overflowY: 'auto' }}>
+              <div style={{ background: G.gold, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px 16px 0 0' }}>
+                <p style={{ color: '#fff', fontSize: 14, fontWeight: 800, margin: 0 }}>{bvVisor + 1} / {vista.length}{p._sim != null ? '  ·  ' + p._sim + '% parecido' : ''}</p>
+                <button onClick={() => setBvVisor(null)} style={{ background: 'rgba(255,255,255,.25)', border: 'none', color: '#fff', width: 30, height: 30, borderRadius: 15, fontSize: 18, cursor: 'pointer' }}>✕</button>
+              </div>
+              <div style={{ padding: 16 }}>
+                <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
+                  <div style={{ flex: 1, textAlign: 'center' }}>
+                    <p style={{ fontSize: 11, fontWeight: 800, margin: '0 0 6px', color: G.gold }}>📸 TU FOTO</p>
+                    {bvFoto ? <img src={bvFoto.preview} alt="" style={{ width: '100%', height: 260, objectFit: 'contain', borderRadius: 12, background: G.goldLt, border: '2px solid ' + G.gold }} /> : <div style={{ height: 260, background: G.goldLt, borderRadius: 12 }} />}
+                  </div>
+                  <div style={{ flex: 1, textAlign: 'center' }}>
+                    <p style={{ fontSize: 11, fontWeight: 800, margin: '0 0 6px', color: G.text }}>🏷️ ALTERNATIVA</p>
+                    {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: '100%', height: 260, objectFit: 'contain', borderRadius: 12, background: G.goldLt, border: '2px solid ' + G.border }} /> : <div style={{ height: 260, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 40, opacity: .3 }}>📦</span></div>}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                  <span style={{ fontSize: 20, fontWeight: 900, color: G.gold }}>{p.codigo}</span>
+                  <button onClick={() => copiarCodigo(p.codigo)} style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>📋 Copiar código</button>
+                </div>
+                <p style={{ fontSize: 14, fontWeight: 700, margin: '6px 0 2px', color: G.text }}>{p.nombre}</p>
+                <p style={{ fontSize: 12, color: Number(p.cantidad) > 0 ? G.muted : '#c00', margin: 0 }}>Stock: {p.cantidad}{p.color ? ' • ' + p.color : ''}</p>
+                <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                  <button onClick={() => setBvVisor(i => Math.max(0, i - 1))} disabled={bvVisor === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: bvVisor === 0 ? '#f5f5f5' : '#fff', color: bvVisor === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: bvVisor === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
+                  <button onClick={() => setBvVisor(i => Math.min(vista.length - 1, i + 1))} disabled={bvVisor >= vista.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: bvVisor >= vista.length - 1 ? '#f5f5f5' : '#fff', color: bvVisor >= vista.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: bvVisor >= vista.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Panel de carritos */}
       {carOpen && (
