@@ -605,6 +605,17 @@ export default function CatalogoScreen(P) {
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
+  // Marcar/desmarcar "destacado" en bloque (para la sección destacados de la web)
+  const destacarSel = async (valor) => {
+    if (!sel.length) return
+    setTrabajando(valor ? 'Destacando...' : 'Quitando destacado...')
+    try {
+      await supabase.from('productos').update({ destacado: valor }).in('id', sel)
+      notify(`✅ ${sel.length} ${valor ? 'destacados' : 'quitados de destacados'}`)
+      limpiarSel(); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
   const eliminarSel = async () => {
     if (!sel.length) return
     if (!confirm(`¿Eliminar ${sel.length} productos? Esta acción no se puede deshacer.`)) return
@@ -743,6 +754,16 @@ export default function CatalogoScreen(P) {
     if (!navProd) return
     if (setRetorno) setRetorno('catalogo')
     setEditP(navProd); cerrarNav(); setScr('registrar')
+  }
+  // Destacar/quitar destacado el producto del visor, sin cerrar el visor
+  const toggleDestacadoNav = async () => {
+    if (!navProd) return
+    const nuevo = !navProd.destacado
+    try {
+      await supabase.from('productos').update({ destacado: nuevo }).eq('id', navProd.id)
+      notify(nuevo ? '⭐ Destacado' : '☆ Quitado de destacados')
+      await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
   }
 
   // Dibuja el código en una franja blanca inferior (para lectura por IA/OCR)
@@ -1086,6 +1107,8 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setNuevoColor(''); setColorSrch(''); setPideColor(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🎨 Cambiar color</button>
             <button onClick={() => { setNuevoOrigen(''); setPideOrigen(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📋 Cambiar origen</button>
             <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
+            <button onClick={() => destacarSel(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>⭐ Destacar</button>
+            <button onClick={() => destacarSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>☆ Quitar destacado</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
@@ -1124,6 +1147,7 @@ export default function CatalogoScreen(P) {
                 🛒 {(navProd.cantidad || 0) <= 0 ? 'Sin stock' : 'Vender (agregar al carrito)'}
               </button>
               <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar'}</button>
+              <button onClick={toggleDestacadoNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + G.gold, background: navProd.destacado ? G.gold : '#fff', color: navProd.destacado ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{navProd.destacado ? '⭐ Destacado (tocar para quitar)' : '☆ Marcar como destacado'}</button>
               {sel.length > 0 && (
                 <button onClick={cerrarNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>↩️ Volver con {sel.length} seleccionado(s) →</button>
               )}
