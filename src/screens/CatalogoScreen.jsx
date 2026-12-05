@@ -538,7 +538,12 @@ export default function CatalogoScreen(P) {
   const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
   const flBase = prods.filter(p =>
-    (!f || p.nombre?.toLowerCase().includes(f.toLowerCase()) || p.codigo?.toLowerCase().includes(f.toLowerCase())) &&
+    (!f || (() => {
+      // Separar por comas: cada término es una búsqueda; coincide si cumple CUALQUIERA (OR)
+      const terminos = f.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)
+      if (!terminos.length) return true
+      return terminos.some(t => p.nombre?.toLowerCase().includes(t) || p.codigo?.toLowerCase().includes(t))
+    })()) &&
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
     (!fCategoria || p.categorias?.nombre === fCategoria) &&
     (!fGenero || generoDe(p) === fGenero) &&
