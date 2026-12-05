@@ -16,6 +16,7 @@ export default function BuscarScreen(P) {
   const [cam, setCam] = useState(null)
   const fileRef = useRef(null)
   const [fotoBusqueda, setFotoBusqueda] = useState(null) // preview de la foto que subiste/pegaste
+  const [blobPend, setBlobPend] = useState(null)         // blob de la foto cargada, lista para buscar
   const [visorIdx, setVisorIdx] = useState(null)         // índice del resultado abierto en el visor
   const [perfiles, setPerfiles] = useState([])           // modelos de búsqueda disponibles
   const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
@@ -49,13 +50,24 @@ export default function BuscarScreen(P) {
     setBusy(false)
   }
 
-  const buscarPorSimilitud = async (blob) => {
+  // Paso 1: solo CARGA la foto (la muestra), NO busca todavía. Así eliges el modelo antes.
+  const cargarFoto = (blob) => {
+    try { if (fotoBusqueda) URL.revokeObjectURL(fotoBusqueda) } catch {}
+    setFotoBusqueda(URL.createObjectURL(blob))
+    setBlobPend(blob)
+    setResults(null)
+  }
+
+  // Paso 2: BUSCA con la foto cargada y el modelo elegido. Se puede repetir cambiando el combo.
+  const buscarPorSimilitud = async (blobArg) => {
+    const blob = blobArg || blobPend
+    if (!blob) { notify('Primero sube o toma una foto', 'error'); return }
     setBusy(true)
     try {
-      // Guardar preview de la foto buscada (para mostrarla arriba)
-      try { if (fotoBusqueda) URL.revokeObjectURL(fotoBusqueda) } catch {}
-      setFotoBusqueda(URL.createObjectURL(blob))
-      // Búsqueda por imagen con IA (CLIP): compara la foto contra los embeddings del catálogo
+      if (blobArg) {  // si viene foto nueva, guárdala como pendiente y muestra preview
+        try { if (fotoBusqueda) URL.revokeObjectURL(fotoBusqueda) } catch {}
+        setFotoBusqueda(URL.createObjectURL(blob)); setBlobPend(blob)
+      }
       const fd = new FormData()
       fd.append('file', blob instanceof File ? blob : new File([blob], 'search.jpg', { type: 'image/jpeg' }))
       const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=40&perfil=' + encodeURIComponent(perfil), {
@@ -65,7 +77,6 @@ export default function BuscarScreen(P) {
       const data = await resp.json()
       const cands = data.candidatos || []
       if (cands.length) {
-        // ordenar los productos del catálogo según el ranking de la IA, con su % de similitud
         const simById = {}; cands.forEach(c => { simById[c.producto_id] = c.similitud })
         const orden = cands.map(c => c.producto_id)
         const encontrados = allProds.filter(p => simById[p.id] != null)
@@ -92,15 +103,15 @@ export default function BuscarScreen(P) {
     setBusy(false)
   }
 
-  const onCamProdCapture = b => { setCam(null); if (modo === 'visual') buscarPorSimilitud(b); else buscarPorFoto(b) }
-  const onFileSearch = e => { const f = e.target.files?.[0]; if (!f) return; if (modo === 'visual') buscarPorSimilitud(f); else buscarPorFoto(f); e.target.value = '' }
+  const onCamProdCapture = b => { setCam(null); if (modo === 'visual') cargarFoto(b); else buscarPorFoto(b) }
+  const onFileSearch = e => { const f = e.target.files?.[0]; if (!f) return; if (modo === 'visual') cargarFoto(f); else buscarPorFoto(f); e.target.value = '' }
 
   // Pegar imagen con Ctrl+V cuando estás en modo "Similar"
   useEffect(() => {
     if (modo !== 'visual') return
     const onPaste = e => {
       const items = e.clipboardData?.items; if (!items) return
-      for (const it of items) { if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) { notify('📋 Foto pegada'); buscarPorSimilitud(f) } break } }
+      for (const it of items) { if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) { notify('📋 Foto pegada'); cargarFoto(f) } break } }
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
@@ -154,7 +165,7 @@ export default function BuscarScreen(P) {
                   const items = await navigator.clipboard.read()
                   for (const it of items) {
                     const type = it.types.find(t => t.startsWith('image/'))
-                    if (type) { const b = await it.getType(type); buscarPorSimilitud(new File([b], 'pegada.jpg', { type })); return }
+                    if (type) { const b = await it.getType(type); cargarFoto(new File([b], 'pegada.jpg', { type })); return }
                   }
                   notify('No hay imagen en el portapapeles. Copia una foto primero o usa Ctrl+V.', 'error')
                 } catch { notify('Usa Ctrl+V para pegar la imagen aquí.', 'info') }
@@ -180,7 +191,11 @@ export default function BuscarScreen(P) {
           <div style={{ margin: '12px 0 4px', padding: 12, background: '#fff', borderRadius: 12, border: '1px solid ' + G.border, textAlign: 'center' }}>
             <p style={{ fontSize: 12, fontWeight: 800, margin: '0 0 8px', color: G.text }}>📸 Tu foto</p>
             <img src={fotoBusqueda} alt="" style={{ width: '100%', maxWidth: 260, maxHeight: 260, objectFit: 'contain', borderRadius: 10, border: '2px solid ' + G.gold, background: G.goldLt }} />
-            <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0' }}>Toca un resultado para verlo grande y navegar.</p>
+            {/* Botón Buscar: cambia el modelo arriba y presiona para buscar con la misma foto */}
+            <button onClick={() => buscarPorSimilitud()} disabled={busy} style={{ width: '100%', padding: 13, marginTop: 10, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>
+              {busy ? '⏳ Buscando...' : (results ? '🔄 Buscar de nuevo con este modelo' : '🔍 Buscar')}
+            </button>
+            <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0' }}>Cambia el modelo arriba y vuelve a buscar la misma foto.</p>
           </div>
         )}
         {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{results.length} resultado(s)</p>}
