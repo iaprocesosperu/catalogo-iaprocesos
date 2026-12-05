@@ -282,9 +282,8 @@ export default function RegistrarScreen(P) {
     if (!f.color) errs.push('color')
     if (!f.precio_venta) errs.push('precio_venta')
     if (!f.cantidad) errs.push('cantidad')
-    if (!f.seccion_id) errs.push('seccion_id')
     if (errs.length > 0) {
-      const nm = { codigo: 'Código', origen_id: 'Origen', categoria_id: 'Categoría', color: 'Color', precio_venta: 'Precio Venta', cantidad: 'Cantidad', seccion_id: 'Sección' }
+      const nm = { codigo: 'Código', origen_id: 'Origen', categoria_id: 'Categoría', color: 'Color', precio_venta: 'Precio Venta', cantidad: 'Cantidad' }
       notify('Faltan campos: ' + errs.map(e => nm[e]).join(', '), 'error')
       setErrFields(errs); return
     }
@@ -689,14 +688,6 @@ export default function RegistrarScreen(P) {
               <input value={f.cantidad} onChange={e => s('cantidad', e.target.value)} type="number" style={iE('cantidad')} />
             </div>
           </div>
-
-          <label style={{ fontSize: 11, color: errFields.includes('seccion_id') ? G.err : G.muted, fontWeight: errFields.includes('seccion_id') ? 700 : 400 }}>
-            Sección {errFields.includes('seccion_id') && '⚠ obligatoria'}
-          </label>
-          <select value={f.seccion_id} onChange={e => s('seccion_id', e.target.value)} style={sE('seccion_id')}>
-            <option value="">Seleccionar sección</option>
-            {(secciones||[]).map(sec => <option key={sec.id} value={sec.id}>{sec.nombre}{sec.descripcion ? ' — ' + sec.descripcion : ''}</option>)}
-          </select>
 
           <label style={{ fontSize: 11, color: G.muted }}>Nombre (auto-generado)</label>
           <input value={f.nombre} onChange={e => s('nombre', e.target.value)} style={iS(G)} />

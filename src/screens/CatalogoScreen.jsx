@@ -623,6 +623,42 @@ export default function CatalogoScreen(P) {
     setTrabajando('')
   }
 
+  // ── Cambiar categoría masivo (recalcula el nombre con la misma regla del registro) ──
+  const [pideCat, setPideCat] = useState(false)
+  const [nuevaCat, setNuevaCat] = useState('')
+  const [catSrch, setCatSrch] = useState('')
+  const _parseArrC = (v) => { if (!v) return []; try { return typeof v === 'string' ? JSON.parse(v) : (Array.isArray(v) ? v : []) } catch { return [] } }
+  // Arma el nombre igual que RegistrarScreen: [origen si la línea lo incluye] + categoría + color + atributos
+  const armarNombre = (prod, cat) => {
+    const linAct2 = (lineas || []).find(l => l.id === prod.linea_id)
+    const origenAct = (oris || []).find(o => o.id === prod.origen_id)
+    const pts = []
+    if (linAct2?.incluir_origen_nombre && origenAct?.nombre) pts.push(origenAct.nombre)
+    pts.push(cat?.nombre || '')
+    if (prod.color && prod.color !== 'Estándar') pts.push(prod.color)
+    const atrs = typeof prod.atributos === 'string' ? (() => { try { return JSON.parse(prod.atributos) } catch { return {} } })() : (prod.atributos || {})
+    Object.values(atrs).forEach(v => { if (v && v !== 'Sin Género') pts.push(v) })
+    return pts.filter(Boolean).join(' ')
+  }
+  const cambiarCategoria = async () => {
+    if (!nuevaCat) { notify('Elige una categoría', 'error'); return }
+    const cat = (cats || []).find(c => c.id === parseInt(nuevaCat))
+    if (!cat) { notify('Categoría no encontrada', 'error'); return }
+    if (!confirm(`¿Cambiar ${sel.length} producto(s) a la categoría "${cat.nombre}"? El nombre de cada uno se actualizará.`)) return
+    setPideCat(false); setTrabajando('Cambiando categoría...')
+    try {
+      // Recalcula y actualiza producto por producto (el nombre depende de cada uno)
+      const elegidos = (allProds || prods).filter(p => sel.includes(p.id))
+      for (const p of elegidos) {
+        const nuevoNombre = armarNombre(p, cat)
+        await supabase.from('productos').update({ categoria_id: cat.id, nombre: nuevoNombre || p.nombre }).eq('id', p.id)
+      }
+      notify(`✅ ${sel.length} producto(s) ahora en "${cat.nombre}"`)
+      limpiarSel(); setNuevaCat(''); setCatSrch(''); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
+
   // ── Modo navegación (visor) ──
   const navProd = navIdx != null ? fl[navIdx] : null
   const abrirNav = (p) => { const i = fl.findIndex(x => x.id === p.id); setNavIdx(i >= 0 ? i : 0) }
@@ -952,6 +988,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setNuevoPrecio(''); setPidePrecio(true) }} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>💲 Cambiar precio de venta</button>
             <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
             <button onClick={() => { setNuevoOrigen(''); setPideOrigen(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📋 Cambiar origen</button>
+            <button onClick={() => { setNuevaCat(''); setCatSrch(''); setPideCat(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🏷️ Cambiar categoría</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
@@ -1326,6 +1363,26 @@ export default function CatalogoScreen(P) {
             </select>
             <button onClick={cambiarOrigen} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Mover</button>
             <button onClick={() => setPideOrigen(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo: cambiar categoría masivo (recalcula el nombre) */}
+      {pideCat && (
+        <div onClick={() => setPideCat(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 150, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 380, maxHeight: '88vh', overflowY: 'auto' }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>🏷️ Cambiar categoría</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 12px' }}>Nueva categoría para {sel.length} producto(s). El nombre de cada uno se recalcula automáticamente.</p>
+            <input value={catSrch} onChange={e => setCatSrch(e.target.value)} placeholder="Buscar categoría..." style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid ' + G.border, fontSize: 13, marginBottom: 10, color: G.text }} />
+            <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid ' + G.border, borderRadius: 10, marginBottom: 12 }}>
+              {(cats || []).filter(c => !catSrch || c.nombre.toLowerCase().includes(catSrch.toLowerCase())).map(c => (
+                <div key={c.id} onClick={() => setNuevaCat(String(c.id))} style={{ padding: '10px 12px', cursor: 'pointer', fontSize: 13, fontWeight: String(nuevaCat) === String(c.id) ? 800 : 500, color: String(nuevaCat) === String(c.id) ? G.goldDk : G.text, background: String(nuevaCat) === String(c.id) ? G.goldLt : '#fff', borderBottom: '1px solid ' + G.border }}>
+                  {String(nuevaCat) === String(c.id) ? '✓ ' : ''}{c.nombre}
+                </div>
+              ))}
+            </div>
+            <button onClick={cambiarCategoria} disabled={!nuevaCat} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: nuevaCat ? G.gold : '#ccc', color: '#fff', fontSize: 14, fontWeight: 700, cursor: nuevaCat ? 'pointer' : 'default' }}>Aplicar a {sel.length} producto(s)</button>
+            <button onClick={() => setPideCat(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
