@@ -981,8 +981,8 @@ export default function CatalogoScreen(P) {
                 {p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#374151', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>👁️‍🗨️ Oculto</div>}
                 {(grupoMap[p.id] || []).length > 0 && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: G.gold, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>🏷️ {(grupoMap[p.id] || []).length === 1 ? nombreGrupo(grupoMap[p.id][0]).slice(0, 10) : (grupoMap[p.id] || []).length + ' grupos'}</div>}
                 {p.foto_url
-                  ? <img src={p.foto_url} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 90 : 130, objectFit: 'cover' }} />
-                  : <div style={{ width: '100%', height: vista === 'pequeno' ? 90 : 130, background: G.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 36, opacity: 0.3 }}>📦</span></div>
+                  ? <img src={p.foto_url} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, objectFit: 'contain', background: '#faf7f8' }} />
+                  : <div style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, background: G.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 36, opacity: 0.3 }}>📦</span></div>
                 }
                 <div style={{ position: 'absolute', bottom: 4, right: 4, background: 'rgba(0,0,0,0.45)', borderRadius: 6, padding: '2px 6px', fontSize: 9, color: '#fff', pointerEvents: 'none' }}>{modoSel ? 'Tocar' : modoNav ? '👁️ Abrir' : '👁 Ver'}</div>
               </div>
