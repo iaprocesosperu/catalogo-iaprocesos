@@ -648,15 +648,17 @@ export default function CatalogoScreen(P) {
   const [nuevaCat, setNuevaCat] = useState('')
   const [catSrch, setCatSrch] = useState('')
   const _parseArrC = (v) => { if (!v) return []; try { return typeof v === 'string' ? JSON.parse(v) : (Array.isArray(v) ? v : []) } catch { return [] } }
-  // Arma el nombre igual que RegistrarScreen: [origen si la línea lo incluye] + categoría + color + atributos
-  const armarNombre = (prod, cat) => {
+  // Arma el nombre igual que RegistrarScreen: [origen si la línea lo incluye] + categoría + color + atributos.
+  // catOverride: usa otra categoría; atrsOverride: usa otros atributos (ej. talla cambiada).
+  const armarNombre = (prod, catOverride, atrsOverride) => {
     const linAct2 = (lineas || []).find(l => l.id === prod.linea_id)
     const origenAct = (oris || []).find(o => o.id === prod.origen_id)
+    const cat = catOverride || (cats || []).find(c => c.id === prod.categoria_id)
     const pts = []
     if (linAct2?.incluir_origen_nombre && origenAct?.nombre) pts.push(origenAct.nombre)
     pts.push(cat?.nombre || '')
     if (prod.color && prod.color !== 'Estándar') pts.push(prod.color)
-    const atrs = typeof prod.atributos === 'string' ? (() => { try { return JSON.parse(prod.atributos) } catch { return {} } })() : (prod.atributos || {})
+    const atrs = atrsOverride || (typeof prod.atributos === 'string' ? (() => { try { return JSON.parse(prod.atributos) } catch { return {} } })() : (prod.atributos || {}))
     Object.values(atrs).forEach(v => { if (v && v !== 'Sin Género') pts.push(v) })
     return pts.filter(Boolean).join(' ')
   }
@@ -675,6 +677,27 @@ export default function CatalogoScreen(P) {
       }
       notify(`✅ ${sel.length} producto(s) ahora en "${cat.nombre}"`)
       limpiarSel(); setNuevaCat(''); setCatSrch(''); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
+
+  // ── Cambiar talla masivo (botones comunes; recalcula el nombre con la talla nueva) ──
+  const [pideTalla, setPideTalla] = useState(false)
+  const TALLAS_COMUNES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+  const cambiarTalla = async (talla) => {
+    if (!talla) { notify('Elige una talla', 'error'); return }
+    if (!confirm(`¿Cambiar la talla de ${sel.length} producto(s) a "${talla}"? El nombre de cada uno se actualizará.`)) return
+    setPideTalla(false); setTrabajando('Cambiando talla...')
+    try {
+      const elegidos = (allProds || prods).filter(p => sel.includes(p.id))
+      for (const p of elegidos) {
+        const atrs = typeof p.atributos === 'string' ? (() => { try { return JSON.parse(p.atributos) } catch { return {} } })() : (p.atributos || {})
+        const nuevosAtrs = { ...atrs, talla }
+        const nuevoNombre = armarNombre(p, null, nuevosAtrs)
+        await supabase.from('productos').update({ atributos: nuevosAtrs, nombre: nuevoNombre || p.nombre }).eq('id', p.id)
+      }
+      notify(`✅ ${sel.length} producto(s) ahora talla "${talla}"`)
+      limpiarSel(); await loadAll()
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
@@ -1014,15 +1037,20 @@ export default function CatalogoScreen(P) {
         )
       )}
 
-      {/* Barra flotante: descargar ZIP de seleccionados */}
-      {modoSel && sel.length > 0 && (
+      {/* Barra flotante de acciones masivas — aparece siempre que haya seleccionados
+          (venga del modo selección o de haber marcado dentro del visor y pulsar Volver) */}
+      {sel.length > 0 && !navProd && (
         <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid ' + G.border, padding: 12, boxShadow: '0 -2px 12px rgba(0,0,0,0.12)', zIndex: 50 }}>
-          <p style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: G.text, textAlign: 'center' }}>{sel.length} seleccionados</p>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, margin: '0 0 8px' }}>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: G.text }}>{sel.length} seleccionados</p>
+            <button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar selección</button>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button onClick={() => { setNuevoPrecio(''); setPidePrecio(true) }} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>💲 Cambiar precio de venta</button>
-            <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
+            <button onClick={() => { setNuevaCat(''); setCatSrch(''); setPideCat(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🏷️ Cambiar categoría</button>
+            <button onClick={() => setPideTalla(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📏 Cambiar talla</button>
             <button onClick={() => { setNuevoOrigen(''); setPideOrigen(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📋 Cambiar origen</button>
-            <button onClick={() => { setNuevaCat(''); setCatSrch(''); setPideCat(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🏷️ Cambiar categoría</button>
+            <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
@@ -1062,7 +1090,7 @@ export default function CatalogoScreen(P) {
               </button>
               <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar'}</button>
               {sel.length > 0 && (
-                <button onClick={() => setPideTipo(true)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>📦 Descargar ZIP ({sel.length})</button>
+                <button onClick={cerrarNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>↩️ Volver con {sel.length} seleccionado(s) →</button>
               )}
               <button onClick={editarDesdeNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar en catálogo</button>
 
@@ -1417,6 +1445,22 @@ export default function CatalogoScreen(P) {
             </div>
             <button onClick={cambiarCategoria} disabled={!nuevaCat} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: nuevaCat ? G.gold : '#ccc', color: '#fff', fontSize: 14, fontWeight: 700, cursor: nuevaCat ? 'pointer' : 'default' }}>Aplicar a {sel.length} producto(s)</button>
             <button onClick={() => setPideCat(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo: cambiar talla masivo (botones comunes, recalcula el nombre) */}
+      {pideTalla && (
+        <div onClick={() => setPideTalla(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 150, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 360 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>📏 Cambiar talla</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>Nueva talla para {sel.length} producto(s). El nombre de cada uno se recalcula.</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              {TALLAS_COMUNES.map(t => (
+                <button key={t} onClick={() => cambiarTalla(t)} style={{ padding: 16, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 18, fontWeight: 900, cursor: 'pointer' }}>{t}</button>
+              ))}
+            </div>
+            <button onClick={() => setPideTalla(false)} style={{ width: '100%', padding: 10, marginTop: 12, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
