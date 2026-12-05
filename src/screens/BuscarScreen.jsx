@@ -17,6 +17,19 @@ export default function BuscarScreen(P) {
   const fileRef = useRef(null)
   const [fotoBusqueda, setFotoBusqueda] = useState(null) // preview de la foto que subiste/pegaste
   const [visorIdx, setVisorIdx] = useState(null)         // índice del resultado abierto en el visor
+  const [perfiles, setPerfiles] = useState([])           // modelos de búsqueda disponibles
+  const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
+
+  // cargar la lista de perfiles (modelos de búsqueda) una vez
+  useEffect(() => {
+    let vivo = true
+    fetch(CLIP_URL + '/perfiles').then(r => r.json()).then(d => {
+      if (vivo && d?.perfiles) { setPerfiles(d.perfiles); if (!d.perfiles.find(p => p.id === perfil)) setPerfil(d.default || 'floreado') }
+    }).catch(() => {})
+    return () => { vivo = false }
+  }, [])
+
+  const cambiarPerfil = (id) => { setPerfil(id); try { localStorage.setItem('clip_perfil', id) } catch {} }
 
   const buscarTexto = () => {
     if (!q.trim()) return; const s = q.toLowerCase()
@@ -45,7 +58,7 @@ export default function BuscarScreen(P) {
       // Búsqueda por imagen con IA (CLIP): compara la foto contra los embeddings del catálogo
       const fd = new FormData()
       fd.append('file', blob instanceof File ? blob : new File([blob], 'search.jpg', { type: 'image/jpeg' }))
-      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=24', {
+      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=40&perfil=' + encodeURIComponent(perfil), {
         method: 'POST', headers: { 'empresa-id': String(eid) }, body: fd
       })
       if (!resp.ok) { notify('El servicio de IA no respondió. Reintenta.', 'error'); setBusy(false); return }
@@ -119,6 +132,16 @@ export default function BuscarScreen(P) {
         {modo === 'visual' && (
           <div>
             <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Toma, sube o pega (Ctrl+V) la foto de una prenda y la IA busca las parecidas en tu catálogo.</p>
+            {perfiles.length > 0 && (
+              <div style={{ margin: '0 0 10px' }}>
+                <label style={{ fontSize: 11, fontWeight: 700, color: G.text, display: 'block', marginBottom: 4 }}>🧠 Modelo de búsqueda</label>
+                <select value={perfil} onChange={e => cambiarPerfil(e.target.value)} disabled={busy}
+                  style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13, fontWeight: 600, color: '#333', background: '#fff' }}>
+                  {perfiles.map(p => <option key={p.id} value={p.id} style={{ color: '#333', background: '#fff' }}>{p.label}</option>)}
+                </select>
+                <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>Si no sale, cambia de modelo y vuelve a buscar la misma foto.</p>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setCam('visual')} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.gold, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
                 <span style={{ fontSize: 22, display: 'block' }}>📷</span><span style={{ fontSize: 11, color: G.gold, fontWeight: 600 }}>{busy ? 'Buscando...' : 'Cámara'}</span>

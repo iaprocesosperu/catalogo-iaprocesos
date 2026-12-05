@@ -98,6 +98,8 @@ export default function CatalogoScreen(P) {
   const RAILWAY = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_RAILWAY_URL) || emp?.railway_url || ''
 
   const [bvCands, setBvCands] = useState(null) // candidatos ordenados por parecido (galería)
+  const [bvPerfiles, setBvPerfiles] = useState([])  // modelos de búsqueda disponibles
+  const [bvPerfil, setBvPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
   const recibirFotoBV = (file) => { if (!file) return; setBvCands(null); setBvFoto({ blob: file, preview: URL.createObjectURL(file) }) }
 
   // Huella de color (HSV) para ordenar candidatos por parecido — igual que el "cambio de código"
@@ -122,6 +124,15 @@ export default function CatalogoScreen(P) {
   // Backend CLIP (busca por imagen con IA). Configurable; por defecto el servicio desplegado.
   const CLIP_URL = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_CLIP_URL) || emp?.clip_url || 'https://web-production-c41605f8.up.railway.app'
 
+  // cargar modelos de búsqueda al abrir Busca Etiqueta
+  useEffect(() => {
+    if (!bvOpen || bvPerfiles.length) return
+    fetch(CLIP_URL + '/perfiles').then(r => r.json()).then(d => {
+      if (d?.perfiles) { setBvPerfiles(d.perfiles); if (!d.perfiles.find(p => p.id === bvPerfil)) setBvPerfil(d.default || 'floreado') }
+    }).catch(() => {})
+  }, [bvOpen])
+  const cambiarBvPerfil = (id) => { setBvPerfil(id); try { localStorage.setItem('clip_perfil', id) } catch {} }
+
   const buscarEtiqueta = async () => {
     if (!bvFoto?.blob) return
     setBvBusy(true); setBvCands(null)
@@ -129,7 +140,7 @@ export default function CatalogoScreen(P) {
       // 1) Intento con IA (CLIP): compara la foto contra los embeddings del catálogo
       const fd = new FormData()
       fd.append('file', new File([bvFoto.blob], 'foto.jpg', { type: bvFoto.blob.type || 'image/jpeg' }))
-      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=24', {
+      const resp = await fetch(CLIP_URL + '/buscar-por-imagen?top=40&perfil=' + encodeURIComponent(bvPerfil), {
         method: 'POST', headers: { 'empresa-id': String(eid) }, body: fd
       })
       if (resp.ok) {
@@ -1036,11 +1047,24 @@ export default function CatalogoScreen(P) {
                     ))}
                   </div>
                 )}
-                <button onClick={() => { setBvCands(null); setBvFoto(null) }} style={{ width: '100%', padding: 11, marginTop: 12, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🔄 Otra foto</button>
+                <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                  <button onClick={() => setBvCands(null)} style={{ flex: 1, padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🧠 Cambiar modelo</button>
+                  <button onClick={() => { setBvCands(null); setBvFoto(null) }} style={{ flex: 1, padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🔄 Otra foto</button>
+                </div>
               </>
             ) : bvFoto ? (
               <>
                 <img src={bvFoto.preview} alt="" style={{ width: '100%', height: 200, objectFit: 'contain', borderRadius: 10, background: G.goldLt, marginBottom: 12 }} />
+                {bvPerfiles.length > 0 && (
+                  <div style={{ marginBottom: 12 }}>
+                    <label style={{ fontSize: 11, fontWeight: 700, color: G.text, display: 'block', marginBottom: 4 }}>🧠 Modelo de búsqueda</label>
+                    <select value={bvPerfil} onChange={e => cambiarBvPerfil(e.target.value)} disabled={bvBusy}
+                      style={{ width: '100%', padding: '9px 10px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 13, fontWeight: 600, color: '#333', background: '#fff' }}>
+                      {bvPerfiles.map(p => <option key={p.id} value={p.id} style={{ color: '#333', background: '#fff' }}>{p.label}</option>)}
+                    </select>
+                    <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>Si no sale, cambia de modelo y busca de nuevo.</p>
+                  </div>
+                )}
                 <button onClick={buscarEtiqueta} disabled={bvBusy} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{bvBusy ? '⏳ Buscando...' : '🔍 Buscar código'}</button>
                 <button onClick={() => setBvFoto(null)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Otra foto</button>
               </>
