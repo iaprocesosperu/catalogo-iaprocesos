@@ -46,6 +46,7 @@ export default function CatalogoScreen(P) {
   const [ocultarAgotados, setOcultarAgotados] = useState(fGuardados.ocultarAgotados !== undefined ? fGuardados.ocultarAgotados : true)
   const [verOcultos, setVerOcultos] = useState(fGuardados.verOcultos || false)
   const [verGenericos, setVerGenericos] = useState(fGuardados.verGenericos || false)
+  const [verDestacados, setVerDestacados] = useState(fGuardados.verDestacados || false) // solo destacados para web
 
   // ── GRUPOS INTERNOS DE REVISIÓN (solo admin) ──
   const [grupos, setGrupos] = useState([])              // [{id, nombre}]
@@ -86,8 +87,8 @@ export default function CatalogoScreen(P) {
 
   // Persistir filtros cada vez que cambian
   useEffect(() => {
-    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos })) } catch {}
-  }, [f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos])
+    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos, verDestacados })) } catch {}
+  }, [f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos, verDestacados])
 
   // ── Búsqueda visual (foto) ──
   const [bvOpen, setBvOpen] = useState(false)       // menú de foto abierto
@@ -550,6 +551,7 @@ export default function CatalogoScreen(P) {
     (verGenericos || !ocultarAgotados || p.cantidad > 0) &&
     (verOcultos ? true : !p.oculto) &&
     (verGenericos ? p.es_generico : true) &&
+    (!verDestacados || p.destacado) &&
     (!bvIds || bvIds.has(p.id)) &&
     (!fGrupo || (grupoMap[p.id] || []).includes(Number(fGrupo)))
   )
@@ -958,6 +960,7 @@ export default function CatalogoScreen(P) {
           <button onClick={() => setOcultarAgotados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: ocultarAgotados ? '#fff' : 'rgba(255,255,255,0.2)', color: ocultarAgotados ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{ocultarAgotados ? '✓ Sin agotados' : 'Ver agotados'}</button>
           <button onClick={() => setVerOcultos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verOcultos ? '#374151' : 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verOcultos ? '👁️‍🗨️ Viendo ocultos' : 'Ver ocultos'}</button>
           <button onClick={() => setVerGenericos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verGenericos ? '#fff' : 'rgba(255,255,255,0.2)', color: verGenericos ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verGenericos ? '⚡ Solo genéricos' : 'Genéricos'}</button>
+          <button onClick={() => setVerDestacados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verDestacados ? '#fff' : 'rgba(255,255,255,0.2)', color: verDestacados ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verDestacados ? '⭐ Solo destacados' : '⭐ Destacados'}</button>
           <select value={fGrupo} onChange={e => {
             if (e.target.value === '__nuevo') { const n = prompt('Nombre del nuevo grupo:'); if (n) crearGrupo(n); return }
             setFGrupo(e.target.value)

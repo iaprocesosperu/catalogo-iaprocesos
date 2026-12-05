@@ -208,10 +208,10 @@ export default function PlantillaP1({
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
   const hayFiltros = fGenero || fTipo || fTalla || fColor || fPrecio;
   const limpiarFiltros = () => { setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFPrecio(''); };
-  // "Inicio": deja la página como recién entrada (sin filtros, sin búsqueda, arriba)
+  // "Inicio": recarga la página completa, como entrar de nuevo desde cero
   const irInicio = () => {
-    setLineaSel('todas'); setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFPrecio(''); setBusqueda(''); setProdModal(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // vuelve a la URL base (sin parámetros de filtro) y recarga
+    window.location.href = window.location.pathname;
   };
 
   // Navegación del popup: avanza/retrocede dentro de la lista filtrada (da la vuelta)
