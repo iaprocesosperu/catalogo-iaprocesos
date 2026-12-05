@@ -25,7 +25,7 @@ function CartNumInput({ value, onCommit, width, align, min }) {
 }
 
 export default function CatalogoScreen(P) {
-  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents } = P
+  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, cols, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents } = P
   // Productos con venta en las últimas 48h (para avisar en el carrito si se repite)
   const vendidosReciente = (() => {
     const lim = Date.now() - 48 * 3600 * 1000
@@ -655,14 +655,15 @@ export default function CatalogoScreen(P) {
   const _parseArrC = (v) => { if (!v) return []; try { return typeof v === 'string' ? JSON.parse(v) : (Array.isArray(v) ? v : []) } catch { return [] } }
   // Arma el nombre igual que RegistrarScreen: [origen si la línea lo incluye] + categoría + color + atributos.
   // catOverride: usa otra categoría; atrsOverride: usa otros atributos (ej. talla cambiada).
-  const armarNombre = (prod, catOverride, atrsOverride) => {
+  const armarNombre = (prod, catOverride, atrsOverride, colorOverride) => {
     const linAct2 = (lineas || []).find(l => l.id === prod.linea_id)
     const origenAct = (oris || []).find(o => o.id === prod.origen_id)
     const cat = catOverride || (cats || []).find(c => c.id === prod.categoria_id)
+    const color = colorOverride !== undefined ? colorOverride : prod.color
     const pts = []
     if (linAct2?.incluir_origen_nombre && origenAct?.nombre) pts.push(origenAct.nombre)
     pts.push(cat?.nombre || '')
-    if (prod.color && prod.color !== 'Estándar') pts.push(prod.color)
+    if (color && color !== 'Estándar') pts.push(color)
     const atrs = atrsOverride || (typeof prod.atributos === 'string' ? (() => { try { return JSON.parse(prod.atributos) } catch { return {} } })() : (prod.atributos || {}))
     Object.values(atrs).forEach(v => { if (v && v !== 'Sin Género') pts.push(v) })
     return pts.filter(Boolean).join(' ')
@@ -703,6 +704,31 @@ export default function CatalogoScreen(P) {
       }
       notify(`✅ ${sel.length} producto(s) ahora talla "${talla}"`)
       limpiarSel(); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
+
+  // ── Cambiar color masivo (recalcula el nombre con el color nuevo) ──
+  const [pideColor, setPideColor] = useState(false)
+  const [nuevoColor, setNuevoColor] = useState('')
+  const [colorSrch, setColorSrch] = useState('')
+  // Colores disponibles: de la tabla colores + los que ya usan los productos
+  const coloresDisp = [...new Set([
+    ...(cols || []).map(c => c.nombre),
+    ...prods.map(p => p.color),
+  ].filter(Boolean))].sort()
+  const cambiarColor = async (color) => {
+    if (!color) { notify('Elige un color', 'error'); return }
+    if (!confirm(`¿Cambiar el color de ${sel.length} producto(s) a "${color}"? El nombre de cada uno se actualizará.`)) return
+    setPideColor(false); setTrabajando('Cambiando color...')
+    try {
+      const elegidos = (allProds || prods).filter(p => sel.includes(p.id))
+      for (const p of elegidos) {
+        const nuevoNombre = armarNombre(p, null, null, color)
+        await supabase.from('productos').update({ color, nombre: nuevoNombre || p.nombre }).eq('id', p.id)
+      }
+      notify(`✅ ${sel.length} producto(s) ahora color "${color}"`)
+      limpiarSel(); setNuevoColor(''); setColorSrch(''); await loadAll()
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
@@ -1054,6 +1080,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setNuevoPrecio(''); setPidePrecio(true) }} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>💲 Cambiar precio de venta</button>
             <button onClick={() => { setNuevaCat(''); setCatSrch(''); setPideCat(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🏷️ Cambiar categoría</button>
             <button onClick={() => setPideTalla(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📏 Cambiar talla</button>
+            <button onClick={() => { setNuevoColor(''); setColorSrch(''); setPideColor(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🎨 Cambiar color</button>
             <button onClick={() => { setNuevoOrigen(''); setPideOrigen(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📋 Cambiar origen</button>
             <button onClick={() => setPideTipo(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📦 Descargar ZIP</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
@@ -1466,6 +1493,26 @@ export default function CatalogoScreen(P) {
               ))}
             </div>
             <button onClick={() => setPideTalla(false)} style={{ width: '100%', padding: 10, marginTop: 12, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo: cambiar color masivo (recalcula el nombre) */}
+      {pideColor && (
+        <div onClick={() => setPideColor(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 150, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 380, maxHeight: '88vh', overflowY: 'auto' }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>🎨 Cambiar color</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 12px' }}>Nuevo color para {sel.length} producto(s). El nombre de cada uno se recalcula.</p>
+            <input value={colorSrch} onChange={e => setColorSrch(e.target.value)} placeholder="Buscar o escribir color..." style={{ width: '100%', padding: '9px 12px', borderRadius: 10, border: '1px solid ' + G.border, fontSize: 13, marginBottom: 10, color: G.text }} />
+            <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid ' + G.border, borderRadius: 10, marginBottom: 12 }}>
+              {coloresDisp.filter(c => !colorSrch || c.toLowerCase().includes(colorSrch.toLowerCase())).map(c => (
+                <div key={c} onClick={() => cambiarColor(c)} style={{ padding: '10px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 500, color: G.text, background: '#fff', borderBottom: '1px solid ' + G.border }}>{c}</div>
+              ))}
+              {colorSrch && !coloresDisp.some(c => c.toLowerCase() === colorSrch.toLowerCase()) && (
+                <div onClick={() => cambiarColor(colorSrch.trim())} style={{ padding: '10px 12px', cursor: 'pointer', fontSize: 13, fontWeight: 700, color: G.goldDk, background: G.goldLt }}>➕ Usar "{colorSrch.trim()}"</div>
+              )}
+            </div>
+            <button onClick={() => setPideColor(false)} style={{ width: '100%', padding: 10, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
