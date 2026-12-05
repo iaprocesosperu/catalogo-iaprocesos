@@ -18,6 +18,28 @@ const resolverTienda = () => {
   return { tipo: 'dominio', valor: hostname.replace(/^www\./, '') }
 }
 
+// ─── Estadísticas: ID de visitante persistente (para contar únicos) ───
+const obtenerVisitorId = () => {
+  try {
+    let v = localStorage.getItem('lc_visitor')
+    if (!v) {
+      v = (crypto?.randomUUID?.() || ('v' + Date.now() + Math.random().toString(36).slice(2)))
+      localStorage.setItem('lc_visitor', v)
+    }
+    return v
+  } catch { return null }
+}
+
+// Registra un evento de producto (ver / agregar / consultar). Dispara y olvida.
+const trackEvento = (empresaId, productoId, tipo) => {
+  try {
+    supabase.from('web_eventos').insert({
+      empresa_id: empresaId, producto_id: productoId || null,
+      tipo, visitor_id: obtenerVisitorId()
+    }).then(() => {}, () => {})
+  } catch {}
+}
+
 const TESTIMONIOS = [
   { nombre: 'María R.', texto: 'Excelente arena, mi gato la adora. El delivery llegó rapidísimo.', estrellas: 5 },
   { nombre: 'Carlos M.', texto: 'Muy buena atención por WhatsApp. Siempre responden al instante.', estrellas: 5 },
@@ -59,6 +81,15 @@ export default function PublicCatalogPage({ onIntranet }) {
       }
       if (cfgErr || !cfg) { setError('Catálogo no disponible'); setLoading(false); return }
       setConfig(cfg)
+
+      // ─── Estadísticas: registrar la visita (una vez por carga) ───
+      try {
+        const vid = obtenerVisitorId()
+        supabase.from('web_visitas').insert({
+          empresa_id: cfg.empresa_id, subdominio: cfg.subdominio || null,
+          visitor_id: vid, user_agent: (navigator.userAgent || '').slice(0, 300)
+        }).then(() => {}, () => {})  // dispara y olvida, no bloquea
+      } catch {}
 
       const esPersonalizada = cfg.plantilla && cfg.plantilla !== 'basico'
 
@@ -146,7 +177,8 @@ export default function PublicCatalogPage({ onIntranet }) {
         config={config}
         lineas={lineas}
         productos={prods}
-        onAgregar={(p) => agregarAlCarrito(p, 1)}
+        onAgregar={(p) => { trackEvento(config.empresa_id, p?.id, 'agregar'); agregarAlCarrito(p, 1) }}
+        onTrack={(prodId, tipo) => trackEvento(config.empresa_id, prodId, tipo)}
         onVerCarrito={() => setVerCarrito(true)}
         carrito={carrito}
         totalItems={totalCarrito}

@@ -16,6 +16,7 @@ export default function PlantillaP1({
   lineas,
   productos,
   onAgregar,
+  onTrack,
   onIntranet,
   carrito = [],
   totalItems = 0,
@@ -137,6 +138,9 @@ export default function PlantillaP1({
   const waProducto = (p) =>
     `https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola! Me interesa el producto ${p.codigo || ''} - ${nombreProducto(p)} (${formatPrecio(precioProducto(p))})`)}`;
 
+  // Abre el popup de un producto y registra la vista (estadísticas)
+  const abrirModal = (p) => { try { onTrack?.(p?.id, 'ver'); } catch {} setProdModal(p); };
+
   const nombreLinea = (item) => item.nombre || item.nombre_linea || "";
   const nombreProducto = (item) => item.nombre || item.nombre_producto || "Producto";
   const imagenProducto = (item) => item.foto_url || item.imagen_url || "";
@@ -164,13 +168,16 @@ export default function PlantillaP1({
     const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
     articulos.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
-    const rangos = RANGOS_PRECIO.filter((r) => articulos.some((p) => { const pr = precioProducto(p); return pr != null && pr >= r.min && pr < r.max; }));
+    // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
+    const preciosSet = new Set();
+    articulos.forEach((p) => { const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
+    const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
     return {
       generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
       tipos: arr(tp, 12),
       tallas: arr(t, 12),
       colores: arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
-      rangos,
+      precios,
     };
   }, [articulos]);
 
@@ -182,7 +189,7 @@ export default function PlantillaP1({
       if (fTipo && tipoDe(p) !== fTipo) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
       if (fColor && p.color !== fColor) return false;
-      if (fPrecio && !enRango(precioProducto(p) ?? -1, fPrecio)) return false;
+      if (fPrecio !== '' && fPrecio != null && Number(precioProducto(p)) !== Number(fPrecio)) return false;
       if (busqueda) {
         const t = busqueda.toLowerCase();
         if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
@@ -232,7 +239,7 @@ export default function PlantillaP1({
     return (
       <div key={producto.id || producto.codigo || index}
         style={{ ...card, width: "100%", maxWidth: "235px", minWidth: "155px", flex: "1 1 180px", display: "flex", flexDirection: "column", border: ec ? `2px solid ${primario}` : card.border }}>
-        <div onClick={() => setProdModal(producto)}
+        <div onClick={() => abrirModal(producto)}
           style={{ height: "190px", background: "#fffafa", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "10px", cursor: "pointer" }}>
           {imagen ? <img src={imagen} alt={nombre} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 10 }} />
             : <span style={{ fontSize: 44, opacity: .3 }}>📦</span>}
@@ -240,7 +247,7 @@ export default function PlantillaP1({
           {ec && <span style={{ position: 'absolute', top: 8, left: 8, background: primario, color: '#fff', fontSize: 12, fontWeight: 700, padding: '2px 9px', borderRadius: 12 }}>×{ec.cantidad}</span>}
         </div>
         <div style={{ padding: "12px", display: "flex", flexDirection: "column", gap: "9px", flex: 1 }}>
-          <div onClick={() => setProdModal(producto)} style={{ color: "#34303a", fontWeight: 700, fontSize: "14px", minHeight: "36px", cursor: "pointer" }}>{nombre}</div>
+          <div onClick={() => abrirModal(producto)} style={{ color: "#34303a", fontWeight: 700, fontSize: "14px", minHeight: "36px", cursor: "pointer" }}>{nombre}</div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "5px", marginTop: "auto", flexWrap: "wrap" }}>
             {precio !== undefined && precio !== null && precio !== "" && (
               <span style={{ background: secundario, color: "#74002e", padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
@@ -264,7 +271,7 @@ export default function PlantillaP1({
         .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
         .lc-vende { flex:1 1 260px; max-width:400px; display:flex; align-items:center; justify-content:center; }
         .lc-vende img { width:100%; height:auto; max-height:56px; object-fit:contain; display:block; }
-        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:flex-start; gap:12px; flex-wrap:wrap; }
+        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
         .lc-navbtn { padding:9px 20px; border-radius:25px; font-weight:800; border:none; cursor:pointer; font-size:14px; }
         .lc-navbtn .ic { display:none; }
 
@@ -403,6 +410,15 @@ export default function PlantillaP1({
           </div>
         )}
 
+        {/* TIPO y COLOR: chips en PC, combo (desplegable) en celular. Los demás filtros siempre chips. */}
+        <style>{`
+          .lc-fcombo { display:none; }
+          @media (max-width:640px){
+            .lc-fchips-tc { display:none !important; }
+            .lc-fcombo { display:flex !important; align-items:center; gap:8px; }
+            .lc-fcombo select { flex:1; padding:8px 10px; border-radius:10px; border:1px solid #f3dce5; font-size:13px; font-weight:600; color:#333; background:#fff; }
+          }
+        `}</style>
         {/* Fila de FILTROS (género / talla / color) — solo los que existen */}
         <div style={{ background: "#fff", border: "1px solid #f3dce5", borderRadius: 16, padding: "12px 14px", marginBottom: 20, display: "flex", flexDirection: "column", gap: 10 }}>
           {opciones.generos.length > 0 && (
@@ -412,10 +428,21 @@ export default function PlantillaP1({
             </div>
           )}
           {opciones.tipos.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.tipo}</span>
-              {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
-            </div>
+            <>
+              {/* PC: chips */}
+              <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.tipo}</span>
+                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
+              </div>
+              {/* Celular: combo */}
+              <div className="lc-fcombo">
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 50 }}>{T.tipo}</span>
+                <select value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
+                  <option value="">{T.todosChip}</option>
+                  {opciones.tipos.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
+                </select>
+              </div>
+            </>
           )}
           {opciones.tallas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -424,15 +451,26 @@ export default function PlantillaP1({
             </div>
           )}
           {opciones.colores.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.color}</span>
-              {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
-            </div>
+            <>
+              {/* PC: chips */}
+              <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.color}</span>
+                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
+              </div>
+              {/* Celular: combo */}
+              <div className="lc-fcombo">
+                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 50 }}>{T.color}</span>
+                <select value={fColor} onChange={(e) => setFColor(e.target.value)}>
+                  <option value="">{T.todosChip}</option>
+                  {opciones.colores.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+            </>
           )}
-          {opciones.rangos.length > 0 && (
+          {opciones.precios.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.precio}</span>
-              {opciones.rangos.map((r) => <span key={r.k} onClick={() => setFPrecio(fPrecio === r.k ? '' : r.k)} style={chipFiltro(fPrecio === r.k)}>{r.label}</span>)}
+              {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}
             </div>
           )}
           {hayFiltros && (
@@ -545,7 +583,7 @@ export default function PlantillaP1({
                 {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
                 <div style={{ display: "flex", gap: 10, marginTop: "auto", flexWrap: "wrap", paddingTop: 8 }}>
                   <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>{T.agregar}</button>
-                  <a href={waProducto(prodModal)} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>
+                  <a href={waProducto(prodModal)} onClick={() => { try { onTrack?.(prodModal?.id, 'consultar'); } catch {} }} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>
                 </div>
                 {total > 1 && idx >= 0 && <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", margin: "4px 0 0" }}>{T.navegar(idx + 1, total)}</p>}
               </div>

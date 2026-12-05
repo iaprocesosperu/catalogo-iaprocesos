@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { G } from '../constants'
+import EstadisticasWeb from './EstadisticasWeb'
 
 export default function PaginaWebScr({ emp, notify }) {
+  const [tab, setTab] = useState('config')  // 'config' | 'stats'
   const [config, setConfig] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -161,7 +163,19 @@ export default function PaginaWebScr({ emp, notify }) {
         <h2 style={{ color: '#fff', fontSize: 18, fontWeight: 800, margin: 0 }}>🌐 Administrar Página Web</h2>
       </div>
 
-      <div style={{ padding: '16px 16px 0' }}>
+      {/* Pestañas: Configuración / Estadísticas */}
+      <div style={{ display: 'flex', gap: 8, padding: '12px 16px 0' }}>
+        <button onClick={() => setTab('config')} style={{ flex: 1, padding: 10, borderRadius: 10, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700, background: tab === 'config' ? G.gold : '#F0F0F0', color: tab === 'config' ? '#fff' : G.text }}>⚙️ Configuración</button>
+        <button onClick={() => setTab('stats')} style={{ flex: 1, padding: 10, borderRadius: 10, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700, background: tab === 'stats' ? G.gold : '#F0F0F0', color: tab === 'stats' ? '#fff' : G.text }}>📊 Estadísticas</button>
+      </div>
+
+      {tab === 'stats' && (
+        <div style={{ padding: 16 }}>
+          <EstadisticasWeb emp={emp} notify={notify} />
+        </div>
+      )}
+
+      <div style={{ padding: '16px 16px 0', display: tab === 'config' ? 'block' : 'none' }}>
         {/* Selector de subdominio si tiene más de uno */}
         {subdominios.length > 1 && (
           <div style={{ marginBottom: 16 }}>
