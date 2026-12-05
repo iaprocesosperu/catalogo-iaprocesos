@@ -39,6 +39,8 @@ export default function CatalogoScreen(P) {
   const [f, setF] = useState(fGuardados.f || '')
   const [fOrigen, setFOrigen] = useState(fGuardados.fOrigen || '')
   const [fPrecio, setFPrecio] = useState(fGuardados.fPrecio || '') // filtro rápido por precio exacto
+  const [fCategoria, setFCategoria] = useState(fGuardados.fCategoria || '') // filtro por categoría
+  const [fGenero, setFGenero] = useState(fGuardados.fGenero || '')          // filtro por género (Hombre/Mujer)
   const [viewerProd, setViewerProd] = useState(null)
   const [fotoCarrito, setFotoCarrito] = useState(null) // índice del item que se está viendo (solo ver fotos)
   const [ocultarAgotados, setOcultarAgotados] = useState(fGuardados.ocultarAgotados !== undefined ? fGuardados.ocultarAgotados : true)
@@ -84,8 +86,8 @@ export default function CatalogoScreen(P) {
 
   // Persistir filtros cada vez que cambian
   useEffect(() => {
-    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, ocultarAgotados, verOcultos, verGenericos })) } catch {}
-  }, [f, fOrigen, fPrecio, ocultarAgotados, verOcultos, verGenericos])
+    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos })) } catch {}
+  }, [f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos])
 
   // ── Búsqueda visual (foto) ──
   const [bvOpen, setBvOpen] = useState(false)       // menú de foto abierto
@@ -518,10 +520,28 @@ export default function CatalogoScreen(P) {
   const vistaIcono = vista === 'grande' ? '▦' : vista === 'pequeno' ? '▪▪' : '☰'
   const vistaLabel = vista === 'grande' ? 'Grande' : vista === 'pequeno' ? 'Pequeño' : 'Lista'
   const origenesDisp = [...new Set(prods.map(p => p.origenes?.nombre).filter(Boolean))].sort()
+  // Categorías disponibles en los productos
+  const categoriasDisp = [...new Set(prods.map(p => p.categorias?.nombre).filter(Boolean))].sort()
+  // Género de un producto: busca en atributos (Hombre/Mujer/Niño/Niña/Unisex) o en el nombre
+  const generoDe = (p) => {
+    const atrs = typeof p.atributos === 'string' ? (() => { try { return JSON.parse(p.atributos) } catch { return {} } })() : (p.atributos || {})
+    for (const v of Object.values(atrs)) {
+      if (['Hombre', 'Mujer', 'Niño', 'Niña', 'Unisex'].includes(v)) return v
+    }
+    const n = (p.nombre || '').toLowerCase()
+    if (/\bmujer\b|\bdama\b/.test(n)) return 'Mujer'
+    if (/\bhombre\b|\bvar[oó]n\b|\bcaballero\b/.test(n)) return 'Hombre'
+    if (/\bni[ñn]a\b/.test(n)) return 'Niña'
+    if (/\bni[ñn]o\b/.test(n)) return 'Niño'
+    return ''
+  }
+  const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
   const flBase = prods.filter(p =>
     (!f || p.nombre?.toLowerCase().includes(f.toLowerCase()) || p.codigo?.toLowerCase().includes(f.toLowerCase())) &&
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
+    (!fCategoria || p.categorias?.nombre === fCategoria) &&
+    (!fGenero || generoDe(p) === fGenero) &&
     (verGenericos || !ocultarAgotados || p.cantidad > 0) &&
     (verOcultos ? true : !p.oculto) &&
     (verGenericos ? p.es_generico : true) &&
@@ -867,6 +887,20 @@ export default function CatalogoScreen(P) {
               {origenesDisp.map(o => <option key={o} value={o}>{o}</option>)}
             </select>
           )}
+          {categoriasDisp.length > 0 && (
+            <select value={fCategoria} onChange={e => setFCategoria(e.target.value)}
+              style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: fCategoria ? '#fff' : 'rgba(255,255,255,0.9)', boxSizing: 'border-box', color: G.text }}>
+              <option value="">🏷️ Categoría: todas</option>
+              {categoriasDisp.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          )}
+          {generosDisp.length > 0 && (
+            <select value={fGenero} onChange={e => setFGenero(e.target.value)}
+              style={{ padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: fGenero ? '#fff' : 'rgba(255,255,255,0.9)', boxSizing: 'border-box', color: G.text, whiteSpace: 'nowrap' }}>
+              <option value="">👤 Todos</option>
+              {generosDisp.map(g => <option key={g} value={g}>{g}</option>)}
+            </select>
+          )}
           <button onClick={() => setOcultarAgotados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: ocultarAgotados ? '#fff' : 'rgba(255,255,255,0.2)', color: ocultarAgotados ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{ocultarAgotados ? '✓ Sin agotados' : 'Ver agotados'}</button>
           <button onClick={() => setVerOcultos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verOcultos ? '#374151' : 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verOcultos ? '👁️‍🗨️ Viendo ocultos' : 'Ver ocultos'}</button>
           <button onClick={() => setVerGenericos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verGenericos ? '#fff' : 'rgba(255,255,255,0.2)', color: verGenericos ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verGenericos ? '⚡ Solo genéricos' : 'Genéricos'}</button>
@@ -1026,7 +1060,7 @@ export default function CatalogoScreen(P) {
                 style={{ width: '100%', padding: 14, marginTop: 10, borderRadius: 10, border: 'none', background: (navProd.cantidad || 0) <= 0 ? '#ccc' : G.ok, color: '#fff', fontSize: 15, fontWeight: 800, cursor: (navProd.cantidad || 0) <= 0 ? 'default' : 'pointer' }}>
                 🛒 {(navProd.cantidad || 0) <= 0 ? 'Sin stock' : 'Vender (agregar al carrito)'}
               </button>
-              <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar para ZIP'}</button>
+              <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar'}</button>
               {sel.length > 0 && (
                 <button onClick={() => setPideTipo(true)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: 'none', background: G.goldDk, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>📦 Descargar ZIP ({sel.length})</button>
               )}
