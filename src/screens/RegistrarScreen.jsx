@@ -16,7 +16,7 @@ export default function RegistrarScreen(P) {
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado,
     detalle_web: ep.detalle_web || '', link_info: ep.link_info || ''
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: true, destacado: false, detalle_web: '', link_info: '' })
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '' })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -709,6 +709,13 @@ export default function RegistrarScreen(P) {
 
         {/* Visibilidad en la página web */}
         <Crd title="🌐 Página web">
+          {/* El checkbox "Mostrar en la web" solo lo ve la dueña. Los productos del
+              consignante entran ocultos y la dueña los aprueba. */}
+          {consign ? (
+            <div style={{ background: '#FFF8E7', border: '1px solid #F5A623', borderRadius: 8, padding: '10px 12px', marginBottom: 8 }}>
+              <p style={{ fontSize: 12, color: '#B45309', fontWeight: 600, margin: 0 }}>🕓 Tu producto quedará guardado y será revisado antes de salir a la web.</p>
+            </div>
+          ) : (
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '8px 0' }}>
             <input type="checkbox" checked={f.mostrar_en_web !== false} onChange={e => s('mostrar_en_web', e.target.checked)}
               style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
@@ -717,6 +724,7 @@ export default function RegistrarScreen(P) {
               <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Si lo desactivas, no aparece en la página aunque tenga stock</p>
             </div>
           </label>
+          )}
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '8px 0' }}>
             <input type="checkbox" checked={!!f.destacado} onChange={e => s('destacado', e.target.checked)}
               style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />

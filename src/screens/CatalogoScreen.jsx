@@ -605,6 +605,18 @@ export default function CatalogoScreen(P) {
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
+
+  // Habilitar / quitar de la WEB PÚBLICA en bloque (para aprobar productos de consignantes)
+  const webSel = async (valor) => {
+    if (!sel.length) return
+    setTrabajando(valor ? 'Habilitando en web...' : 'Quitando de web...')
+    try {
+      await supabase.from('productos').update({ mostrar_en_web: valor }).in('id', sel)
+      notify(`✅ ${sel.length} ${valor ? 'habilitados en la web' : 'quitados de la web'}`)
+      limpiarSel(); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
   // Marcar/desmarcar "destacado" en bloque (para la sección destacados de la web)
   const destacarSel = async (valor) => {
     if (!sel.length) return
@@ -1111,6 +1123,8 @@ export default function CatalogoScreen(P) {
             <button onClick={() => destacarSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>☆ Quitar destacado</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
+            <button onClick={() => webSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#1f7ae0', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🌐 Habilitar web</button>
+            <button onClick={() => webSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid #1f7ae0', background: '#fff', color: '#1f7ae0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🚫 Quitar de web</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
           </div>
         </div>
