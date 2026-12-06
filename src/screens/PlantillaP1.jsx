@@ -348,22 +348,6 @@ export default function PlantillaP1({
         )}
       </section>
 
-      {/* ══ COMPRA POR CATEGORÍAS (solo si hay 2+ líneas) ══ */}
-      {hayCategorias && (
-        <section style={{ padding: "25px 4%" }}>
-          <h2 style={{ textAlign: "center", color: primario, fontSize: "25px", margin: "0 0 22px" }}>{T.comprarCat}</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "12px" }}>
-            {categoriasActivas.map((linea, index) => (
-              <div key={linea.id || index} onClick={() => { setLineaSel(linea.id); window.scrollTo({ top: 9999, behavior: 'smooth' }); }}
-                style={{ background: "#fff0f5", borderRadius: "22px", padding: "20px 12px", flex: "1 1 130px", maxWidth: "180px", textAlign: "center", color: primario, fontWeight: 700, border: "1px solid #f9e0e9", cursor: 'pointer' }}>
-                <div style={{ fontSize: "30px", marginBottom: "8px" }}>{linea.icono || "✦"}</div>
-                {nombreLinea(linea)}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* ══ BENEFICIOS ══ */}
       <style>{`
         .lc-benef { margin:0 4% 22px; padding:14px 18px; border:1px solid ${secundario}; border-radius:24px; background:#fffafd; display:flex; flex-wrap:wrap; justify-content:space-around; gap:14px; }
