@@ -165,15 +165,17 @@ export default function PlantillaP1({
     .sort((a, b) => (a.orden_web || 0) - (b.orden_web || 0));
   const hayCategorias = categoriasActivas.length >= 2; // si hay 1 sola, no tiene sentido mostrar menú/categorías
 
-  // ─── Valores disponibles para los FILTROS (solo lo que existe en los productos visibles) ───
+  // ─── Valores disponibles para los FILTROS (solo lo que existe en la LÍNEA seleccionada) ───
   const opciones = useMemo(() => {
+    // Solo los productos de la línea activa (si no es "todas")
+    const base = lineaSel === 'todas' ? articulos : articulos.filter((p) => String(p.linea_id) === String(lineaSel));
     const g = new Map(), tp = new Map(), t = new Map(), c = new Map();
     const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
-    articulos.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
+    base.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
     const preciosSet = new Set();
-    articulos.forEach((p) => { const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
+    base.forEach((p) => { const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
     const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
     return {
       generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
@@ -182,7 +184,7 @@ export default function PlantillaP1({
       colores: arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
       precios,
     };
-  }, [articulos]);
+  }, [articulos, lineaSel]);
 
   // ─── Filtro final ───
   const filtrados = useMemo(() => {
@@ -201,12 +203,13 @@ export default function PlantillaP1({
     });
   }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda]);
 
-  // Destacados: los marcados; si no hay ninguno, los primeros 4 con foto
+  // Destacados: los marcados de la LÍNEA activa; si no hay ninguno, los primeros 4 con foto
   const destacados = useMemo(() => {
-    const marc = articulos.filter((p) => p.destacado);
+    const base = lineaSel === 'todas' ? articulos : articulos.filter((p) => String(p.linea_id) === String(lineaSel));
+    const marc = base.filter((p) => p.destacado);
     if (marc.length) return marc.slice(0, 8);
-    return articulos.filter((p) => imagenProducto(p)).slice(0, 4);
-  }, [articulos]);
+    return base.filter((p) => imagenProducto(p)).slice(0, 4);
+  }, [articulos, lineaSel]);
 
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
   const hayFiltros = fGenero || fTipo || fTalla || fColor || fPrecio;
@@ -280,6 +283,7 @@ export default function PlantillaP1({
 
         /* ─── MÓVIL (≤640px): cabecera en 4 filas, como la referencia ─── */
         @media (max-width:640px){
+          .lc-destacados { display:none; }
           .lc-header { padding:10px 14px; display:grid; grid-template-columns:1fr auto; grid-template-areas:"logo cart" "search search" "vende vende"; gap:10px 8px; align-items:center; }
           .lc-logo { grid-area:logo; justify-content:flex-start; }
           .lc-logo img { height:44px; width:auto; }
@@ -386,9 +390,9 @@ export default function PlantillaP1({
         ))}
       </section>
 
-      {/* ══ DESTACADOS ══ */}
+      {/* ══ DESTACADOS ══ (oculto en celular) */}
       {destacados.length > 0 && (
-        <section style={{ padding: "0 4% 30px" }}>
+        <section className="lc-destacados" style={{ padding: "0 4% 30px" }}>
           <h2 style={{ color: primario, fontSize: "26px", margin: "0 0 18px", fontStyle: "italic" }}>{T.destacados}</h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "15px", justifyContent: "center" }}>
             {destacados.map((p, i) => renderProducto(p, i))}
