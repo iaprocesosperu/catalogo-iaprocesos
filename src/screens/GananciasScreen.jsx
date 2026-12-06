@@ -5,9 +5,13 @@ import { Hdr } from '../components/index'
 // Pantalla "Mis ganancias" — solo para consignantes.
 // Las ventas ya vienen filtradas por su origen desde App.loadAll.
 export default function GananciasScreen(P) {
-  const { vents, consign, prods, tit } = P
+  const { vents, consign, prods, tit, pedidos } = P
   const comision = Number(consign?.porcentaje_comision || 0) // % que se queda la tienda
   const [periodo, setPeriodo] = useState('todo') // 'hoy' | 'mes' | 'todo'
+
+  // Pedidos web MIXTOS no abonados: la tienda cobró todo, le debe su parte al consignante
+  const porAbonar = (pedidos || []).filter(p => p.es_mixto && !p.abonado_consignante)
+  const totalPorAbonar = porAbonar.reduce((s, p) => s + Number(p.monto_consignante || 0), 0)
 
   const ahora = new Date()
   const inicioDia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())
@@ -63,6 +67,15 @@ export default function GananciasScreen(P) {
         {comision > 0 && (
           <div style={{ marginBottom: 10 }}>
             <Card label={'Comisión tienda (' + comision + '%)'} valor={fmt(montoComision)} color={G.muted} />
+          </div>
+        )}
+
+        {/* Por abonar: pedidos web mixtos donde la tienda cobró todo */}
+        {totalPorAbonar > 0 && (
+          <div style={{ background: '#FFF8E7', border: '1px solid #F5A623', borderRadius: 14, padding: 16, marginBottom: 14 }}>
+            <p style={{ fontSize: 11, color: '#B45309', margin: '0 0 4px', fontWeight: 700 }}>⏳ La tienda te debe abonar</p>
+            <p style={{ fontSize: 22, fontWeight: 800, color: '#B45309', margin: 0 }}>{fmt(totalPorAbonar)}</p>
+            <p style={{ fontSize: 10, color: '#9a7520', margin: '2px 0 0' }}>{porAbonar.length} pedido(s) web donde se compró junto con ropa — la tienda cobró el total.</p>
           </div>
         )}
 

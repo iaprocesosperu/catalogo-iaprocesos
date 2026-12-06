@@ -2073,7 +2073,7 @@ export function SeccionesScr(P) {
 
 /* ═══ PEDIDOS ONLINE ═══ */
 export function PedidosScr(P) {
-  const { eid, lid, tit, notify, loadAll, setScr } = P
+  const { eid, lid, tit, notify, loadAll, setScr, consign } = P
   const [pedidos, setPedidos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [fotoVer, setFotoVer] = useState(null)
@@ -2084,7 +2084,10 @@ export function PedidosScr(P) {
   const [verProducto, setVerProducto] = useState(null) // producto a visualizar
 
   const cargarPedidos = async () => {
-    const { data } = await supabase.from('pedidos').select('*').eq('empresa_id', eid).order('created_at', { ascending: false })
+    let q = supabase.from('pedidos').select('*').eq('empresa_id', eid)
+    // Consignante (ej: Yoselin): solo los pedidos que incluyen productos suyos
+    if (consign) q = q.eq('consignante_id', consign.id)
+    const { data } = await q.order('created_at', { ascending: false })
     const peds = data || []
     // Cargar items (código + producto) de los pedidos tipo carrito
     const idsCarrito = peds.filter(p => p.tipo_pedido === 'carrito').map(p => p.id)

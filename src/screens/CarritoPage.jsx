@@ -26,6 +26,23 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
   const provincias = PROVINCIAS[dpto] || []
   const distritos = DISTRITOS[provincia] || []
 
+  // ── Detección de consignante (ej: Yoselin) en el carrito ──
+  // Un item es "de consignante" si su origen está marcado es_consignante.
+  const itemsConsig = carrito.filter(i => i.origenes?.es_consignante)
+  const itemsTienda = carrito.filter(i => !i.origenes?.es_consignante)
+  const montoConsig = itemsConsig.reduce((s, i) => s + i.precio_venta * i.cantidad, 0)
+  // El consignante involucrado (tomamos el primero; se asume un consignante por carrito)
+  const consigItem = itemsConsig[0]
+  const consigId = consigItem?.origen_id || null
+  const consigNombre = consigItem?.origenes?.nombre || ''
+  const consigWa = consigItem?.origenes?.whatsapp || ''
+
+  const soloConsig = itemsConsig.length > 0 && itemsTienda.length === 0  // todo de ella → su Yape
+  const esMixto = itemsConsig.length > 0 && itemsTienda.length > 0        // mezclado → tu Yape, le debes abonar
+
+  // Yape a mostrar: si es TODO de la consignante y tiene su número, usa el de ella; si no, el de la tienda.
+  const yapeMostrar = (soloConsig && consigWa) ? consigWa : (config?.whatsapp || '')
+
   // Pegar desde portapapeles
   const handlePaste = useCallback(async (e) => {
     const items = e.clipboardData?.items
@@ -110,6 +127,11 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
         fotos_comprobante: urlsFotos,
         total_pedido: total,
         estado: 'pendiente',
+        // Consignante (ej: Yoselin): a quién pertenece parte del pedido
+        consignante_id: consigId,
+        monto_consignante: montoConsig,
+        es_mixto: esMixto,
+        abonado_consignante: false,
         // Para compatibilidad con campos existentes
         nombre_producto: carrito.map(i => `${i.cantidad}x ${i.nombre}`).join(', '),
         precio_venta: total,
@@ -193,7 +215,7 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
         <div style={{ background: '#EFF6FF', borderRadius: 12, padding: '12px 14px', marginBottom: 14, border: '1px solid #BFDBFE' }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8', margin: '0 0 6px' }}>📱 Cómo pagar:</p>
           <p style={{ fontSize: 12, color: '#1E40AF', margin: '0 0 3px' }}>1. Envía S/{total.toFixed(2)} por Yape</p>
-          {config?.whatsapp && <p style={{ fontSize: 12, color: '#1E40AF', margin: '0 0 3px' }}>2. Número Yape: <strong>{config.whatsapp}</strong></p>}
+          {yapeMostrar && <p style={{ fontSize: 12, color: '#1E40AF', margin: '0 0 3px' }}>2. Número Yape: <strong>{yapeMostrar}</strong>{soloConsig && consigNombre ? ` (${consigNombre})` : ''}</p>}
           <p style={{ fontSize: 12, color: '#1E40AF', margin: 0 }}>3. Toma foto del comprobante y adjúntala abajo</p>
         </div>
 

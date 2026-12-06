@@ -156,6 +156,9 @@ export default function App() {
     // Orígenes: solo el suyo cuando es consignante
     let qOri = supabase.from('origenes').select('*').eq('empresa_id', id).eq('activo', true)
     if (oid) qOri = qOri.eq('id', oid)
+    // Pedidos: solo los que incluyen productos del consignante cuando aplica
+    let qPed = supabase.from('pedidos').select('*').eq('empresa_id', id)
+    if (oid) qPed = qPed.eq('consignante_id', oid)
 
     const [ln, ct, or, co, pr, cl, ve, lt, sc, pd] = await Promise.all([
       qLin.order('nombre'),
@@ -167,7 +170,7 @@ export default function App() {
       qVent.order('created_at', { ascending: false }),
       supabase.from('listas_tallas').select('*').eq('activo', true).order('nombre'),
       supabase.from('secciones').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
-      supabase.from('pedidos').select('*').eq('empresa_id', id).order('created_at', { ascending: false })
+      qPed.order('created_at', { ascending: false })
     ])
     setLineas(ln.data || []); setCats(ct.data || []); setOris(or.data || []); setCols(co.data || [])
     setProds(pr.data || []); setClis(cl.data || []); setVents(ve.data || [])

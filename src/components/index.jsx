@@ -7,7 +7,7 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
   const appItems = consign ? [
     { id: 'catalogo',  i: '📦', l: 'Mis productos' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
-    { id: 'buscar',    i: '🔍', l: 'Buscar' },
+    { id: 'pedidos',   i: '🛒', l: 'Mis pedidos' },
     { id: 'ganancias', i: '💰', l: 'Mis ganancias' }
   ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
@@ -86,7 +86,7 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
   const fila1 = consign ? [
     { id: 'catalogo',  i: '📦', l: 'Productos' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
-    { id: 'buscar',    i: '🔍', l: 'Buscar' },
+    { id: 'pedidos',   i: '🛒', l: 'Pedidos' },
     { id: 'ganancias', i: '💰', l: 'Ganancias' },
   ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },

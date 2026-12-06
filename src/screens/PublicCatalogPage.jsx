@@ -100,7 +100,7 @@ export default function PublicCatalogPage({ onIntranet }) {
         const { data: lns } = await supabase.from('lineas').select('*')
           .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('nombre')
         setLineas(lns || [])
-        let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp)')
+        let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre)')
           .eq('empresa_id', cfg.empresa_id)
           .eq('activo', true).eq('oculto', false).eq('mostrar_en_web', true).gt('cantidad', 0)
           .order('created_at', { ascending: false })
@@ -113,7 +113,7 @@ export default function PublicCatalogPage({ onIntranet }) {
 
       // Diseño básico (El Miau): solo la línea del subdominio
       const { data: ps } = await supabase
-        .from('productos').select('*,categorias(nombre),origenes(whatsapp)')
+        .from('productos').select('*,categorias(nombre),origenes(whatsapp,es_consignante,nombre)')
         .eq('empresa_id', cfg.empresa_id).eq('linea_id', cfg.linea_id)
         .eq('activo', true).eq('oculto', false).gt('cantidad', 0).order('created_at', { ascending: false })
       setProds(ps || [])
