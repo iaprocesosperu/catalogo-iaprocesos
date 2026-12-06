@@ -40,6 +40,10 @@ export default function RegistrarScreen(P) {
   const [errFields, setErrFields] = useState([])
   const fileRef = useRef(null)
 
+  // Detalle web + link: se muestran para la línea Belleza (sea dueña o consignante)
+  const lineaActual = P.lineas?.find(l => l.id === P.lid)
+  const esBelleza = /belleza/i.test(lineaActual?.nombre || '') || !!consign
+
   const iE = k => ({ ...iS(G), border: `1px solid ${errFields.includes(k) ? G.err : G.border}` })
   const sE = k => ({ ...sS(G), border: `1px solid ${errFields.includes(k) ? G.err : G.border}` })
   const s = (k, v) => { setF(p => ({ ...p, [k]: v })); setErrFields(prev => prev.filter(e => e !== k)) }
@@ -722,8 +726,8 @@ export default function RegistrarScreen(P) {
             </div>
           </label>
 
-          {/* Campos extra solo para belleza / consignantes */}
-          {consign && <div style={{ borderTop: '1px solid ' + G.border, marginTop: 8, paddingTop: 10 }}>
+          {/* Campos extra para la línea Belleza (dueña o consignante) */}
+          {esBelleza && <div style={{ borderTop: '1px solid ' + G.border, marginTop: 8, paddingTop: 10 }}>
             <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>📝 Detalle para la web — opcional</label>
             <textarea value={f.detalle_web} onChange={e => s('detalle_web', e.target.value)} rows={3}
               placeholder="Ej: Perfume floral femenino, notas de jazmín y vainilla. Larga duración."
