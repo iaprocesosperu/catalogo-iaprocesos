@@ -581,6 +581,8 @@ export default function PlantillaP1({
                   {prodModal.categorias?.nombre && <span style={pill()}>{prodModal.categorias.nombre}</span>}
                 </div>
                 {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
+                {prodModal.detalle_web && <p style={{ margin: 0, fontSize: 14, color: "#555", lineHeight: 1.6 }}>{prodModal.detalle_web}</p>}
+                {prodModal.link_info && <a href={prodModal.link_info} target="_blank" rel="noreferrer" style={{ fontSize: 14, color: primario, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>🔎 Ver más información</a>}
                 <div style={{ display: "flex", gap: 10, marginTop: "auto", flexWrap: "wrap", paddingTop: 8 }}>
                   <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>{T.agregar}</button>
                   <a href={waProducto(prodModal)} onClick={() => { try { onTrack?.(prodModal?.id, 'consultar'); } catch {} }} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>

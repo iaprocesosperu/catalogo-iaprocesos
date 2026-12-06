@@ -14,8 +14,9 @@ export default function RegistrarScreen(P) {
     precio_venta: String(ep.precio_venta || ''), color: ep.color || '', cantidad: String(ep.cantidad || 1),
     categoria_id: ep.categoria_id || '', origen_id: ep.origen_id || '', observacion: ep.observacion || '',
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
-    mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: true, destacado: false })
+    mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado,
+    detalle_web: ep.detalle_web || '', link_info: ep.link_info || ''
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: true, destacado: false, detalle_web: '', link_info: '' })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -318,6 +319,7 @@ export default function RegistrarScreen(P) {
         color: f.color, atributos: f.atributos, observacion: f.observacion, foto_url,
         equivalente_granel: f.equivalente_granel ? parseFloat(f.equivalente_granel) : null,
         mostrar_en_web: f.mostrar_en_web !== false, destacado: !!f.destacado,
+        detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         updated_at: new Date().toISOString()
       }
 
@@ -719,6 +721,17 @@ export default function RegistrarScreen(P) {
               <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Aparece en la sección "Productos destacados"</p>
             </div>
           </label>
+
+          {/* Campos extra solo para belleza / consignantes */}
+          {consign && <div style={{ borderTop: '1px solid ' + G.border, marginTop: 8, paddingTop: 10 }}>
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>📝 Detalle para la web — opcional</label>
+            <textarea value={f.detalle_web} onChange={e => s('detalle_web', e.target.value)} rows={3}
+              placeholder="Ej: Perfume floral femenino, notas de jazmín y vainilla. Larga duración."
+              style={{ ...iS(G), resize: 'vertical' }} />
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>🔗 Link de más información — opcional</label>
+            <input value={f.link_info} onChange={e => s('link_info', e.target.value)} type="url"
+              placeholder="https://... (catálogo Natura, Yanbal, etc.)" style={iS(G)} />
+          </div>}
         </Crd>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
