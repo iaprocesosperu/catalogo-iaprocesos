@@ -19,6 +19,7 @@ export default function BuscarScreen(P) {
   const [blobPend, setBlobPend] = useState(null)         // blob de la foto cargada, lista para buscar
   const [visorIdx, setVisorIdx] = useState(null)         // índice del resultado abierto en el visor
   const [soloStock, setSoloStock] = useState(true)       // mostrar solo productos con stock (marcado por defecto)
+  const [sinOcultos, setSinOcultos] = useState(true)     // no incluir productos ocultos (marcado por defecto)
   const [perfiles, setPerfiles] = useState([])           // modelos de búsqueda disponibles
   const [perfil, setPerfil] = useState(() => { try { return localStorage.getItem('clip_perfil') || 'floreado' } catch { return 'floreado' } })
 
@@ -119,7 +120,7 @@ export default function BuscarScreen(P) {
   }, [modo])
 
   // Lista mostrada: aplica el filtro "solo con stock" sin re-buscar (filtra el resultado en vivo)
-  const resultsView = (results || []).filter(p => !soloStock || Number(p.cantidad) > 0)
+  const resultsView = (results || []).filter(p => (!soloStock || Number(p.cantidad) > 0) && (!sinOcultos || !p.oculto))
 
   return (
     <div>
@@ -158,9 +159,13 @@ export default function BuscarScreen(P) {
               </div>
             )}
             {/* Checkbox: filtrar solo productos con stock (siempre visible en modo visual) */}
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', margin: '0 0 10px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', margin: '0 0 6px' }}>
               <input type="checkbox" checked={soloStock} onChange={e => { setSoloStock(e.target.checked); setVisorIdx(null) }} style={{ width: 16, height: 16, cursor: 'pointer', accentColor: G.gold }} />
               Solo productos con stock
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', margin: '0 0 10px' }}>
+              <input type="checkbox" checked={sinOcultos} onChange={e => { setSinOcultos(e.target.checked); setVisorIdx(null) }} style={{ width: 16, height: 16, cursor: 'pointer', accentColor: G.gold }} />
+              No incluir productos ocultos
             </label>
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setCam('visual')} disabled={busy} style={{ flex: 1, padding: 18, borderRadius: 8, border: '2px dashed ' + G.gold, background: G.goldLt, cursor: 'pointer', textAlign: 'center' }}>
@@ -207,7 +212,7 @@ export default function BuscarScreen(P) {
             <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0' }}>Cambia el modelo arriba y vuelve a buscar la misma foto.</p>
           </div>
         )}
-        {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{resultsView.length} resultado(s){soloStock && results.length !== resultsView.length ? ' (de ' + results.length + ')' : ''}</p>}
+        {results && <p style={{ fontSize: 12, color: G.muted, margin: '12px 0 8px' }}>{resultsView.length} resultado(s){results.length !== resultsView.length ? ' (de ' + results.length + ')' : ''}</p>}
         {resultsView.map((p, i) => (
           <div key={p.id} style={{ background: '#fff', borderRadius: 12, padding: 10, marginBottom: 8, display: 'flex', gap: 10, border: '1px solid ' + G.border }}>
             {p.foto_url ? <img src={p.foto_url} alt="" onClick={() => setVisorIdx(i)} style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 8, cursor: 'pointer' }} />

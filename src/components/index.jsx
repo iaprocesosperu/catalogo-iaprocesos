@@ -2,15 +2,21 @@ import { useState, useEffect, useRef } from 'react'
 import { G } from '../constants'
 import { startVoice } from '../helpers'
 
-export function NavBar({ scr, setScr, setEditP, isMobile }) {
-  const appItems = [
+export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
+  // Menú reducido para consignantes (solo lo suyo)
+  const appItems = consign ? [
+    { id: 'catalogo',  i: '📦', l: 'Mis productos' },
+    { id: 'registrar', i: '➕', l: 'Registrar' },
+    { id: 'buscar',    i: '🔍', l: 'Buscar' },
+    { id: 'ganancias', i: '💰', l: 'Mis ganancias' }
+  ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
     { id: 'buscar',    i: '🔍', l: 'Buscar' },
     { id: 'submenu',   i: '⚙️', l: 'Más' }
   ]
 
-  const webItems = [
+  const webItems = consign ? [] : [
     { id: 'paginaweb', i: '🌐', l: 'Página Web' }
   ]
 
@@ -51,10 +57,10 @@ export function NavBar({ scr, setScr, setEditP, isMobile }) {
         </div>
 
         {/* Separador */}
-        <div style={{ margin: '12px 20px', borderTop: '1px solid #2A2A2A' }} />
+        {webItems.length > 0 && <div style={{ margin: '12px 20px', borderTop: '1px solid #2A2A2A' }} />}
 
         {/* Sección PÁGINA WEB */}
-        <div>
+        {webItems.length > 0 && <div>
           <p style={{ fontSize: 9, fontWeight: 700, color: '#555', letterSpacing: 2, padding: '0 20px', margin: '0 0 4px', textTransform: 'uppercase' }}>PÁGINA WEB</p>
           {webItems.map(n => (
             <button key={n.id}
@@ -71,18 +77,23 @@ export function NavBar({ scr, setScr, setEditP, isMobile }) {
               <span style={{ fontSize: 13, fontWeight: 600, color: scr === n.id ? '#1A1A1A' : '#CCC' }}>{n.l}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     )
   }
 
   /* ── MOBILE: doble fila de botones ── */
-  const fila1 = [
+  const fila1 = consign ? [
+    { id: 'catalogo',  i: '📦', l: 'Productos' },
+    { id: 'registrar', i: '➕', l: 'Registrar' },
+    { id: 'buscar',    i: '🔍', l: 'Buscar' },
+    { id: 'ganancias', i: '💰', l: 'Ganancias' },
+  ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
     { id: 'buscar',    i: '🔍', l: 'Buscar' },
   ]
-  const fila2 = [
+  const fila2 = consign ? [] : [
     { id: 'historial', i: '💰', l: 'Ventas' },
     { id: 'pedidos',   i: '🛒', l: 'Pedidos' },
     { id: 'submenu',   i: '⚙️', l: 'Más' },
@@ -105,14 +116,14 @@ export function NavBar({ scr, setScr, setEditP, isMobile }) {
           </button>
         ))}
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-around', padding: '4px 0 env(safe-area-inset-bottom,4px)' }}>
+      {fila2.length > 0 && <div style={{ display: 'flex', justifyContent: 'space-around', padding: '4px 0 env(safe-area-inset-bottom,4px)' }}>
         {fila2.map(n => (
           <button key={n.id} onClick={() => setScr(n.id)} style={btnStyle()}>
             <span style={{ fontSize: 18 }}>{n.i}</span>
             <span style={{ fontSize: 9, color: scr === n.id ? G.gold : G.muted, fontWeight: scr === n.id ? 700 : 400 }}>{n.l}</span>
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   )
 }

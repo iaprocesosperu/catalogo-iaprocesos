@@ -5,7 +5,7 @@ import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA } from '../h
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
 
 export default function RegistrarScreen(P) {
-  const { eid, lid, tit, cats, oris, cols, notify, loadAll, setScr, editP, emp, retorno, setRetorno } = P
+  const { eid, lid, tit, cats, oris, cols, notify, loadAll, setScr, editP, emp, retorno, setRetorno, consign } = P
   const ep = editP
 
   const { secciones } = P
@@ -15,7 +15,7 @@ export default function RegistrarScreen(P) {
     categoria_id: ep.categoria_id || '', origen_id: ep.origen_id || '', observacion: ep.observacion || '',
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: true, destacado: false })
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: true, destacado: false })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -570,6 +570,7 @@ export default function RegistrarScreen(P) {
 
         {/* 3. DATOS */}
         <Crd title="3. Datos">
+          {!consign && <>
           <label style={{ fontSize: 11, color: errFields.includes('origen_id') ? G.err : G.muted, fontWeight: errFields.includes('origen_id') ? 700 : 400 }}>
             Origen {errFields.includes('origen_id') && '⚠ obligatorio'}
           </label>
@@ -577,6 +578,7 @@ export default function RegistrarScreen(P) {
             <option value="">Seleccionar origen</option>
             {oris.map(o => <option key={o.id} value={o.id}>{o.nombre}{o.precio_venta_defecto ? ' (C:' + o.precio_costo_defecto + ' V:' + o.precio_venta_defecto + ')' : ''}{o.es_granel ? ' 🌾 GRANEL' : ''}</option>)}
           </select>
+          </>}
 
           {/* Campo granel: solo aparece si el origen seleccionado es granel */}
           {f.origen_id && oris.find(o => o.id === parseInt(f.origen_id))?.es_granel && (

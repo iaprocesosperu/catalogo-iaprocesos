@@ -6,6 +6,7 @@ import CatalogoScreen from './screens/CatalogoScreen'
 import RegistrarScreen from './screens/RegistrarScreen'
 import BuscarScreen from './screens/BuscarScreen'
 import VentaScreen from './screens/VentaScreen'
+import GananciasScreen from './screens/GananciasScreen'
 import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr } from './screens/OtrasScreens'
 import PublicProductPage from './screens/PublicProductPage'
 import PublicCatalogPage from './screens/PublicCatalogPage'
@@ -79,6 +80,9 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(getIsMobile())
   // Modo público: muestra catálogo público, false = muestra intranet
   const [modoPublico, setModoPublico] = useState(!!getSubdominio())
+  // Modo consignante: si !=null, el usuario entró con clave de un origen consignante
+  //  y solo puede administrar los productos de ESE origen.
+  const [consign, setConsign] = useState(null)
 
   useEffect(() => {
     const handleResize = () => setIsMobile(getIsMobile())
@@ -109,23 +113,58 @@ export default function App() {
 
   const loginKey = async (k) => {
     setLoading(true)
+    // 1) ¿Es clave de empresa (dueña)? → acceso completo
     const { data } = await supabase.from('empresas').select('*').eq('access_key', k).eq('activo', true).single()
-    if (data) { setEmp(data); localStorage.setItem('ia_key', k); await loadAll(data.id); setScr('catalogo') }
-    else { notify('Clave inválida', 'error'); localStorage.removeItem('ia_key') }
+    if (data) {
+      setConsign(null)
+      setEmp(data); localStorage.setItem('ia_key', k); await loadAll(data.id, null); setScr('catalogo')
+      setLoading(false); return
+    }
+    // 2) ¿Es clave de un ORIGEN consignante? → acceso solo a su origen
+    const { data: cons } = await supabase.from('origenes')
+      .select('*').eq('access_key', k).eq('es_consignante', true).eq('activo', true).single()
+    if (cons) {
+      const { data: empDueña } = await supabase.from('empresas').select('*').eq('id', cons.empresa_id).single()
+      if (empDueña) {
+        setConsign(cons)
+        setEmp(empDueña); localStorage.setItem('ia_key', k); await loadAll(empDueña.id, cons); setScr('catalogo')
+        setLoading(false); return
+      }
+    }
+    notify('Clave inválida', 'error'); localStorage.removeItem('ia_key')
     setLoading(false)
   }
-  const logout = () => { localStorage.removeItem('ia_key'); setEmp(null); setScr('access'); setModoPublico(!!getSubdominio()) }
+  const logout = () => { localStorage.removeItem('ia_key'); setEmp(null); setConsign(null); setScr('access'); setModoPublico(!!getSubdominio()) }
 
-  const loadAll = async (eid) => {
+  const loadAll = async (eid, consArg) => {
     const id = eid || emp?.id; if (!id) return
+    // Si es consignante, se pasa su origen para filtrar todo a lo suyo.
+    const c = consArg !== undefined ? consArg : consign
+    const oid = c?.id || null          // su origen
+    const clid = c?.linea_id || null   // su línea (Belleza)
+
+    // Productos: solo los de su origen cuando es consignante
+    let qProd = supabase.from('productos').select('*,categorias(nombre),origenes(nombre),lineas(nombre),secciones(nombre)').eq('empresa_id', id).eq('activo', true)
+    if (oid) qProd = qProd.eq('origen_id', oid)
+    // Ventas: solo las de su origen
+    let qVent = supabase.from('ventas').select('*,clientes(nombre),proveedores(nombre),origenes(nombre),productos(foto_url,es_generico)').eq('empresa_id', id)
+    if (oid) qVent = qVent.eq('origen_id', oid)
+    // Líneas y categorías: solo su línea cuando es consignante
+    let qLin = supabase.from('lineas').select('*').eq('empresa_id', id).eq('activo', true)
+    let qCat = supabase.from('categorias').select('*').eq('empresa_id', id).eq('activo', true)
+    if (clid) { qLin = qLin.eq('id', clid); qCat = qCat.eq('linea_id', clid) }
+    // Orígenes: solo el suyo cuando es consignante
+    let qOri = supabase.from('origenes').select('*').eq('empresa_id', id).eq('activo', true)
+    if (oid) qOri = qOri.eq('id', oid)
+
     const [ln, ct, or, co, pr, cl, ve, lt, sc, pd] = await Promise.all([
-      supabase.from('lineas').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
-      supabase.from('categorias').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
-      supabase.from('origenes').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
+      qLin.order('nombre'),
+      qCat.order('nombre'),
+      qOri.order('nombre'),
       supabase.from('colores').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
-      supabase.from('productos').select('*,categorias(nombre),origenes(nombre),lineas(nombre),secciones(nombre)').eq('empresa_id', id).eq('activo', true).order('created_at', { ascending: false }),
+      qProd.order('created_at', { ascending: false }),
       supabase.from('clientes').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
-      supabase.from('ventas').select('*,clientes(nombre),proveedores(nombre),origenes(nombre),productos(foto_url,es_generico)').eq('empresa_id', id).order('created_at', { ascending: false }),
+      qVent.order('created_at', { ascending: false }),
       supabase.from('listas_tallas').select('*').eq('activo', true).order('nombre'),
       supabase.from('secciones').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
       supabase.from('pedidos').select('*').eq('empresa_id', id).order('created_at', { ascending: false })
@@ -135,13 +174,14 @@ export default function App() {
     setListaTallas(lt.data || [])
     setSecciones(sc.data || [])
     setPedidos(pd.data || [])
-    if (!linAct && ln.data?.length) setLinAct(ln.data[0])
+    // El consignante arranca en su línea (Belleza)
+    if (ln.data?.length) { if (clid) setLinAct(ln.data[0]); else if (!linAct) setLinAct(ln.data[0]) }
   }
 
   const eid = emp?.id, lid = linAct?.id
   const tit = `${emp?.nombre || ''} › ${linAct?.nombre || ''}`
   const cF = cats.filter(c => c.linea_id === lid), oF = oris.filter(o => o.linea_id === lid), pF = prods.filter(p => p.linea_id === lid)
-  const P = { emp, eid, lid, tit, lineas, linAct, setLinAct, cats: cF, oris: oF, orisAll: oris, cols, prods: pF, allProds: prods, clis, vents, listaTallas, secciones, pedidos, notify, loadAll, scr, setScr, setEditP, setVentaP, logout, G, isMobile, retorno, setRetorno, origenEdit, setOrigenEdit }
+  const P = { emp, eid, lid, tit, lineas, linAct, setLinAct, cats: cF, oris: oF, orisAll: oris, cols, prods: pF, allProds: prods, clis, vents, listaTallas, secciones, pedidos, notify, loadAll, scr, setScr, setEditP, setVentaP, logout, G, isMobile, retorno, setRetorno, origenEdit, setOrigenEdit, consign }
 
   // Rutas públicas por URL
   if (window.location.pathname.startsWith('/comprar/')) return <PublicProductPage />
@@ -154,7 +194,7 @@ export default function App() {
   if (!isMobile && emp && scr !== 'access') {
     return (
       <div style={{ display: 'flex', minHeight: '100vh', background: '#F5F5F5' }}>
-        <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={false} />
+        <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={false} consign={consign} />
         <div style={{ flex: 1, marginLeft: 210, height: '100vh', background: G.bg, overflowY: 'auto' }}>
           {notif && (
             <div style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 10000, background: notif.t === 'success' ? G.ok : G.err, color: '#fff', padding: '10px 20px', borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: '0 4px 15px rgba(0,0,0,0.2)' }}>
@@ -165,6 +205,7 @@ export default function App() {
           {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
           {scr === 'buscar'      && <BuscarScreen {...P} />}
           {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
+          {scr === 'ganancias'   && <GananciasScreen {...P} />}
           {scr === 'submenu'     && <SubMenu {...P} />}
           {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
           {scr === 'categorias'  && <CatsScr {...P} />}
@@ -201,6 +242,7 @@ export default function App() {
       {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
       {scr === 'buscar'      && <BuscarScreen {...P} />}
       {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
+      {scr === 'ganancias'   && <GananciasScreen {...P} />}
       {scr === 'submenu'     && <SubMenu {...P} />}
       {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
       {scr === 'categorias'  && <CatsScr {...P} />}
@@ -219,7 +261,7 @@ export default function App() {
       {scr === 'marketing'   && <MarketingScr {...P} />}
       {scr === 'promos'      && <PromoCreatorScr {...P} />}
       {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
-      {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} />}
+      {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} consign={consign} />}
     </div>
   )
 }

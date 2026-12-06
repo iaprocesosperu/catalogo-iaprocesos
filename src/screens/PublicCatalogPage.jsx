@@ -124,7 +124,9 @@ export default function PublicCatalogPage({ onIntranet }) {
 
   useEffect(() => {
     if (config?.nombre_tienda) {
-      document.title = `${config.nombre_tienda} — Cat Shop`
+      // Título de la pestaña y de los resultados de búsqueda.
+      // Usa el subtítulo configurado si existe; si no, una frase neutra.
+      document.title = `${config.nombre_tienda}${config.subtitulo_web ? ' — ' + config.subtitulo_web : ' — Catálogo'}`
     }
   }, [config])
 
