@@ -135,8 +135,11 @@ export default function PlantillaP1({
   const whatsappUrl = String(whatsapp).startsWith("http")
     ? whatsapp
     : `https://wa.me/51${String(whatsapp).replace(/\D/g, "")}`;
-  const waProducto = (p) =>
-    `https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola! Me interesa el producto ${p.codigo || ''} - ${nombreProducto(p)} (${formatPrecio(precioProducto(p))})`)}`;
+  const waProducto = (p) => {
+    // Si el producto tiene un origen con WhatsApp propio (consignante), usa ese número.
+    const waNum = (p.origenes?.whatsapp || whatsapp);
+    return `https://wa.me/51${String(waNum).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola! Me interesa el producto ${p.codigo || ''} - ${nombreProducto(p)} (${formatPrecio(precioProducto(p))})`)}`;
+  };
 
   // Abre el popup de un producto y registra la vista (estadísticas)
   const abrirModal = (p) => { try { onTrack?.(p?.id, 'ver'); } catch {} setProdModal(p); };
