@@ -323,7 +323,7 @@ export function OrigenesScr(P) {
   const [showAdd, setShowAdd] = useState(false)
   const [buscarOri, setBuscarOri] = useState('')
   const [filProvOri, setFilProvOri] = useState('')
-  const [f, setF] = useState({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '' })
+  const [f, setF] = useState({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '', whatsapp: '' })
   const [editId, setEditId] = useState(null)
   const [detalleOrigen, setDetalleOrigen] = useState(null)
   const [usados, setUsados] = useState({})
@@ -421,7 +421,7 @@ export function OrigenesScr(P) {
 
   const guardar = async () => {
     if (!f.nombre.trim()) { notify('Nombre obligatorio', 'error'); return }
-    const data = { empresa_id: eid, linea_id: lid, nombre: f.nombre.trim(), cantidad: parseInt(f.cantidad) || 0, precio_costo_defecto: f.precio_costo_defecto !== '' ? parseFloat(f.precio_costo_defecto) : null, precio_venta_defecto: f.precio_venta_defecto !== '' ? parseFloat(f.precio_venta_defecto) : null, fecha: f.fecha || null, observaciones: f.observaciones || null, es_granel: f.es_granel, unidad_base: f.es_granel ? (f.unidad_base || 'kg') : null, stock_granel: f.es_granel ? (parseFloat(f.cantidad) || 0) : null, proveedor_id: f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null }
+    const data = { empresa_id: eid, linea_id: lid, nombre: f.nombre.trim(), cantidad: parseInt(f.cantidad) || 0, precio_costo_defecto: f.precio_costo_defecto !== '' ? parseFloat(f.precio_costo_defecto) : null, precio_venta_defecto: f.precio_venta_defecto !== '' ? parseFloat(f.precio_venta_defecto) : null, fecha: f.fecha || null, observaciones: f.observaciones || null, es_granel: f.es_granel, unidad_base: f.es_granel ? (f.unidad_base || 'kg') : null, stock_granel: f.es_granel ? (parseFloat(f.cantidad) || 0) : null, proveedor_id: f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null, whatsapp: f.whatsapp?.trim() || null }
     const nuevoProv = f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null
     const idEditado = editId
     const cambioProv = editId && (provAnterior ?? null) !== (nuevoProv ?? null)
@@ -468,7 +468,7 @@ export function OrigenesScr(P) {
   }
 
   const editar = o => {
-    setEditId(o.id); setProvAnterior(o.proveedor_id ?? null); setF({ nombre: o.nombre || '', cantidad: String(o.cantidad || ''), precio_costo_defecto: o.precio_costo_defecto != null ? String(o.precio_costo_defecto) : '', precio_venta_defecto: o.precio_venta_defecto != null ? String(o.precio_venta_defecto) : '', fecha: o.fecha || '', observaciones: o.observaciones || '', es_granel: o.es_granel || false, unidad_base: o.unidad_base || 'kg', proveedor_id: o.proveedor_id != null ? String(o.proveedor_id) : '', linea_id: o.linea_id || null })
+    setEditId(o.id); setProvAnterior(o.proveedor_id ?? null); setF({ nombre: o.nombre || '', cantidad: String(o.cantidad || ''), precio_costo_defecto: o.precio_costo_defecto != null ? String(o.precio_costo_defecto) : '', precio_venta_defecto: o.precio_venta_defecto != null ? String(o.precio_venta_defecto) : '', fecha: o.fecha || '', observaciones: o.observaciones || '', es_granel: o.es_granel || false, unidad_base: o.unidad_base || 'kg', proveedor_id: o.proveedor_id != null ? String(o.proveedor_id) : '', linea_id: o.linea_id || null, whatsapp: o.whatsapp || '', es_consignante: o.es_consignante || false })
     setShowAdd(true)
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -575,6 +575,12 @@ export function OrigenesScr(P) {
               {invCalc > 0 && (<div style={{ background: G.goldLt, borderRadius: 8, padding: 10, marginBottom: 8, textAlign: 'center' }}><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>Inversión calculada</p><p style={{ fontSize: 18, fontWeight: 800, color: G.gold, margin: 0 }}>S/ {invCalc.toFixed(2)}</p><p style={{ fontSize: 9, color: G.muted, margin: 0 }}>{f.cantidad} items × S/{f.precio_costo_defecto}</p></div>)}
               <label style={{ fontSize: 11, color: G.muted }}>Observaciones</label>
               <textarea value={f.observaciones} onChange={e => s('observaciones', e.target.value)} rows={2} style={{ ...iS(G), resize: 'vertical' }} />
+              {/* WhatsApp del consignante — a donde van las consultas de sus productos en la web */}
+              {f.es_consignante && <div style={{ background: '#E8FBEF', border: '1px solid #25D366', borderRadius: 8, padding: '10px 12px', marginBottom: 8 }}>
+                <label style={{ fontSize: 11, color: '#1a8c4a', fontWeight: 700 }}>📲 WhatsApp del consignante (para consultas en la web)</label>
+                <input value={f.whatsapp} onChange={e => s('whatsapp', e.target.value)} type="tel" placeholder="Ej: 900244459"
+                  style={{ ...iS(G), marginTop: 4 }} />
+              </div>}
               {/* Control Granel */}
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, color: G.text, padding: '10px 12px', background: f.es_granel ? '#FFF8E7' : G.goldLt, borderRadius: 8, marginBottom: 8, border: f.es_granel ? '1px solid #F5A623' : '1px solid ' + G.border }}>
                 <input type="checkbox" checked={f.es_granel} onChange={e => s('es_granel', e.target.checked)} style={{ width: 16, height: 16, accentColor: '#F5A623', cursor: 'pointer' }} />
