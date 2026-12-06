@@ -199,7 +199,7 @@ export default function PromoPage() {
             </a>
           )}
           <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>{emp?.nombre} • {emp?.direccion || ''}</p>
-          <p style={{ fontSize: 10, color: '#ccc', margin: '4px 0 0' }}>Powered by IA Procesos</p>
+          <p style={{ fontSize: 10, color: '#ccc', margin: '4px 0 0' }}>Powered by La Casita del Ahorro</p>
         </div>
       </div>
     </div>

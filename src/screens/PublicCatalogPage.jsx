@@ -418,7 +418,7 @@ export default function PublicCatalogPage({ onIntranet }) {
             🔐 Acceso Intranet
           </button>
           <p style={{ color: '#333', fontSize: 11, width: '100%', margin: '8px 0 0' }}>
-            Powered by <span style={{ color: C }}>IA Procesos</span>
+            Powered by <span style={{ color: C }}>La Casita del Ahorro</span>
           </p>
         </div>
       </footer>

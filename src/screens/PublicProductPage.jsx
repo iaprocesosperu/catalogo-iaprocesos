@@ -159,7 +159,7 @@ export default function PublicProductPage() {
         {/* Footer */}
         <p style={{ textAlign: 'center', color: G.muted, fontSize: 11, marginTop: 20 }}>
           {emp?.nombre} • {emp?.direccion || ''}<br />
-          Powered by IA Procesos
+          Powered by La Casita del Ahorro
         </p>
       </div>
     </div>

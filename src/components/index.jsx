@@ -33,7 +33,7 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
       }}>
         {/* Logo */}
         <div style={{ padding: '0 20px 20px', borderBottom: '1px solid #2A2A2A' }}>
-          <p style={{ color: G.gold, fontSize: 17, fontWeight: 800, margin: 0 }}>IA <span style={{ color: '#E8E8E8' }}>PROCESOS</span></p>
+          <p style={{ color: G.gold, fontSize: 16, fontWeight: 800, margin: 0 }}>LA CASITA <span style={{ color: '#E8E8E8' }}>DEL AHORRO</span></p>
         </div>
 
         {/* Sección APP */}

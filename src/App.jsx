@@ -44,7 +44,7 @@ function AccessScreen({ login, loading }) {
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg,#1A1A1A,#2D2D2D)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ fontSize: 48, marginBottom: 8 }}>🔑</div>
-      <h1 style={{ color: G.gold, fontSize: 26, fontWeight: 800, margin: '0 0 4px' }}>IA <span style={{ color: '#E8E8E8' }}>PROCESOS</span></h1>
+      <h1 style={{ color: G.gold, fontSize: 24, fontWeight: 800, margin: '0 0 4px' }}>LA CASITA <span style={{ color: '#E8E8E8' }}>DEL AHORRO</span></h1>
       <p style={{ color: '#999', fontSize: 13, marginBottom: 32 }}>Acceso Intranet</p>
       <input value={k} onChange={e => setK(e.target.value.toUpperCase())} placeholder="CLAVE"
         style={{ width: '100%', maxWidth: 300, padding: 14, borderRadius: 10, border: '2px solid ' + G.gold, background: '#333', color: '#fff', fontSize: 18, fontWeight: 700, textAlign: 'center', letterSpacing: 3, boxSizing: 'border-box' }} />
