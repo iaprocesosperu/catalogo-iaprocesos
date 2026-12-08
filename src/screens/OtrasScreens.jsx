@@ -4157,3 +4157,5 @@ export function ProgramadorScr(P) {
     </div>
   )
 }
+
+// Programador v1 - 2026-12-08 (ProgramadorScr incluido)
