@@ -3853,46 +3853,52 @@ function drawContain(ctx, img, x, y, w, h) {
 }
 function pill(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath() }
 
-// Genera la imagen del post (Normal) leyendo la config de la publicación
-async function generarImagenPost(pub, productos, empresa, opts) {
+// Genera UNA lámina individual limpia (1080x1080), idéntica al preview NormalContent.
+// Foto contain con padding 7% 6% 6%, nombre morado centrado arriba,
+// código gris abajo-izquierda, precio burbuja amarilla abajo-derecha. SIN cabecera, SIN pie.
+async function generarLaminaProducto(p, opts) {
   const W = 1080, H = 1080
   const c = document.createElement('canvas'); c.width = W; c.height = H
   const ctx = c.getContext('2d')
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff'); g.addColorStop(1, '#ffe6f3')
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
-  // cabecera
-  ctx.fillStyle = '#C5A55A'; ctx.fillRect(0, 0, W, 110)
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = 'bold 44px Poppins, Arial'
-  ctx.fillText((empresa?.nombre || 'LA CASITA DEL AHORRO').toUpperCase(), 130, 58)
-  ctx.font = '600 24px Poppins, Arial'; ctx.fillText(empresa?.slogan || 'Aquí todo es barato', 130, 92)
-  ctx.beginPath(); ctx.arc(66, 55, 40, 0, 7); ctx.fillStyle = '#fff'; ctx.fill()
-  ctx.fillStyle = '#C5A55A'; ctx.textAlign = 'center'; ctx.font = 'bold 44px Poppins, Arial'; ctx.fillText((empresa?.nombre || 'A').charAt(0), 66, 70)
-  // grilla de productos (hasta 20: 4 col)
-  const items = productos.slice(0, 20)
-  const cols = 4, gap = 6, top = 120, bottom = 70
-  const gw = W - gap * (cols + 1)
-  const cell = Math.floor(gw / cols)
-  const rows = Math.ceil(items.length / cols)
-  const gridH = H - top - bottom
-  const cellH = Math.min(cell * 1.25, (gridH - gap * (rows + 1)) / rows)
-  for (let i = 0; i < items.length; i++) {
-    const p = items[i]
-    const cx = gap + (i % cols) * (cell + gap)
-    const cy = top + gap + Math.floor(i / cols) * (cellH + gap)
-    ctx.fillStyle = '#fff'; pill(ctx, cx, cy, cell, cellH, 10); ctx.fill()
-    try { const img = await cargarImg(p.foto_url); drawContain(ctx, img, cx + 4, cy + 4, cell - 8, cellH - 8) } catch { }
-    if (opts.precio && Number(p.precio_venta) > 0) {
-      ctx.font = 'bold 22px Poppins, Arial'; const t = 'S/' + p.precio_venta; const tw = ctx.measureText(t).width
-      ctx.fillStyle = '#ffcf00'; pill(ctx, cx + cell - tw - 22, cy + cellH - 34, tw + 16, 26, 13); ctx.fill()
-      ctx.fillStyle = '#8d0a4e'; ctx.textAlign = 'center'; ctx.fillText(t, cx + cell - tw / 2 - 14, cy + cellH - 15)
-    }
-    if (opts.codigo) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.font = '600 16px Poppins, Arial'; const cw = ctx.measureText(p.codigo).width; pill(ctx, cx + 6, cy + 6, cw + 12, 22, 11); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(p.codigo, cx + 12, cy + 22) }
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H)
+  // foto contain con padding equivalente a 7% top, 6% lados, 6% bottom
+  const padT = Math.round(H * 0.07), padX = Math.round(W * 0.06), padB = Math.round(H * 0.06)
+  try { const img = await cargarImg(p.foto_url); drawContain(ctx, img, padX, padT, W - padX * 2, H - padT - padB) } catch { }
+  // nombre centrado arriba
+  if (opts.nombre && p.nombre) {
+    ctx.fillStyle = '#8d0a4e'; ctx.textAlign = 'center'; ctx.font = 'bold 44px Poppins, Arial'
+    let nom = p.nombre; while (ctx.measureText(nom).width > W * 0.88 && nom.length > 4) nom = nom.slice(0, -1)
+    if (nom !== p.nombre) nom = nom.slice(0, -1) + '…'
+    ctx.fillText(nom, W / 2, 62)
   }
-  // pie
-  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, H - bottom, W, bottom)
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '600 24px Poppins, Arial'
-  ctx.fillText('📍 Caraz   ·   🌐 ' + (empresa?.web || 'lacasitadelahorro.com') + '   ·   📱 ' + (empresa?.whatsapp || '900 244 459'), W / 2, H - bottom / 2 + 8)
+  // código abajo-izquierda gris suave
+  if (opts.codigo && p.codigo) {
+    ctx.fillStyle = '#b7b0a8'; ctx.textAlign = 'left'; ctx.font = '600 34px Poppins, Arial'
+    ctx.fillText('Cód. ' + p.codigo, 26, H - 30)
+  }
+  // precio abajo-derecha en burbuja amarilla
+  if (opts.precio && Number(p.precio_venta) > 0) {
+    const t = 'S/ ' + p.precio_venta
+    ctx.font = 'bold 44px Poppins, Arial'; const tw = ctx.measureText(t).width
+    const bw = tw + 60, bh = 72, bx = W - bw - 24, by = H - bh - 20
+    ctx.fillStyle = '#ffcf00'; pill(ctx, bx, by, bw, bh, 36); ctx.fill()
+    ctx.fillStyle = '#8d0a4e'; ctx.textAlign = 'center'; ctx.fillText(t, bx + bw / 2, by + 50)
+  }
   return c.toDataURL('image/jpeg', 0.92)
+}
+
+// Genera TODAS las láminas del post Normal (una por producto), como el carrusel del preview.
+// Devuelve array de dataURLs en el orden de los productos.
+async function generarLaminasPost(pub, productos, empresa, opts) {
+  const out = []
+  for (const p of productos) { out.push(await generarLaminaProducto(p, opts)); await new Promise(r => setTimeout(r, 60)) }
+  return out
+}
+
+// Compatibilidad: generarImagenPost ahora devuelve la PRIMERA lámina (para usos que esperan una sola imagen)
+async function generarImagenPost(pub, productos, empresa, opts) {
+  if (!productos.length) return null
+  return generarLaminaProducto(productos[0], opts)
 }
 
 function PublicacionPreview({ pub, productos, empresa, onClose }) {
@@ -3910,8 +3916,12 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
     setGenerando(true)
     try {
       if (!esReel) {
-        const dataUrl = await generarImagenPost(pub, productos, empresa, opts)
-        descargar(dataUrl, (pub.titulo || 'post').replace(/\s+/g, '_') + '.jpg')
+        const laminas = await generarLaminasPost(pub, productos, empresa, opts)
+        let n = 0
+        for (const dataUrl of laminas) {
+          descargar(dataUrl, (pub.titulo || 'post').replace(/\s+/g, '_') + '_' + String(++n).padStart(2, '0') + '.jpg')
+          await new Promise(r => setTimeout(r, 200))
+        }
       } else {
         // Reel: genera cada lámina (portadas + productos) como imágenes numeradas
         let n = 0
@@ -3946,7 +3956,7 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
             ? <ReelPhone slides={slidesReel} w={340} opts={opts} />
             : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={opts} />}
         </FBPost>
-        <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar imagen del post')}</button>
+        <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar láminas del post (carrusel)')}</button>
         {esReel && <p style={{ fontSize: 11, color: G.muted, marginTop: 8, maxWidth: 340, textAlign: 'center' }}>Se descargan las láminas en orden (inicio, productos, cierre). Las unes en video con música desde la app de FB/IG.</p>}
       </div>
     </div>
