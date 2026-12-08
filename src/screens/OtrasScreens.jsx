@@ -3526,7 +3526,7 @@ function PublicacionEditor({ P, grupos, grupoMap, todosProds, pub, onClose }) {
       <Hdr tit={tit} sec={esNueva ? '📣 Nueva publicación' : '✏️ Editar publicación'} onBack={onClose} />
       <div style={{ padding: 16, maxWidth: 560, margin: '0 auto' }}>
         <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Título interno</label>
-        <input value={f.titulo} onChange={e => s('titulo', e.target.value)} placeholder="Ej. Reel Vestidos Diciembre" style={iS} />
+        <input value={f.titulo} onChange={e => s('titulo', e.target.value)} placeholder="Ej. Reel Vestidos Diciembre" style={iS(G)} />
 
         <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Tipo</label>
         <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
@@ -3547,7 +3547,7 @@ function PublicacionEditor({ P, grupos, grupoMap, todosProds, pub, onClose }) {
         <p style={{ fontSize: 11, color: G.gold, fontWeight: 600, margin: '0 0 12px' }}>{prodsResult.length} productos en la publicación</p>
 
         <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Orden de productos</label>
-        <select value={f.orden_modo} onChange={e => s('orden_modo', e.target.value)} style={iS}>
+        <select value={f.orden_modo} onChange={e => s('orden_modo', e.target.value)} style={iS(G)}>
           <option value="precio_asc">Precio: menor a mayor</option>
           <option value="precio_desc">Precio: mayor a menor</option>
           <option value="manual">Manual (reordeno yo)</option>
@@ -3559,10 +3559,10 @@ function PublicacionEditor({ P, grupos, grupoMap, todosProds, pub, onClose }) {
         </>}
 
         <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Texto del post</label>
-        <textarea value={f.texto} onChange={e => s('texto', e.target.value)} placeholder="¡Llegó ropa importada al mejor costo!..." rows={3} style={{ ...iS, resize: 'vertical' }} />
+        <textarea value={f.texto} onChange={e => s('texto', e.target.value)} placeholder="¡Llegó ropa importada al mejor costo!..." rows={3} style={{ ...iS(G), resize: 'vertical' }} />
 
         <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Hashtags</label>
-        <input value={f.hashtags} onChange={e => s('hashtags', e.target.value)} placeholder="#Caraz #RopaImportada #LaCasitaDelAhorro" style={iS} />
+        <input value={f.hashtags} onChange={e => s('hashtags', e.target.value)} placeholder="#Caraz #RopaImportada #LaCasitaDelAhorro" style={iS(G)} />
 
         <button onClick={guardar} disabled={guardando} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: guardando ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: guardando ? 'default' : 'pointer', marginTop: 10 }}>{guardando ? 'Guardando…' : (esNueva ? 'Crear publicación' : 'Guardar cambios')}</button>
       </div>
