@@ -3459,7 +3459,7 @@ export function PublicacionesScr(P) {
   }
 
   if (edit) return <PublicacionEditor P={P} grupos={grupos} grupoMap={grupoMap} categorias={categorias} todosProds={todosProds} pub={edit} onClose={() => { setEdit(null); cargar() }} />
-  if (preview) return <PublicacionPreview pub={preview} productos={productosDe(preview)} onClose={() => setPreview(null)} />
+  if (preview) return <PublicacionPreview pub={preview} productos={productosDe(preview)} empresa={P.emp} onClose={() => setPreview(null)} />
 
   return (
     <div>
@@ -3498,53 +3498,120 @@ export function PublicacionesScr(P) {
 }
 
 
-/* ─── Teléfono reproductor (reutilizable: editor y vista) ─── */
-function ReelPhone({ slides, w = 260 }) {
+
+/* ─── Marco de post de Facebook (cabecera + caption + contenido + acciones) ─── */
+function FBPost({ empresa, texto, hashtags, children, w = 320 }) {
+  const nombre = empresa?.nombre || 'La Casita del Ahorro'
+  const inicial = nombre.charAt(0).toUpperCase()
+  return (
+    <div style={{ width: w, background: '#fff', border: '1px solid #dde1e6', borderRadius: 10, overflow: 'hidden', boxShadow: '0 1px 6px rgba(0,0,0,0.08)' }}>
+      {/* cabecera */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px' }}>
+        <div style={{ width: 38, height: 38, borderRadius: '50%', background: G.gold, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 18 }}>{inicial}</div>
+        <div style={{ flex: 1 }}>
+          <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#050505' }}>{nombre}</p>
+          <p style={{ margin: 0, fontSize: 11, color: '#65676b' }}>Ahora · 🌎</p>
+        </div>
+        <span style={{ color: '#65676b', fontSize: 18 }}>⋯</span>
+      </div>
+      {/* caption */}
+      {(texto || hashtags) && <div style={{ padding: '0 12px 10px' }}>
+        {texto && <p style={{ margin: 0, fontSize: 13, color: '#050505', whiteSpace: 'pre-wrap', lineHeight: 1.35 }}>{texto}</p>}
+        {hashtags && <p style={{ margin: '4px 0 0', fontSize: 13, color: '#385898' }}>{hashtags}</p>}
+      </div>}
+      {/* contenido */}
+      <div style={{ background: '#000' }}>{children}</div>
+      {/* acciones decorativas */}
+      <div style={{ display: 'flex', justifyContent: 'space-around', padding: '8px 0', borderTop: '1px solid #eceef0', color: '#65676b', fontSize: 13, fontWeight: 600 }}>
+        <span>👍 Me gusta</span><span>💬 Comentar</span><span>↪️ Compartir</span>
+      </div>
+    </div>
+  )
+}
+
+/* ─── Teléfono reproductor de reel (con volver a ver) ─── */
+function ReelPhone({ slides, w = 300 }) {
   const h = Math.round(w * 16 / 9)
   const [idx, setIdx] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const [estado, setEstado] = useState('idle') // idle | playing | ended
   const timer = useRef(null)
   const DUR = 1100
-  useEffect(() => { setIdx(0); setPlaying(false) }, [slides.length])
+  useEffect(() => { setIdx(0); setEstado('idle') }, [slides.length])
   useEffect(() => {
-    if (!playing) return
-    timer.current = setTimeout(() => setIdx(i => { if (i >= slides.length - 1) { setPlaying(false); return i } return i + 1 }), DUR)
+    if (estado !== 'playing') return
+    timer.current = setTimeout(() => setIdx(i => { if (i >= slides.length - 1) { setEstado('ended'); return i } return i + 1 }), DUR)
     return () => clearTimeout(timer.current)
-  }, [playing, idx, slides.length])
+  }, [estado, idx, slides.length])
+  const play = () => { setIdx(0); setEstado('playing') }
   const sl = slides[idx] || slides[0]
-  if (!slides.length) return <div style={{ width: w, height: h, borderRadius: 24, border: '7px solid #1a1a1a', background: '#faf0f6', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 20 }}><p style={{ color: G.muted, fontSize: 12 }}>Elige grupos o categorías para ver el preview</p></div>
+  if (!slides.length) return <div style={{ width: w, height: h, background: '#faf0f6', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 20 }}><p style={{ color: G.muted, fontSize: 12 }}>Elige grupos o categorías</p></div>
   return (
-    <div onClick={() => !playing && setPlaying(true)} style={{ width: w, height: h, borderRadius: 24, overflow: 'hidden', position: 'relative', background: '#000', border: '7px solid #1a1a1a', cursor: 'pointer', boxShadow: '0 12px 34px rgba(180,0,90,.25)' }}>
+    <div style={{ width: w, height: h, overflow: 'hidden', position: 'relative', background: '#000' }}>
       <div style={{ position: 'absolute', top: 7, left: 7, right: 7, display: 'flex', gap: 3, zIndex: 5 }}>
         {slides.map((_, i) => <div key={i} style={{ flex: 1, height: 3, borderRadius: 3, background: i < idx ? '#fff' : i === idx ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.3)' }} />)}
       </div>
       {sl?.tipo === 'cover'
         ? <img src={sl.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         : sl?.p && <div style={{ width: '100%', height: '100%', background: 'radial-gradient(circle at 50% 35%,#fff,#ffd9ec)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ fontSize: 11, color: '#9a8a92', fontWeight: 500, marginBottom: 6 }}>Cód. {sl.p.codigo}</div>
+            <div style={{ fontSize: 12, color: '#9a8a92', fontWeight: 500, marginBottom: 6 }}>Cód. {sl.p.codigo}</div>
             <div style={{ width: '80%', height: '56%', borderRadius: 14, overflow: 'hidden', background: '#fff', padding: 8, boxShadow: '0 8px 22px rgba(190,0,100,.3)' }}>
               <img src={sl.p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
-            <div style={{ marginTop: 10, fontWeight: 800, color: '#8d0a4e', fontSize: 13, textAlign: 'center', padding: '0 10px', lineHeight: 1.2 }}>{sl.p.nombre}</div>
-            {Number(sl.p.precio) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 20, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio}</div>}
+            <div style={{ marginTop: 10, fontWeight: 800, color: '#8d0a4e', fontSize: 14, textAlign: 'center', padding: '0 10px', lineHeight: 1.2 }}>{sl.p.nombre}</div>
+            {Number(sl.p.precio) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 21, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio}</div>}
           </div>}
-      {!playing && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.18)' }}>
-        <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ width: 0, height: 0, borderLeft: '15px solid ' + G.gold, borderTop: '9px solid transparent', borderBottom: '9px solid transparent', marginLeft: 4 }} />
+      {estado === 'idle' && <div onClick={play} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.18)', cursor: 'pointer' }}>
+        <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: 0, height: 0, borderLeft: '16px solid ' + G.gold, borderTop: '10px solid transparent', borderBottom: '10px solid transparent', marginLeft: 4 }} />
         </div>
       </div>}
-      <div style={{ position: 'absolute', bottom: 6, left: 0, right: 0, textAlign: 'center', fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px #000' }}>{idx + 1} / {slides.length} · toca para reproducir</div>
+      {estado === 'ended' && <div onClick={play} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.45)', cursor: 'pointer', color: '#fff' }}>
+        <div style={{ fontSize: 34 }}>↻</div>
+        <p style={{ fontSize: 14, fontWeight: 700, margin: '4px 0 0' }}>Volver a ver</p>
+      </div>}
     </div>
   )
 }
 
-/* ─── Editor con preview en vivo ─── */
+/* ─── Post Normal: 3 formatos (carrusel / collage / grilla) ─── */
+function NormalContent({ productos, formato, w = 320 }) {
+  const [i, setI] = useState(0)
+  useEffect(() => { setI(0) }, [productos.length, formato])
+  if (!productos.length) return <div style={{ width: w, height: w, background: '#faf0f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: G.muted, fontSize: 12 }}>Elige productos</p></div>
+  const Card = ({ p, hAuto }) => (
+    <div style={{ position: 'relative', width: '100%', height: hAuto ? 'auto' : '100%', aspectRatio: hAuto ? '1/1' : undefined, background: '#fff' }}>
+      <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      {Number(p.precio) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio}</span>}
+    </div>
+  )
+  if (formato === 'collage') {
+    const cols = productos.length <= 2 ? productos.length : 2
+    return <div style={{ width: w, display: 'grid', gridTemplateColumns: `repeat(${cols},1fr)`, gap: 2 }}>
+      {productos.slice(0, 4).map(p => <Card key={p.id} p={p} hAuto />)}
+    </div>
+  }
+  if (formato === 'grilla') {
+    return <div style={{ width: w, display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 2 }}>
+      {productos.slice(0, 6).map(p => <Card key={p.id} p={p} hAuto />)}
+    </div>
+  }
+  // carrusel
+  const p = productos[i]
+  return <div style={{ width: w, position: 'relative' }}>
+    <div style={{ width: '100%', aspectRatio: '1/1', background: '#fff' }}><Card p={p} /></div>
+    <div style={{ position: 'absolute', top: 8, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 12 }}>{i + 1}/{productos.length}</div>
+    {i > 0 && <button onClick={() => setI(i - 1)} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,.9)', fontSize: 16, cursor: 'pointer' }}>‹</button>}
+    {i < productos.length - 1 && <button onClick={() => setI(i + 1)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,.9)', fontSize: 16, cursor: 'pointer' }}>›</button>}
+  </div>
+}
+
+/* ─── Editor con preview estilo Facebook en vivo ─── */
 function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, onClose }) {
   const { eid, emp, tit, notify } = P
   const esNueva = !pub.id
   const [f, setF] = useState({
     titulo: pub.titulo || '', tipo: pub.tipo || 'reel', texto: pub.texto || '',
-    hashtags: pub.hashtags || '', orden_modo: pub.orden_modo || 'precio_asc',
+    hashtags: pub.hashtags || '', orden_modo: pub.orden_modo || 'precio_asc', formato_normal: pub.formato_normal || 'carrusel',
     inicio_tipo: pub.inicio_tipo || 'ninguno', inicio_url: pub.inicio_url || '', inicio_aprobado: pub.inicio_aprobado || false,
     cierre_tipo: pub.cierre_tipo || 'ninguno', cierre_url: pub.cierre_url || '', cierre_aprobado: pub.cierre_aprobado || false
   })
@@ -3564,80 +3631,45 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     const porCat = catsSel.includes(p.categoria_id)
     return (porGrupo || porCat) && p.foto_url
   })
-
   const prodsOrdenados = (() => {
-    if (f.orden_modo === 'manual') {
-      const pos = {}; ordenManual.forEach((id, i) => { pos[id] = i })
-      return [...prodsBase].sort((a, b) => (pos[a.id] ?? 999) - (pos[b.id] ?? 999))
-    }
+    if (f.orden_modo === 'manual') { const pos = {}; ordenManual.forEach((id, i) => { pos[id] = i }); return [...prodsBase].sort((a, b) => (pos[a.id] ?? 999) - (pos[b.id] ?? 999)) }
     if (f.orden_modo === 'precio_desc') return [...prodsBase].sort((a, b) => (b.precio || 0) - (a.precio || 0))
     return [...prodsBase].sort((a, b) => (a.precio || 0) - (b.precio || 0))
   })()
 
   useEffect(() => {
     if (f.orden_modo !== 'manual') return
-    setOrdenManual(prev => {
-      const ids = prodsBase.map(p => p.id)
-      const keep = prev.filter(id => ids.includes(id))
-      const nuevos = ids.filter(id => !keep.includes(id))
-      return [...keep, ...nuevos]
-    })
+    setOrdenManual(prev => { const ids = prodsBase.map(p => p.id); const keep = prev.filter(id => ids.includes(id)); const nuevos = ids.filter(id => !keep.includes(id)); return [...keep, ...nuevos] })
   }, [f.orden_modo, gruposSel, catsSel])
 
-  const mover = (id, dir) => setOrdenManual(arr => {
-    const i = arr.indexOf(id); if (i < 0) return arr
-    const j = dir === 'up' ? i - 1 : i + 1
-    if (j < 0 || j >= arr.length) return arr
-    const n = [...arr];[n[i], n[j]] = [n[j], n[i]]; return n
-  })
+  const mover = (id, dir) => setOrdenManual(arr => { const i = arr.indexOf(id); if (i < 0) return arr; const j = dir === 'up' ? i - 1 : i + 1; if (j < 0 || j >= arr.length) return arr; const n = [...arr];[n[i], n[j]] = [n[j], n[i]]; return n })
 
-  // Slides en vivo para el preview
-  const slidesPreview = (() => {
+  const slidesReel = (() => {
     const out = []
-    if (f.tipo === 'reel' && f.inicio_tipo !== 'ninguno' && f.inicio_url) out.push({ tipo: 'cover', url: f.inicio_url })
+    if (f.inicio_tipo !== 'ninguno' && f.inicio_url) out.push({ tipo: 'cover', url: f.inicio_url })
     prodsOrdenados.forEach(p => out.push({ tipo: 'prod', p }))
-    if (f.tipo === 'reel' && f.cierre_tipo !== 'ninguno' && f.cierre_url) out.push({ tipo: 'cover', url: f.cierre_url })
+    if (f.cierre_tipo !== 'ninguno' && f.cierre_url) out.push({ tipo: 'cover', url: f.cierre_url })
     return out
   })()
 
   const subirImagen = async (file, campo) => {
     if (!file) return
-    try {
-      const url = await subirFoto(file, 'portada_' + campo + '_' + Date.now())
-      s(campo + '_url', url); s(campo + '_aprobado', true)
-      notify('Imagen subida')
-    } catch { notify('Error al subir imagen', 'error') }
+    try { const url = await subirFoto(file, 'portada_' + campo + '_' + Date.now()); s(campo + '_url', url); s(campo + '_aprobado', true); notify('Imagen subida') } catch { notify('Error al subir imagen', 'error') }
   }
-
-  // Genera portada IA automáticamente (el sistema la crea)
   const generarIA = async (campo) => {
     const setGen = campo === 'inicio' ? setGenIni : setGenFin
     setGen(true)
     try {
       const precios = prodsBase.map(p => Number(p.precio) || 0).filter(Boolean)
       const minP = precios.length ? Math.min(...precios) : 0
-      const nombreFuente = campo === 'inicio'
-        ? (catsSel.length ? categorias.find(c => c.id === catsSel[0])?.nombre : grupos.find(g => g.id === gruposSel[0])?.nombre) || f.titulo || 'Productos'
-        : '¡Te esperamos!'
-      const dataUrl = await generarPortadaIA({
-        titulo: nombreFuente,
-        subtitulo: campo === 'inicio' && minP ? 'DESDE S/' + minP : '',
-        empresa: emp
-      })
-      const blob = dataURLtoBlob(dataUrl)
-      const url = await subirFoto(blob, 'ia_' + campo + '_' + Date.now())
-      s(campo + '_url', url); s(campo + '_aprobado', false)
-      notify('✨ Portada generada')
+      const nombreFuente = campo === 'inicio' ? (catsSel.length ? categorias.find(c => c.id === catsSel[0])?.nombre : grupos.find(g => g.id === gruposSel[0])?.nombre) || f.titulo || 'Productos' : '¡Te esperamos!'
+      const dataUrl = await generarPortadaIA({ titulo: nombreFuente, subtitulo: campo === 'inicio' && minP ? 'DESDE S/' + minP : '', empresa: emp })
+      const url = await subirFoto(dataURLtoBlob(dataUrl), 'ia_' + campo + '_' + Date.now())
+      s(campo + '_url', url); s(campo + '_aprobado', false); notify('✨ Portada generada')
     } catch (e) { notify('No se pudo generar la portada', 'error') }
     setGen(false)
   }
-
-  // Al elegir "generado", crear la portada automáticamente si aún no hay
-  const elegirTipoPortada = (campo, v) => {
-    s(campo + '_tipo', v)
-    if (v === 'ninguno') { s(campo + '_url', ''); s(campo + '_aprobado', false) }
-    if (v === 'generado' && !f[campo + '_url']) generarIA(campo)
-  }
+  const elegirTipoPortada = (campo, v) => { s(campo + '_tipo', v); if (v === 'ninguno') { s(campo + '_url', ''); s(campo + '_aprobado', false) } if (v === 'generado' && !f[campo + '_url']) generarIA(campo) }
 
   const guardar = async () => {
     if (!f.titulo.trim()) { notify('Ponle un título', 'error'); return }
@@ -3645,24 +3677,17 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     setGuardando(true)
     const data = {
       empresa_id: eid, titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto, hashtags: f.hashtags,
-      orden_modo: f.orden_modo, categorias_ids: catsSel.map(String),
+      orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: catsSel.map(String),
       inicio_tipo: f.tipo === 'reel' ? f.inicio_tipo : 'ninguno', inicio_url: f.inicio_url || null, inicio_aprobado: f.inicio_aprobado,
       cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado
     }
     let pubId = pub.id
-    if (esNueva) {
-      const { data: nuevo, error } = await supabase.from('publicaciones').insert(data).select().single()
-      if (error) { notify('Error al guardar', 'error'); setGuardando(false); return }
-      pubId = nuevo.id
-    } else {
-      await supabase.from('publicaciones').update(data).eq('id', pub.id)
-    }
+    if (esNueva) { const { data: nuevo, error } = await supabase.from('publicaciones').insert(data).select().single(); if (error) { notify('Error al guardar', 'error'); setGuardando(false); return } pubId = nuevo.id }
+    else { await supabase.from('publicaciones').update(data).eq('id', pub.id) }
     await supabase.from('publicacion_grupos').delete().eq('publicacion_id', pubId)
     if (gruposSel.length) await supabase.from('publicacion_grupos').insert(gruposSel.map((g, i) => ({ publicacion_id: pubId, grupo_id: g, orden: i })))
     await supabase.from('publicacion_items').delete().eq('publicacion_id', pubId)
-    if (f.orden_modo === 'manual' && ordenManual.length) {
-      await supabase.from('publicacion_items').insert(ordenManual.map((pid, i) => ({ publicacion_id: pubId, producto_id: pid, posicion: i })))
-    }
+    if (f.orden_modo === 'manual' && ordenManual.length) await supabase.from('publicacion_items').insert(ordenManual.map((pid, i) => ({ publicacion_id: pubId, producto_id: pid, posicion: i })))
     setGuardando(false); notify(esNueva ? 'Publicación creada' : 'Guardada'); onClose()
   }
 
@@ -3674,27 +3699,19 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
           <button key={v} onClick={() => elegirTipoPortada(campo, v)} style={{ flex: 1, padding: 8, borderRadius: 7, border: '1px solid ' + (f[campo + '_tipo'] === v ? G.gold : G.border), background: f[campo + '_tipo'] === v ? G.gold : '#fff', color: f[campo + '_tipo'] === v ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{t}</button>
         ))}
       </div>
-      {f[campo + '_tipo'] === 'adjunto' && (
-        <div>
-          <input type="file" accept="image/*" onChange={e => subirImagen(e.target.files[0], campo)} style={{ fontSize: 12 }} />
-          {f[campo + '_url'] && <img src={f[campo + '_url']} alt="" style={{ width: 60, height: 106, objectFit: 'cover', borderRadius: 8, marginTop: 8, display: 'block' }} />}
-        </div>
-      )}
-      {f[campo + '_tipo'] === 'generado' && (
-        <div>
-          {generando ? <p style={{ fontSize: 12, color: '#6D28D9', fontWeight: 700, margin: 0 }}>✨ Generando portada…</p>
-            : f[campo + '_url'] ? <div>
-              <img src={f[campo + '_url']} alt="" style={{ width: 60, height: 106, objectFit: 'cover', borderRadius: 8, marginBottom: 6, display: 'block' }} />
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <button onClick={() => generarIA(campo)} style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>🔄 Regenerar</button>
-                <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, color: f[campo + '_aprobado'] ? '#059669' : '#DC2626', fontWeight: 700 }}>
-                  <input type="checkbox" checked={f[campo + '_aprobado']} onChange={e => s(campo + '_aprobado', e.target.checked)} />
-                  {f[campo + '_aprobado'] ? '✅ Aprobada' : '⏳ Aprobar'}
-                </label>
-              </div>
-            </div> : null}
-        </div>
-      )}
+      {f[campo + '_tipo'] === 'adjunto' && <div><input type="file" accept="image/*" onChange={e => subirImagen(e.target.files[0], campo)} style={{ fontSize: 12 }} />{f[campo + '_url'] && <img src={f[campo + '_url']} alt="" style={{ width: 60, height: 106, objectFit: 'cover', borderRadius: 8, marginTop: 8, display: 'block' }} />}</div>}
+      {f[campo + '_tipo'] === 'generado' && <div>
+        {generando ? <p style={{ fontSize: 12, color: '#6D28D9', fontWeight: 700, margin: 0 }}>✨ Generando portada…</p>
+          : f[campo + '_url'] ? <div>
+            <img src={f[campo + '_url']} alt="" style={{ width: 60, height: 106, objectFit: 'cover', borderRadius: 8, marginBottom: 6, display: 'block' }} />
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <button onClick={() => generarIA(campo)} style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>🔄 Regenerar</button>
+              <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, color: f[campo + '_aprobado'] ? '#059669' : '#DC2626', fontWeight: 700 }}>
+                <input type="checkbox" checked={f[campo + '_aprobado']} onChange={e => s(campo + '_aprobado', e.target.checked)} />{f[campo + '_aprobado'] ? '✅ Aprobada' : '⏳ Aprobar'}
+              </label>
+            </div>
+          </div> : null}
+      </div>}
     </div>
   )
 
@@ -3702,8 +3719,6 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     <div>
       <Hdr tit={tit} sec={esNueva ? '📣 Nueva publicación' : '✏️ Editar publicación'} onBack={onClose} />
       <div style={{ padding: 16, display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-
-        {/* ── Columna formulario ── */}
         <div style={{ flex: '1 1 320px', minWidth: 300, maxWidth: 560 }}>
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Título interno</label>
           <input value={f.titulo} onChange={e => s('titulo', e.target.value)} placeholder="Ej. Reel Vestidos Diciembre" style={iS(G)} />
@@ -3715,24 +3730,25 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             ))}
           </div>
 
+          {f.tipo === 'normal' && <>
+            <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Formato del post</label>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              {[['carrusel', '🎞️ Carrusel'], ['collage', '🖼️ Collage'], ['grilla', '▦ Grilla']].map(([v, t]) => (
+                <button key={v} onClick={() => s('formato_normal', v)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + (f.formato_normal === v ? '#0369A1' : G.border), background: f.formato_normal === v ? '#0369A1' : '#fff', color: f.formato_normal === v ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{t}</button>
+              ))}
+            </div>
+          </>}
+
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Grupos de productos ({gruposSel.length})</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             {grupos.length === 0 ? <p style={{ fontSize: 11, color: G.muted }}>No hay grupos.</p>
-              : grupos.map(g => {
-                const sel = gruposSel.includes(g.id)
-                const n = Object.values(grupoMap).filter(a => a.includes(g.id)).length
-                return <button key={g.id} onClick={() => toggleGrupo(g.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? G.gold : G.border), background: sel ? G.gold : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{g.nombre} ({n})</button>
-              })}
+              : grupos.map(g => { const sel = gruposSel.includes(g.id); const n = Object.values(grupoMap).filter(a => a.includes(g.id)).length; return <button key={g.id} onClick={() => toggleGrupo(g.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? G.gold : G.border), background: sel ? G.gold : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{g.nombre} ({n})</button> })}
           </div>
 
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Categorías ({catsSel.length})</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
             {categorias.length === 0 ? <p style={{ fontSize: 11, color: G.muted }}>No hay categorías.</p>
-              : categorias.map(c => {
-                const sel = catsSel.includes(c.id)
-                const n = todosProds.filter(p => p.categoria_id === c.id && p.foto_url).length
-                return <button key={c.id} onClick={() => toggleCat(c.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? '#0369A1' : G.border), background: sel ? '#0369A1' : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{c.nombre} ({n})</button>
-              })}
+              : categorias.map(c => { const sel = catsSel.includes(c.id); const n = todosProds.filter(p => p.categoria_id === c.id && p.foto_url).length; return <button key={c.id} onClick={() => toggleCat(c.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? '#0369A1' : G.border), background: sel ? '#0369A1' : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{c.nombre} ({n})</button> })}
           </div>
           <p style={{ fontSize: 11, color: G.gold, fontWeight: 600, margin: '0 0 12px' }}>{prodsBase.length} productos en la publicación</p>
 
@@ -3778,39 +3794,38 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
           <button onClick={guardar} disabled={guardando} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: guardando ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: guardando ? 'default' : 'pointer', marginTop: 10 }}>{guardando ? 'Guardando…' : (esNueva ? 'Crear publicación' : 'Guardar cambios')}</button>
         </div>
 
-        {/* ── Columna preview en vivo ── */}
-        <div style={{ flex: '0 0 auto', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 8px' }}>Vista previa en vivo</p>
-          <ReelPhone slides={slidesPreview} />
-          {(f.texto || f.hashtags) && <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginTop: 10, width: 260, boxSizing: 'border-box' }}>
-            {f.texto && <p style={{ fontSize: 12, color: G.text, margin: 0, whiteSpace: 'pre-wrap' }}>{f.texto}</p>}
-            {f.hashtags && <p style={{ fontSize: 11, color: '#2563EB', margin: '5px 0 0' }}>{f.hashtags}</p>}
-          </div>}
+        {/* preview estilo Facebook en vivo */}
+        <div style={{ flex: '0 0 auto', position: 'sticky', top: 16 }}>
+          <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 8px', textAlign: 'center' }}>Así se verá en Facebook</p>
+          <FBPost empresa={emp} texto={f.texto} hashtags={f.hashtags}>
+            {f.tipo === 'reel'
+              ? <ReelPhone slides={slidesReel} w={320} />
+              : <NormalContent productos={prodsOrdenados} formato={f.formato_normal} w={320} />}
+          </FBPost>
         </div>
-
       </div>
     </div>
   )
 }
 
 /* ─── Visualizador (solo lectura, desde la lista) ─── */
-function PublicacionPreview({ pub, productos, onClose }) {
+function PublicacionPreview({ pub, productos, empresa, onClose }) {
   const esReel = pub.tipo === 'reel'
-  const slides = []
-  if (esReel && pub.inicio_tipo !== 'ninguno' && pub.inicio_url) slides.push({ tipo: 'cover', url: pub.inicio_url })
-  productos.forEach(p => slides.push({ tipo: 'prod', p }))
-  if (esReel && pub.cierre_tipo !== 'ninguno' && pub.cierre_url) slides.push({ tipo: 'cover', url: pub.cierre_url })
+  const slidesReel = []
+  if (esReel && pub.inicio_tipo !== 'ninguno' && pub.inicio_url) slidesReel.push({ tipo: 'cover', url: pub.inicio_url })
+  productos.forEach(p => slidesReel.push({ tipo: 'prod', p }))
+  if (esReel && pub.cierre_tipo !== 'ninguno' && pub.cierre_url) slidesReel.push({ tipo: 'cover', url: pub.cierre_url })
 
   return (
     <div>
       <Hdr tit={pub.titulo} sec="👁️ Visualizar" onBack={onClose} />
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <ReelPhone slides={slides} w={290} />
-        {(pub.texto || pub.hashtags) && <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginTop: 10, maxWidth: 300, width: '100%', boxSizing: 'border-box' }}>
-          {pub.texto && <p style={{ fontSize: 13, color: G.text, margin: 0, whiteSpace: 'pre-wrap' }}>{pub.texto}</p>}
-          {pub.hashtags && <p style={{ fontSize: 12, color: '#2563EB', margin: '6px 0 0' }}>{pub.hashtags}</p>}
-        </div>}
-        <button onClick={() => alert('La generación del archivo final (mp4/imagen) se conectará en la siguiente etapa.')} style={{ width: '100%', maxWidth: 300, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginTop: 12 }}>⬇️ Generar archivo</button>
+        <FBPost empresa={empresa} texto={pub.texto} hashtags={pub.hashtags} w={340}>
+          {esReel
+            ? <ReelPhone slides={slidesReel} w={340} />
+            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} />}
+        </FBPost>
+        <button onClick={() => alert('La generación del archivo final (mp4/imagen) se conectará en la siguiente etapa.')} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginTop: 14 }}>⬇️ Generar archivo</button>
       </div>
     </div>
   )
