@@ -3466,7 +3466,10 @@ export function PublicacionesScr(P) {
     <div>
       <Hdr tit={tit} sec="📣 Publicaciones" onBack={() => setScr('submenu')} />
       <div style={{ padding: 16 }}>
-        <button onClick={() => setEdit({})} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginBottom: 14 }}>+ Nueva publicación</button>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+          <button onClick={() => setEdit({})} style={{ flex: 1, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>+ Nueva publicación</button>
+          <button onClick={() => setScr('programador')} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏰ Programador</button>
+        </div>
         {loading ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13 }}>Cargando…</p>
           : pubs.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Aún no hay publicaciones. Crea la primera.</p>
             : pubs.map(pub => {
@@ -3945,6 +3948,211 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
         </FBPost>
         <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar imagen del post')}</button>
         {esReel && <p style={{ fontSize: 11, color: G.muted, marginTop: 8, maxWidth: 340, textAlign: 'center' }}>Se descargan las láminas en orden (inicio, productos, cierre). Las unes en video con música desde la app de FB/IG.</p>}
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROGRAMADOR DE PUBLICACIONES
+   3 config: horarios+página FB · publicaciones activas · grupos
+   + algoritmo rotativo que equilibra avisos y grupos.
+   ═══════════════════════════════════════════════════════════ */
+
+// ── Algoritmo rotativo: elige {publicacion, grupo} equilibrando ambos ──
+// pubs: [{id, titulo}]  grupos: [{id, nombre}]  registro: [{publicacion_id, grupo_id, publicado_at}]
+export function elegirProxima(pubs, grupos, registro) {
+  if (!pubs.length || !grupos.length) return null
+  const ahora = Date.now()
+  // conteos y último uso por aviso y por grupo
+  const cntPub = {}, cntGru = {}, ultPar = {}
+  pubs.forEach(p => cntPub[p.id] = 0)
+  grupos.forEach(g => cntGru[g.id] = 0)
+  let ultimoPubId = null, ultimoGruId = null, ultTime = 0
+  ;(registro || []).forEach(r => {
+    if (cntPub[r.publicacion_id] != null) cntPub[r.publicacion_id]++
+    if (cntGru[r.grupo_id] != null) cntGru[r.grupo_id]++
+    ultPar[r.publicacion_id + '-' + r.grupo_id] = Math.max(ultPar[r.publicacion_id + '-' + r.grupo_id] || 0, new Date(r.publicado_at).getTime())
+    const t = new Date(r.publicado_at).getTime()
+    if (t > ultTime) { ultTime = t; ultimoPubId = r.publicacion_id; ultimoGruId = r.grupo_id }
+  })
+  // puntuar cada combinación: menos usada + más antigua = mejor
+  let mejor = null, mejorScore = -Infinity
+  for (const p of pubs) {
+    for (const g of grupos) {
+      // nunca el mismo par que la última vez
+      if (p.id === ultimoPubId && g.id === ultimoGruId) continue
+      const ult = ultPar[p.id + '-' + g.id] || 0
+      const horasDesde = ult ? (ahora - ult) / 3600000 : 99999   // nunca usado = prioridad alta
+      // score: prioriza aviso poco usado, grupo poco usado, y par antiguo
+      const score = (horasDesde) - (cntPub[p.id] * 10) - (cntGru[g.id] * 10)
+      if (score > mejorScore) { mejorScore = score; mejor = { publicacion: p, grupo: g } }
+    }
+  }
+  return mejor
+}
+
+export function ProgramadorScr(P) {
+  const { eid, tit, setScr, notify } = P
+  const [tab, setTab] = useState('horarios')     // horarios | activas | grupos | registro
+  const [cfg, setCfg] = useState({ fb_pagina: '', fb_pagina_nom: '', horarios: [], activo: true })
+  const [pubs, setPubs] = useState([])           // publicaciones activas
+  const [grupos, setGrupos] = useState([])       // grupos FB
+  const [registro, setRegistro] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [nuevoGrupo, setNuevoGrupo] = useState({ nombre: '', url: '' })
+
+  const cargar = async () => {
+    setLoading(true)
+    const { data: c } = await supabase.from('prog_config').select('*').eq('empresa_id', eid).maybeSingle()
+    if (c) setCfg({ fb_pagina: c.fb_pagina || '', fb_pagina_nom: c.fb_pagina_nom || '', horarios: c.horarios || [], activo: c.activo !== false })
+    const { data: ps } = await supabase.from('publicaciones').select('id,titulo,tipo,estado,prog_incluida,prog_fecha_exclusiva').eq('empresa_id', eid).eq('estado', 'activa').order('created_at', { ascending: false })
+    setPubs(ps || [])
+    const { data: gs } = await supabase.from('prog_grupos').select('*').eq('empresa_id', eid).order('prioridad', { ascending: false })
+    setGrupos(gs || [])
+    const { data: rg } = await supabase.from('prog_registro').select('*').eq('empresa_id', eid).order('publicado_at', { ascending: false }).limit(50)
+    setRegistro(rg || [])
+    setLoading(false)
+  }
+  useEffect(() => { if (eid) cargar() }, [eid])
+
+  // ── Horarios ──
+  const addHorario = () => setCfg(c => ({ ...c, horarios: [...c.horarios, { hora: '12:00', dias: [1, 2, 3, 4, 5] }] }))
+  const setHorario = (i, k, v) => setCfg(c => ({ ...c, horarios: c.horarios.map((h, j) => j === i ? { ...h, [k]: v } : h) }))
+  const delHorario = (i) => setCfg(c => ({ ...c, horarios: c.horarios.filter((_, j) => j !== i) }))
+  const toggleDia = (i, d) => setCfg(c => ({ ...c, horarios: c.horarios.map((h, j) => j === i ? { ...h, dias: h.dias.includes(d) ? h.dias.filter(x => x !== d) : [...h.dias, d] } : h) }))
+
+  const guardarCfg = async () => {
+    const data = { empresa_id: eid, fb_pagina: cfg.fb_pagina, fb_pagina_nom: cfg.fb_pagina_nom, horarios: cfg.horarios, activo: cfg.activo, updated_at: new Date().toISOString() }
+    const { data: ex } = await supabase.from('prog_config').select('id').eq('empresa_id', eid).maybeSingle()
+    if (ex) await supabase.from('prog_config').update(data).eq('id', ex.id)
+    else await supabase.from('prog_config').insert(data)
+    notify('Configuración guardada')
+  }
+
+  // ── Publicaciones activas (incluir/excluir del programador) ──
+  const toggleIncluir = async (pub) => {
+    await supabase.from('publicaciones').update({ prog_incluida: !pub.prog_incluida }).eq('id', pub.id)
+    await cargar()
+  }
+
+  // ── Grupos ──
+  const addGrupo = async () => {
+    if (!nuevoGrupo.nombre.trim()) { notify('Nombre del grupo obligatorio', 'error'); return }
+    await supabase.from('prog_grupos').insert({ empresa_id: eid, nombre: nuevoGrupo.nombre.trim(), url: nuevoGrupo.url || null, prioridad: grupos.length })
+    setNuevoGrupo({ nombre: '', url: '' }); await cargar(); notify('Grupo agregado')
+  }
+  const delGrupo = async (g) => { if (!confirm('¿Quitar el grupo ' + g.nombre + '?')) return; await supabase.from('prog_grupos').delete().eq('id', g.id); await cargar() }
+  const toggleGrupoActivo = async (g) => { await supabase.from('prog_grupos').update({ activo: !g.activo }).eq('id', g.id); await cargar() }
+
+  // ── Vista previa del algoritmo (qué saldría ahora) ──
+  const pubsIncluidas = pubs.filter(p => p.prog_incluida !== false)
+  const gruposActivos = grupos.filter(g => g.activo !== false)
+  const proxima = elegirProxima(
+    pubsIncluidas.map(p => ({ id: p.id, titulo: p.titulo })),
+    gruposActivos.map(g => ({ id: g.id, nombre: g.nombre })),
+    registro
+  )
+
+  const DIAS = [['L', 1], ['M', 2], ['X', 3], ['J', 4], ['V', 5], ['S', 6], ['D', 0]]
+  const btnTab = (id, txt) => <button onClick={() => setTab(id)} style={{ flex: 1, padding: 10, borderRadius: 8, border: 'none', background: tab === id ? G.gold : 'transparent', color: tab === id ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{txt}</button>
+
+  return (
+    <div>
+      <Hdr tit={tit} sec="⏰ Programador" onBack={() => setScr('publicaciones')} />
+      <div style={{ padding: 16, maxWidth: 640, margin: '0 auto' }}>
+
+        {/* estado + próxima */}
+        <div style={{ background: proxima ? G.goldLt : '#FEF2F2', border: '1px solid ' + (proxima ? G.gold : '#FCA5A5'), borderRadius: 10, padding: 12, marginBottom: 14 }}>
+          {proxima
+            ? <p style={{ fontSize: 13, color: G.goldDk, margin: 0 }}><b>Próxima publicación:</b> «{proxima.publicacion.titulo}» → grupo «{proxima.grupo.nombre}»</p>
+            : <p style={{ fontSize: 13, color: '#DC2626', margin: 0 }}>Falta configurar: necesitas al menos 1 publicación activa incluida y 1 grupo.</p>}
+        </div>
+
+        {/* tabs */}
+        <div style={{ display: 'flex', gap: 4, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 4, marginBottom: 14 }}>
+          {btnTab('horarios', '🕐 Horarios')}
+          {btnTab('activas', '📣 Activas')}
+          {btnTab('grupos', '👥 Grupos')}
+          {btnTab('registro', '📋 Historial')}
+        </div>
+
+        {loading ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13 }}>Cargando…</p> : <>
+
+          {tab === 'horarios' && <div>
+            <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Página de Facebook</label>
+            <input value={cfg.fb_pagina_nom} onChange={e => setCfg(c => ({ ...c, fb_pagina_nom: e.target.value }))} placeholder="La Casita del Ahorro" style={iS(G)} />
+            <input value={cfg.fb_pagina} onChange={e => setCfg(c => ({ ...c, fb_pagina: e.target.value }))} placeholder="URL de la página (facebook.com/...)" style={iS(G)} />
+
+            <label style={{ fontSize: 12, fontWeight: 700, color: G.text, display: 'block', marginTop: 8 }}>Horarios de publicación</label>
+            {cfg.horarios.length === 0 && <p style={{ fontSize: 11, color: G.muted }}>Sin horarios. Agrega al menos uno.</p>}
+            {cfg.horarios.map((h, i) => (
+              <div key={i} style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                  <input type="time" value={h.hora} onChange={e => setHorario(i, 'hora', e.target.value)} style={{ padding: 8, borderRadius: 7, border: '1px solid ' + G.border, fontSize: 14 }} />
+                  <button onClick={() => delHorario(i)} style={{ marginLeft: 'auto', padding: '6px 10px', borderRadius: 7, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Quitar</button>
+                </div>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  {DIAS.map(([lbl, d]) => <button key={d} onClick={() => toggleDia(i, d)} style={{ width: 34, height: 34, borderRadius: '50%', border: '1px solid ' + (h.dias.includes(d) ? G.gold : G.border), background: h.dias.includes(d) ? G.gold : '#fff', color: h.dias.includes(d) ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{lbl}</button>)}
+                </div>
+              </div>
+            ))}
+            <button onClick={addHorario} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>+ Agregar horario</button>
+
+            <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, color: G.text, fontWeight: 600, marginBottom: 12 }}>
+              <input type="checkbox" checked={cfg.activo} onChange={e => setCfg(c => ({ ...c, activo: e.target.checked }))} /> Programador encendido
+            </label>
+            <button onClick={guardarCfg} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>Guardar configuración</button>
+          </div>}
+
+          {tab === 'activas' && <div>
+            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Todas las publicaciones activas entran al programador. Destilda las que NO quieres republicar.</p>
+            {pubs.length === 0 ? <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 20 }}>No hay publicaciones activas. Actívalas en la sección Publicaciones.</p>
+              : pubs.map(p => (
+                <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginBottom: 8, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={p.prog_incluida !== false} onChange={() => toggleIncluir(p)} />
+                  <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 5, background: p.tipo === 'reel' ? '#EDE9FE' : '#E0F2FE', color: p.tipo === 'reel' ? '#6D28D9' : '#0369A1' }}>{p.tipo === 'reel' ? '🎬' : '🖼️'}</span>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: G.text }}>{p.titulo}</span>
+                </label>
+              ))}
+          </div>}
+
+          {tab === 'grupos' && <div>
+            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Grupos de Facebook donde se republicará (rotando).</p>
+            <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+              <input value={nuevoGrupo.nombre} onChange={e => setNuevoGrupo(n => ({ ...n, nombre: e.target.value }))} placeholder="Nombre del grupo (ej. Caraz Anuncios)" style={iS(G)} />
+              <input value={nuevoGrupo.url} onChange={e => setNuevoGrupo(n => ({ ...n, url: e.target.value }))} placeholder="URL del grupo (opcional)" style={iS(G)} />
+              <button onClick={addGrupo} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ Agregar grupo</button>
+            </div>
+            {grupos.length === 0 ? <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 10 }}>Sin grupos aún.</p>
+              : grupos.map(g => (
+                <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginBottom: 8, opacity: g.activo !== false ? 1 : 0.5 }}>
+                  <input type="checkbox" checked={g.activo !== false} onChange={() => toggleGrupoActivo(g)} />
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontSize: 14, fontWeight: 700, margin: 0, color: G.text }}>{g.nombre}</p>
+                    {g.url && <p style={{ fontSize: 10, color: G.muted, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{g.url}</p>}
+                  </div>
+                  <button onClick={() => delGrupo(g)} style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>
+                </div>
+              ))}
+          </div>}
+
+          {tab === 'registro' && <div>
+            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Últimas republicaciones (la memoria del algoritmo).</p>
+            {registro.length === 0 ? <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 20 }}>Aún no hay republicaciones registradas.</p>
+              : registro.map(r => {
+                const pub = pubs.find(p => p.id === r.publicacion_id)
+                return <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 6 }}>
+                  <span style={{ fontSize: 10, color: r.estado === 'error' ? '#DC2626' : '#059669' }}>{r.estado === 'error' ? '✕' : '✓'}</span>
+                  <div style={{ flex: 1 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, margin: 0, color: G.text }}>{pub?.titulo || ('Pub #' + r.publicacion_id)} → {r.grupo_nombre || 'grupo'}</p>
+                    <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{new Date(r.publicado_at).toLocaleString('es-PE')}</p>
+                  </div>
+                </div>
+              })}
+          </div>}
+
+        </>}
       </div>
     </div>
   )
