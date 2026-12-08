@@ -3429,10 +3429,11 @@ export function PublicacionesScr(P) {
   const productosDe = (pub) => {
     const gids = (pub.publicacion_grupos || []).map(g => g.grupo_id)
     const cids = (pub.categorias_ids || []) // guardado como texto CSV en campo categorias_ids
+    const exc = (pub.excluidos || []).map(Number)
     let items = todosProds.filter(p => {
       const porGrupo = (grupoMap[p.id] || []).some(g => gids.includes(g))
       const porCat = cids.includes(String(p.categoria_id))
-      return (porGrupo || porCat) && p.foto_url
+      return (porGrupo || porCat) && p.foto_url && !exc.includes(p.id)
     })
     if (pub.orden_modo === 'manual' && (pub.publicacion_items || []).length) {
       const pos = {}; pub.publicacion_items.forEach(it => { pos[it.producto_id] = it.posicion })
@@ -3580,10 +3581,10 @@ function NormalContent({ productos, formato, w = 320, opts = { codigo: true, pre
   if (!productos.length) return <div style={{ width: w, height: w, background: '#faf0f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: G.muted, fontSize: 12 }}>Elige productos</p></div>
   const Card = ({ p, hAuto }) => (
     <div style={{ position: 'relative', width: '100%', height: hAuto ? 'auto' : '100%', aspectRatio: hAuto ? '1/1' : undefined, background: '#fff' }}>
-      <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-      {opts.codigo && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.55)', color: '#fff', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 12 }}>{p.codigo}</span>}
-      {opts.nombre && <span style={{ position: 'absolute', bottom: 6, left: 6, right: 'auto', maxWidth: '55%', background: 'rgba(255,255,255,.92)', color: '#8d0a4e', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</span>}
-      {opts.precio_venta && Number(p.precio_venta) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio_venta}</span>}
+      <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', padding: '7% 6% 6%', boxSizing: 'border-box' }} />
+      {opts.nombre && <span style={{ position: 'absolute', top: 7, left: '50%', transform: 'translateX(-50%)', maxWidth: '88%', color: '#8d0a4e', fontWeight: 800, fontSize: 13, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</span>}
+      {opts.codigo && <span style={{ position: 'absolute', bottom: 7, left: 8, color: '#b7b0a8', fontWeight: 600, fontSize: 10 }}>Cód. {p.codigo}</span>}
+      {opts.precio && Number(p.precio_venta) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio_venta}</span>}
     </div>
   )
   if (formato === 'collage') {
@@ -3620,6 +3621,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   })
   const [gruposSel, setGruposSel] = useState((pub.publicacion_grupos || []).map(g => g.grupo_id))
   const [catsSel, setCatsSel] = useState((pub.categorias_ids || []).map(x => Number(x)))
+  const [excluidos, setExcluidos] = useState((pub.excluidos || []).map(Number))
   const [ordenManual, setOrdenManual] = useState((pub.publicacion_items || []).sort((a, b) => a.posicion - b.posicion).map(it => it.producto_id))
   const [guardando, setGuardando] = useState(false)
   const [genIni, setGenIni] = useState(false)
@@ -3629,11 +3631,13 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   const toggleGrupo = (gid) => setGruposSel(gs => gs.includes(gid) ? gs.filter(x => x !== gid) : [...gs, gid])
   const toggleCat = (cid) => setCatsSel(cs => cs.includes(cid) ? cs.filter(x => x !== cid) : [...cs, cid])
 
-  const prodsBase = todosProds.filter(p => {
+  const prodsFuente = todosProds.filter(p => {
     const porGrupo = (grupoMap[p.id] || []).some(g => gruposSel.includes(g))
     const porCat = catsSel.includes(p.categoria_id)
     return (porGrupo || porCat) && p.foto_url
   })
+  const prodsBase = prodsFuente.filter(p => !excluidos.includes(p.id))
+  const toggleExcluir = (id) => setExcluidos(ex => ex.includes(id) ? ex.filter(x => x !== id) : [...ex, id])
   const prodsOrdenados = (() => {
     if (f.orden_modo === 'manual') { const pos = {}; ordenManual.forEach((id, i) => { pos[id] = i }); return [...prodsBase].sort((a, b) => (pos[a.id] ?? 999) - (pos[b.id] ?? 999)) }
     if (f.orden_modo === 'precio_desc') return [...prodsBase].sort((a, b) => (b.precio_venta || 0) - (a.precio_venta || 0))
@@ -3680,7 +3684,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     setGuardando(true)
     const data = {
       empresa_id: eid, titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto, hashtags: f.hashtags,
-      orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: catsSel.map(String),
+      orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: catsSel.map(String), excluidos,
       mostrar_codigo: f.mostrar_codigo, mostrar_precio: f.mostrar_precio, mostrar_nombre: f.mostrar_nombre,
       inicio_tipo: f.tipo === 'reel' ? f.inicio_tipo : 'ninguno', inicio_url: f.inicio_url || null, inicio_aprobado: f.inicio_aprobado,
       cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado
@@ -3754,7 +3758,21 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             {categorias.length === 0 ? <p style={{ fontSize: 11, color: G.muted }}>No hay categorías.</p>
               : categorias.map(c => { const sel = catsSel.includes(c.id); const n = todosProds.filter(p => p.categoria_id === c.id && p.foto_url).length; return <button key={c.id} onClick={() => toggleCat(c.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? '#0369A1' : G.border), background: sel ? '#0369A1' : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{c.nombre} ({n})</button> })}
           </div>
-          <p style={{ fontSize: 11, color: G.gold, fontWeight: 600, margin: '0 0 12px' }}>{prodsBase.length} productos en la publicación</p>
+          <p style={{ fontSize: 11, color: G.gold, fontWeight: 600, margin: '0 0 8px' }}>{prodsBase.length} de {prodsFuente.length} productos en la publicación{excluidos.length ? ' · ' + excluidos.length + ' sacado' + (excluidos.length > 1 ? 's' : '') : ''}</p>
+
+          {prodsFuente.length > 0 && <>
+            <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Sacar productos (toca para quitar/incluir)</label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 6, marginBottom: 12, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 8 }}>
+              {prodsFuente.map(p => {
+                const fuera = excluidos.includes(p.id)
+                return <div key={p.id} onClick={() => toggleExcluir(p.id)} title={p.nombre} style={{ position: 'relative', aspectRatio: '3/4', borderRadius: 7, overflow: 'hidden', cursor: 'pointer', border: '2px solid ' + (fuera ? '#DC2626' : 'transparent') }}>
+                  <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: fuera ? 0.35 : 1 }} />
+                  {fuera && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DC2626', fontSize: 24, fontWeight: 900 }}>✕</div>}
+                  {!fuera && <span style={{ position: 'absolute', bottom: 2, right: 2, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 8, padding: '1px 4px', borderRadius: 4 }}>{p.codigo}</span>}
+                </div>
+              })}
+            </div>
+          </>}
 
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Orden de productos</label>
           <select value={f.orden_modo} onChange={e => s('orden_modo', e.target.value)} style={iS(G)}>
@@ -3822,12 +3840,99 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
 }
 
 /* ─── Visualizador (solo lectura, desde la lista) ─── */
+// Carga una imagen (crossOrigin) como promesa
+function cargarImg(src) { return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = rej; im.src = src }) }
+// Dibuja una imagen "contain" dentro de un rect
+function drawContain(ctx, img, x, y, w, h) {
+  const r = Math.min(w / img.width, h / img.height)
+  const dw = img.width * r, dh = img.height * r
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh)
+}
+function pill(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath() }
+
+// Genera la imagen del post (Normal) leyendo la config de la publicación
+async function generarImagenPost(pub, productos, empresa, opts) {
+  const W = 1080, H = 1080
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const ctx = c.getContext('2d')
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff'); g.addColorStop(1, '#ffe6f3')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  // cabecera
+  ctx.fillStyle = '#C5A55A'; ctx.fillRect(0, 0, W, 110)
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = 'bold 44px Poppins, Arial'
+  ctx.fillText((empresa?.nombre || 'LA CASITA DEL AHORRO').toUpperCase(), 130, 58)
+  ctx.font = '600 24px Poppins, Arial'; ctx.fillText(empresa?.slogan || 'Aquí todo es barato', 130, 92)
+  ctx.beginPath(); ctx.arc(66, 55, 40, 0, 7); ctx.fillStyle = '#fff'; ctx.fill()
+  ctx.fillStyle = '#C5A55A'; ctx.textAlign = 'center'; ctx.font = 'bold 44px Poppins, Arial'; ctx.fillText((empresa?.nombre || 'A').charAt(0), 66, 70)
+  // grilla de productos (hasta 20: 4 col)
+  const items = productos.slice(0, 20)
+  const cols = 4, gap = 6, top = 120, bottom = 70
+  const gw = W - gap * (cols + 1)
+  const cell = Math.floor(gw / cols)
+  const rows = Math.ceil(items.length / cols)
+  const gridH = H - top - bottom
+  const cellH = Math.min(cell * 1.25, (gridH - gap * (rows + 1)) / rows)
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i]
+    const cx = gap + (i % cols) * (cell + gap)
+    const cy = top + gap + Math.floor(i / cols) * (cellH + gap)
+    ctx.fillStyle = '#fff'; pill(ctx, cx, cy, cell, cellH, 10); ctx.fill()
+    try { const img = await cargarImg(p.foto_url); drawContain(ctx, img, cx + 4, cy + 4, cell - 8, cellH - 8) } catch { }
+    if (opts.precio && Number(p.precio_venta) > 0) {
+      ctx.font = 'bold 22px Poppins, Arial'; const t = 'S/' + p.precio_venta; const tw = ctx.measureText(t).width
+      ctx.fillStyle = '#ffcf00'; pill(ctx, cx + cell - tw - 22, cy + cellH - 34, tw + 16, 26, 13); ctx.fill()
+      ctx.fillStyle = '#8d0a4e'; ctx.textAlign = 'center'; ctx.fillText(t, cx + cell - tw / 2 - 14, cy + cellH - 15)
+    }
+    if (opts.codigo) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.font = '600 16px Poppins, Arial'; const cw = ctx.measureText(p.codigo).width; pill(ctx, cx + 6, cy + 6, cw + 12, 22, 11); ctx.fill(); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(p.codigo, cx + 12, cy + 22) }
+  }
+  // pie
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, H - bottom, W, bottom)
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '600 24px Poppins, Arial'
+  ctx.fillText('📍 Caraz   ·   🌐 ' + (empresa?.web || 'lacasitadelahorro.com') + '   ·   📱 ' + (empresa?.whatsapp || '900 244 459'), W / 2, H - bottom / 2 + 8)
+  return c.toDataURL('image/jpeg', 0.92)
+}
+
 function PublicacionPreview({ pub, productos, empresa, onClose }) {
   const esReel = pub.tipo === 'reel'
+  const [generando, setGenerando] = useState(false)
+  const opts = { codigo: pub.mostrar_codigo ?? true, precio: pub.mostrar_precio ?? true, nombre: pub.mostrar_nombre ?? true }
   const slidesReel = []
   if (esReel && pub.inicio_tipo !== 'ninguno' && pub.inicio_url) slidesReel.push({ tipo: 'cover', url: pub.inicio_url })
   productos.forEach(p => slidesReel.push({ tipo: 'prod', p }))
   if (esReel && pub.cierre_tipo !== 'ninguno' && pub.cierre_url) slidesReel.push({ tipo: 'cover', url: pub.cierre_url })
+
+  const descargar = (dataUrl, nombre) => { const a = document.createElement('a'); a.href = dataUrl; a.download = nombre; document.body.appendChild(a); a.click(); a.remove() }
+
+  const generar = async () => {
+    setGenerando(true)
+    try {
+      if (!esReel) {
+        const dataUrl = await generarImagenPost(pub, productos, empresa, opts)
+        descargar(dataUrl, (pub.titulo || 'post').replace(/\s+/g, '_') + '.jpg')
+      } else {
+        // Reel: genera cada lámina (portadas + productos) como imágenes numeradas
+        let n = 0
+        for (const sl of slidesReel) {
+          const W = 1080, H = 1920
+          const c = document.createElement('canvas'); c.width = W; c.height = H
+          const ctx = c.getContext('2d')
+          if (sl.tipo === 'cover') { try { const img = await cargarImg(sl.url); ctx.drawImage(img, 0, 0, W, H) } catch { } }
+          else {
+            const g = ctx.createRadialGradient(W / 2, H * 0.35, 0, W / 2, H * 0.35, H); g.addColorStop(0, '#fff'); g.addColorStop(1, '#ffd9ec')
+            ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+            if (opts.codigo) { ctx.fillStyle = '#9a8a92'; ctx.textAlign = 'center'; ctx.font = '500 38px Poppins, Arial'; ctx.fillText('Cód. ' + sl.p.codigo, W / 2, 230) }
+            ctx.fillStyle = '#fff'; pill(ctx, W * 0.1, 300, W * 0.8, H * 0.52, 30); ctx.fill()
+            try { const img = await cargarImg(sl.p.foto_url); drawContain(ctx, img, W * 0.1 + 30, 330, W * 0.8 - 60, H * 0.52 - 60) } catch { }
+            if (opts.nombre) { ctx.fillStyle = '#8d0a4e'; ctx.font = 'bold 56px Poppins, Arial'; ctx.fillText(sl.p.nombre, W / 2, H * 0.52 + 420) }
+            if (opts.precio && Number(sl.p.precio_venta) > 0) { const t = 'S/ ' + sl.p.precio_venta; ctx.font = 'bold 90px Poppins, Arial'; const tw = ctx.measureText(t).width; ctx.fillStyle = '#ffcf00'; pill(ctx, W / 2 - tw / 2 - 40, H * 0.52 + 480, tw + 80, 130, 65); ctx.fill(); ctx.fillStyle = '#8d0a4e'; ctx.fillText(t, W / 2, H * 0.52 + 570) }
+          }
+          descargar(c.toDataURL('image/jpeg', 0.9), (pub.titulo || 'reel').replace(/\s+/g, '_') + '_' + String(++n).padStart(2, '0') + '.jpg')
+          await new Promise(r => setTimeout(r, 250))
+        }
+      }
+    } catch (e) { alert('No se pudo generar: ' + e.message) }
+    setGenerando(false)
+  }
 
   return (
     <div>
@@ -3835,10 +3940,11 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <FBPost empresa={empresa} texto={pub.texto} hashtags={pub.hashtags} w={340}>
           {esReel
-            ? <ReelPhone slides={slidesReel} w={340} opts={{ codigo: pub.mostrar_codigo ?? true, precio: pub.mostrar_precio ?? true, nombre: pub.mostrar_nombre ?? true }} />
-            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={{ codigo: pub.mostrar_codigo ?? true, precio: pub.mostrar_precio ?? true, nombre: pub.mostrar_nombre ?? true }} />}
+            ? <ReelPhone slides={slidesReel} w={340} opts={opts} />
+            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={opts} />}
         </FBPost>
-        <button onClick={() => alert('La generación del archivo final (mp4/imagen) se conectará en la siguiente etapa.')} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginTop: 14 }}>⬇️ Generar archivo</button>
+        <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar imagen del post')}</button>
+        {esReel && <p style={{ fontSize: 11, color: G.muted, marginTop: 8, maxWidth: 340, textAlign: 'center' }}>Se descargan las láminas en orden (inicio, productos, cierre). Las unes en video con música desde la app de FB/IG.</p>}
       </div>
     </div>
   )
