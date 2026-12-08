@@ -3437,8 +3437,8 @@ export function PublicacionesScr(P) {
     if (pub.orden_modo === 'manual' && (pub.publicacion_items || []).length) {
       const pos = {}; pub.publicacion_items.forEach(it => { pos[it.producto_id] = it.posicion })
       items = [...items].sort((a, b) => (pos[a.id] ?? 999) - (pos[b.id] ?? 999))
-    } else if (pub.orden_modo === 'precio_desc') items = [...items].sort((a, b) => (b.precio || 0) - (a.precio || 0))
-    else items = [...items].sort((a, b) => (a.precio || 0) - (b.precio || 0))
+    } else if (pub.orden_modo === 'precio_desc') items = [...items].sort((a, b) => (b.precio_venta || 0) - (a.precio_venta || 0))
+    else items = [...items].sort((a, b) => (a.precio_venta || 0) - (b.precio_venta || 0))
     return items
   }
 
@@ -3558,7 +3558,7 @@ function ReelPhone({ slides, w = 300, opts = { codigo: true, precio: true, nombr
               <img src={sl.p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
             {opts.nombre && <div style={{ marginTop: 10, fontWeight: 800, color: '#8d0a4e', fontSize: 14, textAlign: 'center', padding: '0 10px', lineHeight: 1.2 }}>{sl.p.nombre}</div>}
-            {opts.precio && Number(sl.p.precio) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 21, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio}</div>}
+            {opts.precio_venta && Number(sl.p.precio_venta) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 21, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio_venta}</div>}
           </div>}
       {estado === 'idle' && <div onClick={play} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.18)', cursor: 'pointer' }}>
         <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3583,7 +3583,7 @@ function NormalContent({ productos, formato, w = 320, opts = { codigo: true, pre
       <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
       {opts.codigo && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.55)', color: '#fff', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 12 }}>{p.codigo}</span>}
       {opts.nombre && <span style={{ position: 'absolute', bottom: 6, left: 6, right: 'auto', maxWidth: '55%', background: 'rgba(255,255,255,.92)', color: '#8d0a4e', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</span>}
-      {opts.precio && Number(p.precio) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio}</span>}
+      {opts.precio_venta && Number(p.precio_venta) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio_venta}</span>}
     </div>
   )
   if (formato === 'collage') {
@@ -3636,8 +3636,8 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   })
   const prodsOrdenados = (() => {
     if (f.orden_modo === 'manual') { const pos = {}; ordenManual.forEach((id, i) => { pos[id] = i }); return [...prodsBase].sort((a, b) => (pos[a.id] ?? 999) - (pos[b.id] ?? 999)) }
-    if (f.orden_modo === 'precio_desc') return [...prodsBase].sort((a, b) => (b.precio || 0) - (a.precio || 0))
-    return [...prodsBase].sort((a, b) => (a.precio || 0) - (b.precio || 0))
+    if (f.orden_modo === 'precio_desc') return [...prodsBase].sort((a, b) => (b.precio_venta || 0) - (a.precio_venta || 0))
+    return [...prodsBase].sort((a, b) => (a.precio_venta || 0) - (b.precio_venta || 0))
   })()
 
   useEffect(() => {
@@ -3663,7 +3663,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     const setGen = campo === 'inicio' ? setGenIni : setGenFin
     setGen(true)
     try {
-      const precios = prodsBase.map(p => Number(p.precio) || 0).filter(Boolean)
+      const precios = prodsBase.map(p => Number(p.precio_venta) || 0).filter(Boolean)
       const minP = precios.length ? Math.min(...precios) : 0
       const nombreFuente = campo === 'inicio' ? (catsSel.length ? categorias.find(c => c.id === catsSel[0])?.nombre : grupos.find(g => g.id === gruposSel[0])?.nombre) || f.titulo || 'Productos' : '¡Te esperamos!'
       const dataUrl = await generarPortadaIA({ titulo: nombreFuente, subtitulo: campo === 'inicio' && minP ? 'DESDE S/' + minP : '', empresa: emp })
@@ -3782,7 +3782,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
                       <span style={{ position: 'absolute', top: 4, left: 4, background: G.gold, color: '#fff', fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 5, zIndex: 2 }}>{i + 1}</span>
                       <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     </div>
-                    <div style={{ padding: 4, fontSize: 9, textAlign: 'center', color: G.text, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{Number(p.precio) > 0 ? 'S/' + p.precio : 's/p'} · {p.codigo}</div>
+                    <div style={{ padding: 4, fontSize: 9, textAlign: 'center', color: G.text, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{Number(p.precio_venta) > 0 ? 'S/' + p.precio_venta : 's/p'} · {p.codigo}</div>
                     <div style={{ display: 'flex', borderTop: '1px solid ' + G.border }}>
                       <button onClick={() => mover(p.id, 'up')} disabled={i === 0} style={{ flex: 1, padding: 4, border: 'none', background: i === 0 ? '#f5f5f5' : '#fff', color: i === 0 ? '#ccc' : G.text, fontSize: 13, cursor: i === 0 ? 'default' : 'pointer' }}>◀</button>
                       <button onClick={() => mover(p.id, 'down')} disabled={i === prodsOrdenados.length - 1} style={{ flex: 1, padding: 4, border: 'none', borderLeft: '1px solid ' + G.border, background: i === prodsOrdenados.length - 1 ? '#f5f5f5' : '#fff', color: i === prodsOrdenados.length - 1 ? '#ccc' : G.text, fontSize: 13, cursor: i === prodsOrdenados.length - 1 ? 'default' : 'pointer' }}>▶</button>
