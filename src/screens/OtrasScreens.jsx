@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import * as XLSX from 'xlsx'
-import { supabase } from '../supabase'
+import { supabase, subirFoto } from '../supabase'
 import { G, iS } from '../constants'
 import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid } from '../helpers'
 import { Hdr, Crd, VoiceBtn } from '../components/index'
@@ -22,6 +22,7 @@ export function SubMenu(P) {
     { id: 'conciliacion', i: '🔄', l: 'Conciliación', d: 'Yape vs ventas' },
     { id: 'marketing', i: '📲', l: 'WhatsApp', d: 'Enviar catálogo' },
     { id: 'promos', i: '🎯', l: 'Promociones', d: 'Links de promo' },
+    { id: 'publicaciones', i: '📣', l: 'Publicaciones', d: 'Reels y posts' },
     { id: 'clientes', i: '👥', l: 'Clientes', d: 'Gestión clientes' },
     { id: 'stock', i: '📊', l: 'Stock', d: 'Inventario' },
     { id: 'historial', i: '📋', l: 'Ventas', d: 'Historial' }
@@ -3336,6 +3337,297 @@ export function ReporteOrigenesScr(P) {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PUBLICACIONES  ·  Portal de publicidad interno
+   Una publicación = tipo (reel/normal) + grupos + inicio/cierre
+   + orden + texto + hashtags. Estado activa/inactiva + visualizar.
+   ═══════════════════════════════════════════════════════════ */
+export function PublicacionesScr(P) {
+  const { eid, tit, prods, allProds, setScr, notify } = P
+  const todosProds = allProds || prods || []
+
+  const [pubs, setPubs] = useState([])
+  const [grupos, setGrupos] = useState([])          // [{id,nombre}]
+  const [grupoMap, setGrupoMap] = useState({})      // { producto_id:[grupo_id,...] }
+  const [loading, setLoading] = useState(true)
+  const [edit, setEdit] = useState(null)            // publicación en edición (o {} para nueva)
+  const [preview, setPreview] = useState(null)      // publicación en visualización
+
+  // ── Carga ──
+  const cargar = async () => {
+    setLoading(true)
+    const { data: gs } = await supabase.from('grupos_revision').select('id,nombre').eq('empresa_id', eid).order('nombre')
+    setGrupos(gs || [])
+    const { data: pg } = await supabase.from('producto_grupo').select('grupo_id,producto_id')
+    const m = {}; (pg || []).forEach(r => { (m[r.producto_id] = m[r.producto_id] || []).push(r.grupo_id) }); setGrupoMap(m)
+    const { data: ps } = await supabase.from('publicaciones').select('*, publicacion_grupos(grupo_id,orden)').eq('empresa_id', eid).order('created_at', { ascending: false })
+    setPubs(ps || [])
+    setLoading(false)
+  }
+  useEffect(() => { if (eid) cargar() }, [eid])
+
+  // productos de una publicación según sus grupos + modo de orden
+  const productosDe = (pub) => {
+    const gids = (pub.publicacion_grupos || []).map(g => g.grupo_id)
+    let items = todosProds.filter(p => (grupoMap[p.id] || []).some(g => gids.includes(g)) && p.foto_url)
+    if (pub.orden_modo === 'precio_desc') items = [...items].sort((a, b) => (b.precio || 0) - (a.precio || 0))
+    else items = [...items].sort((a, b) => (a.precio || 0) - (b.precio || 0))
+    return items
+  }
+
+  const toggleEstado = async (pub) => {
+    const nuevo = pub.estado === 'activa' ? 'inactiva' : 'activa'
+    if (nuevo === 'activa') {
+      if (pub.inicio_tipo === 'generado' && !pub.inicio_aprobado) { notify('Falta aprobar la portada de inicio', 'error'); return }
+      if (pub.cierre_tipo === 'generado' && !pub.cierre_aprobado) { notify('Falta aprobar la portada de cierre', 'error'); return }
+    }
+    await supabase.from('publicaciones').update({ estado: nuevo }).eq('id', pub.id)
+    await cargar(); notify(nuevo === 'activa' ? '✅ Publicación activa' : 'Desactivada')
+  }
+
+  const eliminar = async (pub) => {
+    if (!confirm('¿Eliminar la publicación "' + pub.titulo + '"? No borra productos ni grupos.')) return
+    await supabase.from('publicaciones').delete().eq('id', pub.id)
+    await cargar(); notify('Publicación eliminada')
+  }
+
+  if (edit) return <PublicacionEditor P={P} grupos={grupos} grupoMap={grupoMap} todosProds={todosProds} pub={edit} onClose={() => { setEdit(null); cargar() }} />
+  if (preview) return <PublicacionPreview pub={preview} productos={productosDe(preview)} onClose={() => setPreview(null)} />
+
+  return (
+    <div>
+      <Hdr tit={tit} sec="📣 Publicaciones" onBack={() => setScr('submenu')} />
+      <div style={{ padding: 16 }}>
+        <button onClick={() => setEdit({})} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginBottom: 14 }}>+ Nueva publicación</button>
+
+        {loading ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13 }}>Cargando…</p>
+          : pubs.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Aún no hay publicaciones. Crea la primera.</p>
+            : pubs.map(pub => {
+              const nGrupos = (pub.publicacion_grupos || []).length
+              const nProds = productosDe(pub).length
+              const activa = pub.estado === 'activa'
+              return (
+                <div key={pub.id} style={{ background: '#fff', borderRadius: 12, padding: 14, border: '1px solid ' + G.border, marginBottom: 10, boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 5, background: pub.tipo === 'reel' ? '#EDE9FE' : '#E0F2FE', color: pub.tipo === 'reel' ? '#6D28D9' : '#0369A1' }}>{pub.tipo === 'reel' ? '🎬 Reel' : '🖼️ Normal'}</span>
+                        <p style={{ fontSize: 14, fontWeight: 800, margin: 0, color: G.text }}>{pub.titulo}</p>
+                      </div>
+                      <p style={{ fontSize: 11, color: G.muted, margin: '4px 0 0' }}>{nGrupos} grupo{nGrupos !== 1 ? 's' : ''} • {nProds} producto{nProds !== 1 ? 's' : ''}</p>
+                    </div>
+                    <button onClick={() => toggleEstado(pub)} style={{ padding: '5px 10px', borderRadius: 20, border: 'none', background: activa ? '#059669' : '#E5E7EB', color: activa ? '#fff' : '#6B7280', fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>{activa ? '● Activa' : '○ Inactiva'}</button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                    <button onClick={() => setPreview(pub)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>👁️ Visualizar</button>
+                    <button onClick={() => setEdit(pub)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar</button>
+                    <button onClick={() => eliminar(pub)} style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>
+                  </div>
+                </div>
+              )
+            })}
+      </div>
+    </div>
+  )
+}
+
+/* ─── Editor de publicación ─── */
+function PublicacionEditor({ P, grupos, grupoMap, todosProds, pub, onClose }) {
+  const { eid, tit, notify } = P
+  const esNueva = !pub.id
+  const [f, setF] = useState({
+    titulo: pub.titulo || '', tipo: pub.tipo || 'reel', texto: pub.texto || '',
+    hashtags: pub.hashtags || '', orden_modo: pub.orden_modo || 'precio_asc',
+    inicio_tipo: pub.inicio_tipo || 'ninguno', inicio_url: pub.inicio_url || '', inicio_aprobado: pub.inicio_aprobado || false,
+    cierre_tipo: pub.cierre_tipo || 'ninguno', cierre_url: pub.cierre_url || '', cierre_aprobado: pub.cierre_aprobado || false
+  })
+  const [gruposSel, setGruposSel] = useState((pub.publicacion_grupos || []).map(g => g.grupo_id))
+  const [guardando, setGuardando] = useState(false)
+  const s = (k, v) => setF(o => ({ ...o, [k]: v }))
+
+  const toggleGrupo = (gid) => setGruposSel(gs => gs.includes(gid) ? gs.filter(x => x !== gid) : [...gs, gid])
+
+  const prodsResult = (() => {
+    let items = todosProds.filter(p => (grupoMap[p.id] || []).some(g => gruposSel.includes(g)) && p.foto_url)
+    if (f.orden_modo === 'precio_desc') items = [...items].sort((a, b) => (b.precio || 0) - (a.precio || 0))
+    else items = [...items].sort((a, b) => (a.precio || 0) - (b.precio || 0))
+    return items
+  })()
+
+  const subirImagen = async (file, campo) => {
+    if (!file) return
+    try {
+      const url = await subirFoto(file, 'portada_' + campo + '_' + Date.now())
+      s(campo + '_url', url); s(campo + '_tipo', 'adjunto'); s(campo + '_aprobado', true)
+      notify('Imagen subida')
+    } catch { notify('Error al subir imagen', 'error') }
+  }
+
+  const guardar = async () => {
+    if (!f.titulo.trim()) { notify('Ponle un título', 'error'); return }
+    if (gruposSel.length === 0) { notify('Elige al menos un grupo', 'error'); return }
+    setGuardando(true)
+    const data = {
+      empresa_id: eid, titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto, hashtags: f.hashtags,
+      orden_modo: f.orden_modo,
+      inicio_tipo: f.tipo === 'reel' ? f.inicio_tipo : 'ninguno', inicio_url: f.inicio_url || null, inicio_aprobado: f.inicio_aprobado,
+      cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado
+    }
+    let pubId = pub.id
+    if (esNueva) {
+      const { data: nuevo, error } = await supabase.from('publicaciones').insert(data).select().single()
+      if (error) { notify('Error al guardar', 'error'); setGuardando(false); return }
+      pubId = nuevo.id
+    } else {
+      await supabase.from('publicaciones').update(data).eq('id', pub.id)
+    }
+    await supabase.from('publicacion_grupos').delete().eq('publicacion_id', pubId)
+    if (gruposSel.length) await supabase.from('publicacion_grupos').insert(gruposSel.map((g, i) => ({ publicacion_id: pubId, grupo_id: g, orden: i })))
+    setGuardando(false); notify(esNueva ? 'Publicación creada' : 'Guardada'); onClose()
+  }
+
+  const bloquePortada = (campo, label) => (
+    <div style={{ background: G.goldLt, borderRadius: 10, padding: 12, marginBottom: 10 }}>
+      <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px', color: G.text }}>{label}</p>
+      <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+        {[['ninguno', 'Ninguno'], ['adjunto', 'Adjuntar'], ['generado', 'Generar IA']].map(([v, t]) => (
+          <button key={v} onClick={() => s(campo + '_tipo', v)} style={{ flex: 1, padding: 8, borderRadius: 7, border: '1px solid ' + (f[campo + '_tipo'] === v ? G.gold : G.border), background: f[campo + '_tipo'] === v ? G.gold : '#fff', color: f[campo + '_tipo'] === v ? '#fff' : G.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{t}</button>
+        ))}
+      </div>
+      {f[campo + '_tipo'] === 'adjunto' && (
+        <div>
+          <input type="file" accept="image/*" onChange={e => subirImagen(e.target.files[0], campo)} style={{ fontSize: 12 }} />
+          {f[campo + '_url'] && <img src={f[campo + '_url']} alt="" style={{ width: 70, height: 124, objectFit: 'cover', borderRadius: 8, marginTop: 8, display: 'block' }} />}
+        </div>
+      )}
+      {f[campo + '_tipo'] === 'generado' && (
+        <div>
+          {f[campo + '_url']
+            ? <div>
+                <img src={f[campo + '_url']} alt="" style={{ width: 70, height: 124, objectFit: 'cover', borderRadius: 8, marginBottom: 6, display: 'block' }} />
+                <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, color: f[campo + '_aprobado'] ? '#059669' : '#DC2626', fontWeight: 700 }}>
+                  <input type="checkbox" checked={f[campo + '_aprobado']} onChange={e => s(campo + '_aprobado', e.target.checked)} />
+                  {f[campo + '_aprobado'] ? '✅ Portada aprobada' : '⏳ Pendiente de aprobar'}
+                </label>
+              </div>
+            : <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>La portada se generará al visualizar. Requiere tu aprobación antes de activar.</p>}
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <div>
+      <Hdr tit={tit} sec={esNueva ? '📣 Nueva publicación' : '✏️ Editar publicación'} onBack={onClose} />
+      <div style={{ padding: 16, maxWidth: 560, margin: '0 auto' }}>
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Título interno</label>
+        <input value={f.titulo} onChange={e => s('titulo', e.target.value)} placeholder="Ej. Reel Vestidos Diciembre" style={iS} />
+
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Tipo</label>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+          {[['reel', '🎬 Reel'], ['normal', '🖼️ Normal']].map(([v, t]) => (
+            <button key={v} onClick={() => s('tipo', v)} style={{ flex: 1, padding: 11, borderRadius: 9, border: '1px solid ' + (f.tipo === v ? G.gold : G.border), background: f.tipo === v ? G.gold : '#fff', color: f.tipo === v ? '#fff' : G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{t}</button>
+          ))}
+        </div>
+
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Grupos de productos ({gruposSel.length})</label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+          {grupos.length === 0 ? <p style={{ fontSize: 11, color: G.muted }}>No hay grupos. Créalos en el catálogo.</p>
+            : grupos.map(g => {
+              const sel = gruposSel.includes(g.id)
+              const n = Object.values(grupoMap).filter(a => a.includes(g.id)).length
+              return <button key={g.id} onClick={() => toggleGrupo(g.id)} style={{ padding: '7px 11px', borderRadius: 20, border: '1px solid ' + (sel ? G.gold : G.border), background: sel ? G.gold : '#fff', color: sel ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{sel ? '✓ ' : ''}{g.nombre} ({n})</button>
+            })}
+        </div>
+        <p style={{ fontSize: 11, color: G.gold, fontWeight: 600, margin: '0 0 12px' }}>{prodsResult.length} productos en la publicación</p>
+
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Orden de productos</label>
+        <select value={f.orden_modo} onChange={e => s('orden_modo', e.target.value)} style={iS}>
+          <option value="precio_asc">Precio: menor a mayor</option>
+          <option value="precio_desc">Precio: mayor a menor</option>
+          <option value="manual">Manual (reordeno yo)</option>
+        </select>
+
+        {f.tipo === 'reel' && <>
+          {bloquePortada('inicio', '🟢 Inicio del reel')}
+          {bloquePortada('cierre', '🔴 Cierre del reel')}
+        </>}
+
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Texto del post</label>
+        <textarea value={f.texto} onChange={e => s('texto', e.target.value)} placeholder="¡Llegó ropa importada al mejor costo!..." rows={3} style={{ ...iS, resize: 'vertical' }} />
+
+        <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Hashtags</label>
+        <input value={f.hashtags} onChange={e => s('hashtags', e.target.value)} placeholder="#Caraz #RopaImportada #LaCasitaDelAhorro" style={iS} />
+
+        <button onClick={guardar} disabled={guardando} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: guardando ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: guardando ? 'default' : 'pointer', marginTop: 10 }}>{guardando ? 'Guardando…' : (esNueva ? 'Crear publicación' : 'Guardar cambios')}</button>
+      </div>
+    </div>
+  )
+}
+
+/* ─── Visualizador (preview animado) ─── */
+function PublicacionPreview({ pub, productos, onClose }) {
+  const esReel = pub.tipo === 'reel'
+  const [idx, setIdx] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const timer = useRef(null)
+  const DUR = 1100
+
+  const slides = []
+  if (esReel && pub.inicio_tipo !== 'ninguno' && pub.inicio_url) slides.push({ tipo: 'cover', url: pub.inicio_url })
+  productos.forEach(p => slides.push({ tipo: 'prod', p }))
+  if (esReel && pub.cierre_tipo !== 'ninguno' && pub.cierre_url) slides.push({ tipo: 'cover', url: pub.cierre_url })
+
+  useEffect(() => {
+    if (!playing) return
+    timer.current = setTimeout(() => {
+      setIdx(i => { if (i >= slides.length - 1) { setPlaying(false); return i } return i + 1 })
+    }, DUR)
+    return () => clearTimeout(timer.current)
+  }, [playing, idx])
+
+  const play = () => { setIdx(0); setPlaying(true) }
+  const sl = slides[idx] || slides[0]
+
+  return (
+    <div>
+      <Hdr tit={pub.titulo} sec="👁️ Visualizar" onBack={onClose} />
+      <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        {slides.length === 0 ? <p style={{ color: G.muted, fontSize: 13 }}>Esta publicación no tiene productos. Asigna grupos con productos.</p> : <>
+          <div onClick={() => !playing && play()} style={{ width: 300, height: 533, borderRadius: 28, overflow: 'hidden', position: 'relative', background: '#000', border: '7px solid #1a1a1a', cursor: 'pointer', boxShadow: '0 14px 40px rgba(180,0,90,.25)' }}>
+            <div style={{ position: 'absolute', top: 8, left: 8, right: 8, display: 'flex', gap: 3, zIndex: 5 }}>
+              {slides.map((_, i) => <div key={i} style={{ flex: 1, height: 3, borderRadius: 3, background: i < idx ? '#fff' : i === idx ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.3)' }} />)}
+            </div>
+            {sl?.tipo === 'cover'
+              ? <img src={sl.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              : sl?.p && <div style={{ width: '100%', height: '100%', background: 'radial-gradient(circle at 50% 35%,#fff,#ffd9ec)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ fontSize: 12, color: '#9a8a92', fontWeight: 500, marginBottom: 8 }}>{sl.p.genero ? sl.p.genero + ' · ' : ''}Cód. {sl.p.codigo}</div>
+                  <div style={{ width: '82%', height: '60%', borderRadius: 16, overflow: 'hidden', background: '#fff', padding: 10, boxShadow: '0 10px 28px rgba(190,0,100,.3)' }}>
+                    <img src={sl.p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                  </div>
+                  <div style={{ marginTop: 12, fontWeight: 800, color: '#8d0a4e', fontSize: 15, textAlign: 'center', padding: '0 12px' }}>{sl.p.nombre}</div>
+                  <div style={{ marginTop: 8, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 22, padding: '6px 22px', borderRadius: 30 }}>S/ {sl.p.precio}</div>
+                </div>}
+            {!playing && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.2)' }}>
+              <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ width: 0, height: 0, borderLeft: '17px solid ' + G.gold, borderTop: '10px solid transparent', borderBottom: '10px solid transparent', marginLeft: 5 }} />
+              </div>
+            </div>}
+          </div>
+          <p style={{ fontSize: 11, color: G.muted, marginTop: 10 }}>{idx + 1} / {slides.length} • toca para reproducir</p>
+
+          {(pub.texto || pub.hashtags) && <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginTop: 10, maxWidth: 320, width: '100%' }}>
+            {pub.texto && <p style={{ fontSize: 13, color: G.text, margin: 0, whiteSpace: 'pre-wrap' }}>{pub.texto}</p>}
+            {pub.hashtags && <p style={{ fontSize: 12, color: '#2563EB', margin: '6px 0 0' }}>{pub.hashtags}</p>}
+          </div>}
+
+          <button onClick={() => alert('La generación del archivo (mp4/imagen) se conectará en la siguiente etapa.')} style={{ width: '100%', maxWidth: 320, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginTop: 12 }}>⬇️ Generar archivo</button>
+        </>}
       </div>
     </div>
   )
