@@ -3530,7 +3530,7 @@ function FBPost({ empresa, texto, hashtags, children, w = 320 }) {
 }
 
 /* ─── Teléfono reproductor de reel (con volver a ver) ─── */
-function ReelPhone({ slides, w = 300 }) {
+function ReelPhone({ slides, w = 300, opts = { codigo: true, precio: true, nombre: true } }) {
   const h = Math.round(w * 16 / 9)
   const [idx, setIdx] = useState(0)
   const [estado, setEstado] = useState('idle') // idle | playing | ended
@@ -3553,12 +3553,12 @@ function ReelPhone({ slides, w = 300 }) {
       {sl?.tipo === 'cover'
         ? <img src={sl.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         : sl?.p && <div style={{ width: '100%', height: '100%', background: 'radial-gradient(circle at 50% 35%,#fff,#ffd9ec)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ fontSize: 12, color: '#9a8a92', fontWeight: 500, marginBottom: 6 }}>Cód. {sl.p.codigo}</div>
+            {opts.codigo && <div style={{ fontSize: 12, color: '#9a8a92', fontWeight: 500, marginBottom: 6 }}>Cód. {sl.p.codigo}</div>}
             <div style={{ width: '80%', height: '56%', borderRadius: 14, overflow: 'hidden', background: '#fff', padding: 8, boxShadow: '0 8px 22px rgba(190,0,100,.3)' }}>
               <img src={sl.p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
-            <div style={{ marginTop: 10, fontWeight: 800, color: '#8d0a4e', fontSize: 14, textAlign: 'center', padding: '0 10px', lineHeight: 1.2 }}>{sl.p.nombre}</div>
-            {Number(sl.p.precio) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 21, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio}</div>}
+            {opts.nombre && <div style={{ marginTop: 10, fontWeight: 800, color: '#8d0a4e', fontSize: 14, textAlign: 'center', padding: '0 10px', lineHeight: 1.2 }}>{sl.p.nombre}</div>}
+            {opts.precio && Number(sl.p.precio) > 0 && <div style={{ marginTop: 7, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 21, padding: '5px 20px', borderRadius: 26 }}>S/ {sl.p.precio}</div>}
           </div>}
       {estado === 'idle' && <div onClick={play} style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,.18)', cursor: 'pointer' }}>
         <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3574,14 +3574,16 @@ function ReelPhone({ slides, w = 300 }) {
 }
 
 /* ─── Post Normal: 3 formatos (carrusel / collage / grilla) ─── */
-function NormalContent({ productos, formato, w = 320 }) {
+function NormalContent({ productos, formato, w = 320, opts = { codigo: true, precio: true, nombre: true } }) {
   const [i, setI] = useState(0)
   useEffect(() => { setI(0) }, [productos.length, formato])
   if (!productos.length) return <div style={{ width: w, height: w, background: '#faf0f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><p style={{ color: G.muted, fontSize: 12 }}>Elige productos</p></div>
   const Card = ({ p, hAuto }) => (
     <div style={{ position: 'relative', width: '100%', height: hAuto ? 'auto' : '100%', aspectRatio: hAuto ? '1/1' : undefined, background: '#fff' }}>
       <img src={p.foto_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-      {Number(p.precio) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio}</span>}
+      {opts.codigo && <span style={{ position: 'absolute', top: 6, left: 6, background: 'rgba(0,0,0,.55)', color: '#fff', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 12 }}>{p.codigo}</span>}
+      {opts.nombre && <span style={{ position: 'absolute', bottom: 6, left: 6, right: 'auto', maxWidth: '55%', background: 'rgba(255,255,255,.92)', color: '#8d0a4e', fontWeight: 700, fontSize: 11, padding: '2px 8px', borderRadius: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}</span>}
+      {opts.precio && Number(p.precio) > 0 && <span style={{ position: 'absolute', bottom: 6, right: 6, background: '#ffcf00', color: '#8d0a4e', fontWeight: 900, fontSize: 13, padding: '3px 10px', borderRadius: 20 }}>S/ {p.precio}</span>}
     </div>
   )
   if (formato === 'collage') {
@@ -3612,6 +3614,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   const [f, setF] = useState({
     titulo: pub.titulo || '', tipo: pub.tipo || 'reel', texto: pub.texto || '',
     hashtags: pub.hashtags || '', orden_modo: pub.orden_modo || 'precio_asc', formato_normal: pub.formato_normal || 'carrusel',
+    mostrar_codigo: pub.mostrar_codigo ?? true, mostrar_precio: pub.mostrar_precio ?? true, mostrar_nombre: pub.mostrar_nombre ?? true,
     inicio_tipo: pub.inicio_tipo || 'ninguno', inicio_url: pub.inicio_url || '', inicio_aprobado: pub.inicio_aprobado || false,
     cierre_tipo: pub.cierre_tipo || 'ninguno', cierre_url: pub.cierre_url || '', cierre_aprobado: pub.cierre_aprobado || false
   })
@@ -3678,6 +3681,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     const data = {
       empresa_id: eid, titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto, hashtags: f.hashtags,
       orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: catsSel.map(String),
+      mostrar_codigo: f.mostrar_codigo, mostrar_precio: f.mostrar_precio, mostrar_nombre: f.mostrar_nombre,
       inicio_tipo: f.tipo === 'reel' ? f.inicio_tipo : 'ninguno', inicio_url: f.inicio_url || null, inicio_aprobado: f.inicio_aprobado,
       cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado
     }
@@ -3759,6 +3763,15 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             <option value="manual">Manual (yo ordeno)</option>
           </select>
 
+          <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Datos sobre cada producto</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, margin: '4px 0 12px', padding: 10, background: '#fff', border: '1px solid ' + G.border, borderRadius: 8 }}>
+            {[['mostrar_codigo', 'Código'], ['mostrar_precio', 'Precio'], ['mostrar_nombre', 'Nombre']].map(([k, t]) => (
+              <label key={k} style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, color: G.text, fontWeight: 600, cursor: 'pointer' }}>
+                <input type="checkbox" checked={f[k]} onChange={e => s(k, e.target.checked)} /> {t}
+              </label>
+            ))}
+          </div>
+
           {f.orden_modo === 'manual' && prodsOrdenados.length > 0 && (
             <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 12 }}>
               <p style={{ fontSize: 11, color: G.muted, margin: '0 0 8px' }}>Usa ◀ ▶ para mover cada producto</p>
@@ -3799,8 +3812,8 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
           <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 8px', textAlign: 'center' }}>Así se verá en Facebook</p>
           <FBPost empresa={emp} texto={f.texto} hashtags={f.hashtags}>
             {f.tipo === 'reel'
-              ? <ReelPhone slides={slidesReel} w={320} />
-              : <NormalContent productos={prodsOrdenados} formato={f.formato_normal} w={320} />}
+              ? <ReelPhone slides={slidesReel} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />
+              : <NormalContent productos={prodsOrdenados} formato={f.formato_normal} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />}
           </FBPost>
         </div>
       </div>
@@ -3822,8 +3835,8 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <FBPost empresa={empresa} texto={pub.texto} hashtags={pub.hashtags} w={340}>
           {esReel
-            ? <ReelPhone slides={slidesReel} w={340} />
-            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} />}
+            ? <ReelPhone slides={slidesReel} w={340} opts={{ codigo: pub.mostrar_codigo ?? true, precio: pub.mostrar_precio ?? true, nombre: pub.mostrar_nombre ?? true }} />
+            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={{ codigo: pub.mostrar_codigo ?? true, precio: pub.mostrar_precio ?? true, nombre: pub.mostrar_nombre ?? true }} />}
         </FBPost>
         <button onClick={() => alert('La generación del archivo final (mp4/imagen) se conectará en la siguiente etapa.')} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', marginTop: 14 }}>⬇️ Generar archivo</button>
       </div>
