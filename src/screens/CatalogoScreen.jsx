@@ -653,7 +653,7 @@ export default function CatalogoScreen(P) {
       try {
         const r = await validarProductoIA(
           { fotoUrl: p.foto_url, nombre: p.nombre, precio_venta: p.precio_venta, cantidad: p.cantidad },
-          eid
+          eid, emp
         )
         const payload = { estado: r.estado, observaciones: r.observaciones, validado_at: new Date().toISOString() }
         await supabase.from('productos').update({ validacion_ia: payload }).eq('id', p.id)

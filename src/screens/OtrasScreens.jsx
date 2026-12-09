@@ -25,7 +25,8 @@ export function SubMenu(P) {
     { id: 'publicaciones', i: '📣', l: 'Publicaciones', d: 'Reels y posts' },
     { id: 'clientes', i: '👥', l: 'Clientes', d: 'Gestión clientes' },
     { id: 'stock', i: '📊', l: 'Stock', d: 'Inventario' },
-    { id: 'historial', i: '📋', l: 'Ventas', d: 'Historial' }
+    { id: 'historial', i: '📋', l: 'Ventas', d: 'Historial' },
+    { id: 'configIA', i: '🤖', l: 'Inteligencia Artificial', d: 'OpenAI o Gemini' }
   ]
   return (
     <div>
@@ -38,6 +39,81 @@ export function SubMenu(P) {
             <p style={{ fontSize: 10, color: G.muted, margin: '2px 0 0' }}>{it.d}</p>
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/* ═══ CONFIGURACIÓN DE IA (switch OpenAI / Gemini) ═══ */
+export function ConfigIAScr(P) {
+  const { tit, setScr, emp, eid, notify, loadAll } = P
+  const [prov, setProv] = useState(emp?.proveedor_ia || 'openai')
+  const [geminiKey, setGeminiKey] = useState(emp?.api_gemini_key || '')
+  const [guardando, setGuardando] = useState(false)
+
+  const guardar = async () => {
+    setGuardando(true)
+    try {
+      await supabase.from('empresas').update({
+        proveedor_ia: prov,
+        api_gemini_key: geminiKey || null
+      }).eq('id', eid)
+      notify('✅ Configuración de IA guardada')
+      await loadAll?.()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setGuardando(false)
+  }
+
+  const Opcion = ({ id, titulo, desc, costo, color }) => (
+    <div onClick={() => setProv(id)} style={{ cursor: 'pointer', border: '2px solid ' + (prov === id ? color : G.border), background: prov === id ? color + '12' : '#fff', borderRadius: 14, padding: 16, marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ width: 22, height: 22, borderRadius: 11, border: '2px solid ' + (prov === id ? color : G.muted), background: prov === id ? color : 'transparent', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {prov === id && <span style={{ color: '#fff', fontSize: 13 }}>✓</span>}
+        </div>
+        <div style={{ flex: 1 }}>
+          <p style={{ margin: 0, fontWeight: 800, fontSize: 15 }}>{titulo}</p>
+          <p style={{ margin: 0, fontSize: 12, color: G.muted }}>{desc}</p>
+        </div>
+        <span style={{ fontSize: 11, fontWeight: 700, color, background: color + '18', padding: '3px 10px', borderRadius: 10 }}>{costo}</span>
+      </div>
+    </div>
+  )
+
+  return (
+    <div>
+      <Hdr tit={tit} sec="🤖 Inteligencia Artificial" onBack={() => setScr('submenu')} />
+      <div style={{ padding: 16, maxWidth: 520 }}>
+        <p style={{ fontSize: 13, color: G.text, margin: '0 0 4px', fontWeight: 600 }}>¿Con qué proveedor de IA trabajas?</p>
+        <p style={{ fontSize: 12, color: G.muted, margin: '0 0 16px' }}>
+          Elige qué motor usa el sistema para analizar fotos (validar productos, leer catálogos). Puedes cambiarlo cuando quieras.
+        </p>
+
+        <Opcion id="openai" titulo="OpenAI (GPT)" desc="Potente y preciso. Lo usas para tus cosas personales." costo="De pago 💳" color="#10a37f" />
+        <Opcion id="gemini" titulo="Google Gemini" desc="Capa gratuita generosa (1,500 análisis/día). Ideal para ideas a futuro." costo="Gratis ✓" color="#4285f4" />
+
+        {prov === 'gemini' && (
+          <div style={{ marginTop: 6, background: '#f5f8ff', border: '1px solid #d4e3ff', borderRadius: 12, padding: 14 }}>
+            <p style={{ fontSize: 12, fontWeight: 700, margin: '0 0 6px', color: '#1a56db' }}>Clave de Gemini (gratis)</p>
+            <input value={geminiKey} onChange={e => setGeminiKey(e.target.value)} type="password"
+              placeholder="Pega aquí tu API key de Google AI Studio"
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #cdd9ee', fontSize: 13, boxSizing: 'border-box' }} />
+            <p style={{ fontSize: 11, color: G.muted, margin: '8px 0 0', lineHeight: 1.5 }}>
+              ¿No tienes clave? Entra a <strong>aistudio.google.com/apikey</strong>, inicia sesión con tu Gmail, dale a "Create API key", cópiala y pégala aquí. Es gratis.
+            </p>
+          </div>
+        )}
+
+        <div style={{ marginTop: 16, background: prov === 'openai' ? '#e7f7f1' : '#eef3ff', borderRadius: 10, padding: 12 }}>
+          <p style={{ fontSize: 12, margin: 0, color: G.text }}>
+            <strong>Estás trabajando con {prov === 'openai' ? 'OpenAI' : 'Google Gemini'}.</strong>{' '}
+            {prov === 'openai' ? 'Cada análisis consume de tu cuenta de OpenAI (centavos).' : 'Los análisis son gratuitos dentro del límite diario de Gemini.'}
+          </p>
+        </div>
+
+        <button onClick={guardar} disabled={guardando || (prov === 'gemini' && !geminiKey.trim())}
+          style={{ width: '100%', marginTop: 16, padding: 14, borderRadius: 12, border: 'none', background: (guardando || (prov === 'gemini' && !geminiKey.trim())) ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>
+          {guardando ? 'Guardando…' : 'Guardar configuración'}
+        </button>
       </div>
     </div>
   )

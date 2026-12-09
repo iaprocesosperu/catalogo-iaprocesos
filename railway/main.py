@@ -104,6 +104,67 @@ def comprimir_imagen(data: bytes, max_px: int = 1024) -> bytes:
     return buf.getvalue()
 
 
+# ── Descarga una imagen desde su URL y la devuelve en base64 (para Gemini) ──
+async def _img_url_a_b64(url: str):
+    async with httpx.AsyncClient(timeout=30) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        data = r.content
+    # comprime para que pese menos
+    try:
+        comp = comprimir_imagen(data, max_px=1024)
+        return base64.b64encode(comp).decode(), "image/png"
+    except Exception:
+        return base64.b64encode(data).decode(), "image/jpeg"
+
+
+# ── Llama a GEMINI (gratis) para analizar una imagen + prompt. Devuelve el texto. ──
+async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
+    b64, mime = await _img_url_a_b64(foto_url)
+    model = "gemini-2.0-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [{"parts": [
+            {"text": prompt},
+            {"inline_data": {"mime_type": mime, "data": b64}}
+        ]}],
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 500, "responseMimeType": "application/json"}
+    }
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post(url, json=payload, headers={"Content-Type": "application/json"})
+    if resp.status_code != 200:
+        try: msg = resp.json().get("error", {}).get("message", "Error Gemini")
+        except Exception: msg = resp.text
+        raise HTTPException(status_code=502, detail="Gemini: " + str(msg))
+    try:
+        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Respuesta Gemini inválida: " + str(e))
+
+
+# ── Llama a OPENAI (de pago) para analizar una imagen + prompt. Devuelve el texto. ──
+async def _openai_vision(prompt: str, foto_url: str):
+    if not OPENAI_API_KEY:
+        raise HTTPException(status_code=500, detail="API key de OpenAI no configurada")
+    payload = {
+        "model": "gpt-4o-mini",
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": foto_url}},
+        ]}],
+        "max_tokens": 400, "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post("https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"}, json=payload)
+    if resp.status_code != 200:
+        try: msg = resp.json().get("error", {}).get("message", "Error OpenAI")
+        except Exception: msg = resp.text
+        raise HTTPException(status_code=502, detail="OpenAI: " + str(msg))
+    return resp.json()["choices"][0]["message"]["content"]
+
+
 @app.get("/")
 def health():
     return {"status": "ok", "service": "IA Procesos - Backend"}
@@ -140,10 +201,10 @@ async def mejorar_foto(imagen: UploadFile = File(...), empresa_id: str = Header(
 
 
 # ── VALIDAR PRODUCTO (foto vs nombre/precio/stock) ──
+# Usa el proveedor que elija la empresa: 'openai' (de pago) o 'gemini' (gratis).
+# El frontend manda en el body: proveedor ('openai'|'gemini') y gemini_key (si usa gemini).
 @app.post("/validar-producto")
 async def validar_producto(request: Request, empresa_id: str = Header(default="default")):
-    if not OPENAI_API_KEY:
-        raise HTTPException(status_code=500, detail="API key no configurada")
     try:
         body = await request.json()
     except Exception:
@@ -153,44 +214,28 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
     nombre = (body.get("nombre") or "").strip()
     precio = body.get("precio_venta") or 0
     cantidad = body.get("cantidad") or 0
+    proveedor = (body.get("proveedor") or "openai").lower()
+    gemini_key = body.get("gemini_key") or ""
     if not foto_url:
         raise HTTPException(status_code=400, detail="Falta foto_url")
 
     prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
-    payload = {
-        "model": "gpt-4o-mini",
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": foto_url}},
-                ],
-            }
-        ],
-        "max_tokens": 400,
-        "temperature": 0,
-        "response_format": {"type": "json_object"},
-    }
-    async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"},
-            json=payload,
-        )
-    if resp.status_code != 200:
-        try: msg = resp.json().get("error", {}).get("message", "Error OpenAI")
-        except Exception: msg = resp.text
-        raise HTTPException(status_code=502, detail=msg)
+
+    # Elegir el motor según el switch de la empresa
+    if proveedor == "gemini":
+        if not gemini_key:
+            raise HTTPException(status_code=400, detail="Falta la clave de Gemini (configúrala en Ajustes)")
+        contenido = await _gemini_vision(gemini_key, prompt, foto_url)
+    else:
+        contenido = await _openai_vision(prompt, foto_url)
 
     try:
-        contenido = resp.json()["choices"][0]["message"]["content"]
         data = json.loads(contenido)
         observaciones = data.get("observaciones", [])
         if not isinstance(observaciones, list):
             observaciones = []
         observaciones = [str(o).strip() for o in observaciones if str(o).strip()]
-        return {"observaciones": observaciones, "productos_vistos": data.get("productos_vistos")}
+        return {"observaciones": observaciones, "productos_vistos": data.get("productos_vistos"), "proveedor": proveedor}
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA: {str(e)}")
 

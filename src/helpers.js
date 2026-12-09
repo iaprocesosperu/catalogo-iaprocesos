@@ -101,8 +101,10 @@ export async function mejorarFotoConIA(fileOrBlob, empresaId) {
 // ── VALIDAR REGISTRO: compara la foto del producto con nombre/precio/stock ──
 // Llama al backend Railway (endpoint /validar-producto). Devuelve:
 //   { estado: 'ok' | 'observado', observaciones: [ '...', '...' ] }
-export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantidad }, empresaId) {
+// emp = la empresa (para saber el proveedor de IA elegido y la clave de Gemini)
+export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantidad }, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
+  const proveedor = (emp?.proveedor_ia || 'openai').toLowerCase()
   const resp = await fetch(RAILWAY_URL + '/validar-producto', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
@@ -110,7 +112,9 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
       foto_url: fotoUrl,
       nombre: nombre || '',
       precio_venta: Number(precio_venta) || 0,
-      cantidad: Number(cantidad) || 0
+      cantidad: Number(cantidad) || 0,
+      proveedor,
+      gemini_key: proveedor === 'gemini' ? (emp?.api_gemini_key || '') : ''
     })
   })
   if (!resp.ok) {
