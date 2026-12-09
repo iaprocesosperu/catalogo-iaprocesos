@@ -556,6 +556,21 @@ export default function CatalogoScreen(P) {
   const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
   // Filtro "solo observados por IA" (declarado antes del filtro fl que lo usa)
   const [soloObservados, setSoloObservados] = useState(false)
+  // ── Reporte de historial: cuántas validaciones resolvió cada IA ──
+  const [verReporteIA, setVerReporteIA] = useState(false)
+  const reporteIA = (() => {
+    const base = allProds || prods || []
+    const r = { groq: 0, gemini: 0, openai: 0, sinDato: 0, total: 0 }
+    base.forEach(p => {
+      const v = p.validacion_ia
+      if (!v || (v.estado !== 'ok' && v.estado !== 'observado')) return // solo cuentan las que SÍ validó una IA
+      r.total++
+      const prov = (v.proveedor || '').toLowerCase()
+      if (prov === 'groq' || prov === 'gemini' || prov === 'openai') r[prov]++
+      else r.sinDato++
+    })
+    return r
+  })()
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
   const flBase = prods.filter(p =>
     (!f || (() => {
@@ -659,7 +674,8 @@ export default function CatalogoScreen(P) {
           { fotoUrl: p.foto_url, nombre: p.nombre, precio_venta: p.precio_venta, cantidad: p.cantidad },
           eid, emp
         )
-        const payload = { estado: r.estado, observaciones: r.observaciones, validado_at: new Date().toISOString() }
+        // Guardamos también qué IA resolvió (proveedor) para el reporte de historial
+        const payload = { estado: r.estado, observaciones: r.observaciones, proveedor: r.proveedor || null, validado_at: new Date().toISOString() }
         await supabase.from('productos').update({ validacion_ia: payload }).eq('id', p.id)
         if (r.estado === 'observado') obsCount++
       } catch (e) {
@@ -1020,6 +1036,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setModoNav(n => !n); setModoSel(false); limpiarSel() }} style={{ background: modoNav ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: modoNav ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoNav ? '✕ Salir' : '👁️ Ver'}</button>
             <button onClick={() => { setModoSel(m => !m); setModoNav(false); limpiarSel() }} style={{ background: modoSel ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: modoSel ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoSel ? '✕ Cancelar' : '☑️ Sel'}</button>
             <button onClick={() => fileZipRef.current?.click()} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📤 ZIP</button>
+            <button onClick={() => setVerReporteIA(true)} title="Reporte: qué IA resolvió cada validación" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📊 IA</button>
             <button onClick={loadAll} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>🔄</button>
             <button onClick={exportar} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📥</button>
             <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>Salir</button>
@@ -1169,6 +1186,9 @@ export default function CatalogoScreen(P) {
                   <div style={{ marginTop: 4, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '4px 6px' }}>
                     <p style={{ fontSize: 9, color: '#b45309', margin: 0, lineHeight: 1.25, fontWeight: 700 }}>⏳ No se pudo validar · inténtalo de nuevo</p>
                     <p style={{ fontSize: 8, color: '#92400e', margin: '2px 0 0', lineHeight: 1.2, opacity: 0.8 }}>La IA estaba ocupada o llegó al límite. Vuelve a validarlo en un momento.</p>
+                    {(p.validacion_ia.observaciones || [])[0] && (
+                      <p style={{ fontSize: 7, color: '#92400e', margin: '2px 0 0', lineHeight: 1.15, opacity: 0.55, wordBreak: 'break-word' }}>{String((p.validacion_ia.observaciones || [])[0]).slice(0, 180)}</p>
+                    )}
                   </div>
                 )}
                 {vista === 'pequeno' ? (
@@ -1676,6 +1696,60 @@ export default function CatalogoScreen(P) {
           </div>
         </div>
       )}
+
+      {/* Reporte de historial: qué IA resolvió cada validación */}
+      {verReporteIA && (() => {
+        const r = reporteIA
+        const META = {
+          groq:   { l: 'Groq',          c: '#f55036', t: 'Gratis' },
+          gemini: { l: 'Google Gemini', c: '#4285f4', t: 'Gratis' },
+          openai: { l: 'OpenAI (GPT)',  c: '#10a37f', t: 'De pago 💳' },
+        }
+        const pct = (n) => r.total ? Math.round(n * 100 / r.total) : 0
+        const gratis = r.groq + r.gemini
+        return (
+          <div onClick={() => setVerReporteIA(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto' }}>
+              <div style={{ background: G.gold, padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px 16px 0 0' }}>
+                <p style={{ color: '#fff', fontSize: 15, fontWeight: 800, margin: 0 }}>📊 ¿Qué IA está resolviendo?</p>
+                <button onClick={() => setVerReporteIA(false)} style={{ background: 'rgba(255,255,255,0.25)', border: 'none', borderRadius: 8, width: 30, height: 30, color: '#fff', fontSize: 16, cursor: 'pointer' }}>✕</button>
+              </div>
+              <div style={{ padding: 18 }}>
+                {r.total === 0 ? (
+                  <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 20 }}>Todavía no hay validaciones registradas. Valida algunos productos y vuelve a abrir este reporte.</p>
+                ) : (
+                  <>
+                    <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px', lineHeight: 1.5 }}>De <strong>{r.total}</strong> productos validados, así se repartió el trabajo entre las IAs. Sirve para ver si las gratis aguantan o si siempre terminas usando OpenAI.</p>
+                    {['groq', 'gemini', 'openai'].map(id => {
+                      const m = META[id]; const n = r[id]
+                      return (
+                        <div key={id} style={{ marginBottom: 12 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                            <span style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{m.l} <span style={{ fontSize: 10, color: m.c, fontWeight: 700 }}>{m.t}</span></span>
+                            <span style={{ fontSize: 13, fontWeight: 800, color: m.c }}>{n} · {pct(n)}%</span>
+                          </div>
+                          <div style={{ height: 10, borderRadius: 6, background: '#f1f1f1', overflow: 'hidden' }}>
+                            <div style={{ width: pct(n) + '%', height: '100%', background: m.c }} />
+                          </div>
+                        </div>
+                      )
+                    })}
+                    {r.sinDato > 0 && <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0' }}>· {r.sinDato} validadas antes de activar el reporte (sin dato de IA).</p>}
+                    <div style={{ marginTop: 16, background: gratis >= r.openai ? '#f0fdf4' : '#fff7ed', border: '1px solid ' + (gratis >= r.openai ? '#bbf7d0' : '#fed7aa'), borderRadius: 10, padding: 12 }}>
+                      <p style={{ fontSize: 12, margin: 0, color: G.text, lineHeight: 1.5, fontWeight: 600 }}>
+                        {gratis >= r.openai
+                          ? `✅ Las IAs gratis resolvieron ${gratis} de ${r.total} (${pct(gratis)}%). Van bien, casi no necesitas OpenAI.`
+                          : `⚠️ OpenAI resolvió ${r.openai} de ${r.total} (${pct(r.openai)}%). Las gratis se están quedando cortas; revisa su cupo.`}
+                      </p>
+                    </div>
+                  </>
+                )}
+                <button onClick={() => setVerReporteIA(false)} style={{ width: '100%', marginTop: 16, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cerrar</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Overlay de progreso */}
       {trabajando && (

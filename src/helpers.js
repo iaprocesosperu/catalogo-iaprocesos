@@ -102,9 +102,24 @@ export async function mejorarFotoConIA(fileOrBlob, empresaId) {
 // Llama al backend Railway (endpoint /validar-producto). Devuelve:
 //   { estado: 'ok' | 'observado', observaciones: [ '...', '...' ] }
 // emp = la empresa (para saber el proveedor de IA elegido y la clave de Gemini)
+// Orden predeterminado de las IAs (1º Groq, 2º Gemini, 3º OpenAI).
+// La empresa puede cambiarlo en la pantalla de IA; se guarda en emp.orden_ia como ["groq","gemini","openai"].
+export const ORDEN_IA_DEFAULT = ['groq', 'gemini', 'openai']
+
+export function ordenIA(emp) {
+  let o = emp?.orden_ia
+  if (typeof o === 'string') { try { o = JSON.parse(o) } catch { o = null } }
+  if (!Array.isArray(o) || !o.length) return [...ORDEN_IA_DEFAULT]
+  // Dejar solo nombres válidos, sin repetir, y completar con los que falten
+  const val = []
+  for (const p of o) { const x = String(p).toLowerCase(); if (['groq', 'gemini', 'openai'].includes(x) && !val.includes(x)) val.push(x) }
+  for (const p of ORDEN_IA_DEFAULT) if (!val.includes(p)) val.push(p)
+  return val
+}
+
 export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantidad }, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
-  const proveedor = (emp?.proveedor_ia || 'openai').toLowerCase()
+  const orden = ordenIA(emp) // en qué orden intentar las IAs
   const resp = await fetch(RAILWAY_URL + '/validar-producto', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
@@ -113,9 +128,9 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
       nombre: nombre || '',
       precio_venta: Number(precio_venta) || 0,
       cantidad: Number(cantidad) || 0,
-      proveedor,
-      gemini_key: proveedor === 'gemini' ? (emp?.api_gemini_key || '') : '',
-      groq_key: proveedor === 'groq' ? (emp?.api_groq_key || '') : ''
+      orden,                                      // ← el orden que eligió la empresa
+      gemini_key: emp?.api_gemini_key || '',      // mandamos ambas keys; el backend usa la que toque
+      groq_key: emp?.api_groq_key || ''
     })
   })
   if (!resp.ok) {
@@ -125,7 +140,12 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
   const data = await resp.json()
   // Normaliza respuesta
   const observaciones = Array.isArray(data.observaciones) ? data.observaciones.filter(Boolean) : []
-  return { estado: observaciones.length ? 'observado' : 'ok', observaciones }
+  return {
+    estado: observaciones.length ? 'observado' : 'ok',
+    observaciones,
+    proveedor: data.proveedor || null,   // cuál IA resolvió (para el reporte/historial)
+    intentos: data.intentos || []        // qué se intentó y qué falló
+  }
 }
 
 export function exportCSV(data, filename, columns) {

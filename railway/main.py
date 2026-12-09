@@ -289,25 +289,60 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
     nombre = (body.get("nombre") or "").strip()
     precio = body.get("precio_venta") or 0
     cantidad = body.get("cantidad") or 0
-    proveedor = (body.get("proveedor") or "openai").lower()
     gemini_key = body.get("gemini_key") or ""
     groq_key = body.get("groq_key") or ""
     if not foto_url:
         raise HTTPException(status_code=400, detail="Falta foto_url")
 
+    # ── ORDEN de las IAs ──
+    # El frontend manda "orden": una lista como ["groq","gemini","openai"].
+    # El backend intenta en ese orden; si una falla, pasa a la siguiente (fallback en cadena).
+    # Si no mandan "orden", se usa el predeterminado o el proveedor único (compatibilidad hacia atrás).
+    orden = body.get("orden")
+    if not isinstance(orden, list) or not orden:
+        # compatibilidad: si viene "proveedor" suelto, úsalo como primero; si no, predeterminado
+        prov_unico = (body.get("proveedor") or "").lower()
+        orden = [prov_unico] if prov_unico else ["groq", "gemini", "openai"]
+    # limpiar: solo nombres válidos, sin repetir, en el orden dado
+    validos, vistos = [], set()
+    for p in orden:
+        p = str(p).lower().strip()
+        if p in ("groq", "gemini", "openai") and p not in vistos:
+            validos.append(p); vistos.add(p)
+    orden = validos or ["groq", "gemini", "openai"]
+
     prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
 
-    # Elegir el motor según el switch de la empresa
-    if proveedor == "groq":
-        if not groq_key:
-            raise HTTPException(status_code=400, detail="Falta la clave de Groq (configúrala en Ajustes)")
-        contenido = await _groq_vision(groq_key, prompt, foto_url)
-    elif proveedor == "gemini":
-        if not gemini_key:
-            raise HTTPException(status_code=400, detail="Falta la clave de Gemini (configúrala en Ajustes)")
-        contenido = await _gemini_vision(gemini_key, prompt, foto_url)
-    else:
-        contenido = await _openai_vision(prompt, foto_url)
+    async def _llamar(prov):
+        if prov == "groq":
+            if not groq_key:
+                raise HTTPException(status_code=400, detail="Falta la clave de Groq (configúrala en Ajustes)")
+            return await _groq_vision(groq_key, prompt, foto_url)
+        if prov == "gemini":
+            if not gemini_key:
+                raise HTTPException(status_code=400, detail="Falta la clave de Gemini (configúrala en Ajustes)")
+            return await _gemini_vision(gemini_key, prompt, foto_url)
+        return await _openai_vision(prompt, foto_url)
+
+    # Intentar en cadena, guardando qué pasó con cada una (para el reporte)
+    intentos = []           # [{proveedor, ok, error}]
+    contenido = None
+    proveedor_usado = None
+    for prov in orden:
+        try:
+            contenido = await _llamar(prov)
+            intentos.append({"proveedor": prov, "ok": True})
+            proveedor_usado = prov
+            break
+        except HTTPException as e:
+            intentos.append({"proveedor": prov, "ok": False, "error": str(e.detail)})
+        except Exception as e:
+            intentos.append({"proveedor": prov, "ok": False, "error": str(e)})
+
+    if contenido is None:
+        # Todas fallaron: devolver el detalle de cada intento para el reporte
+        detalle = " | ".join(f"{i['proveedor']}: {i.get('error','')}" for i in intentos)
+        raise HTTPException(status_code=502, detail="Ninguna IA pudo validar → " + detalle)
 
     try:
         data = json.loads(contenido)
@@ -315,9 +350,14 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
         if not isinstance(observaciones, list):
             observaciones = []
         observaciones = [str(o).strip() for o in observaciones if str(o).strip()]
-        return {"observaciones": observaciones, "productos_vistos": data.get("productos_vistos"), "proveedor": proveedor}
+        return {
+            "observaciones": observaciones,
+            "productos_vistos": data.get("productos_vistos"),
+            "proveedor": proveedor_usado,       # cuál resolvió (para el reporte)
+            "intentos": intentos,               # qué se intentó y qué falló
+        }
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA: {str(e)}")
+        raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA ({proveedor_usado}): {str(e)}")
 
 
 # ── CALCULAR HASH (para búsqueda visual) ──
