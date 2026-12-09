@@ -537,6 +537,8 @@ export default function CatalogoScreen(P) {
     return ''
   }
   const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
+  // Filtro "solo observados por IA" (declarado antes del filtro fl que lo usa)
+  const [soloObservados, setSoloObservados] = useState(false)
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
   const flBase = prods.filter(p =>
     (!f || (() => {
@@ -571,9 +573,8 @@ export default function CatalogoScreen(P) {
   const [trabajando, setTrabajando] = useState('')
   const [pideTipo, setPideTipo] = useState(false)
   const fileZipRef = useRef(null)
-  // ── Validar registros (IA) ──
+  // ── Validar registros (IA): progreso (soloObservados se declara arriba, antes del filtro fl) ──
   const [valProgreso, setValProgreso] = useState(null) // {hecho, total, obs} o null
-  const [soloObservados, setSoloObservados] = useState(false)
 
   const toggleSel = (id) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const selTodos = () => setSel(fl.map(p => p.id))
