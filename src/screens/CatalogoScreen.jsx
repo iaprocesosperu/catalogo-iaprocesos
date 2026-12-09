@@ -768,6 +768,26 @@ export default function CatalogoScreen(P) {
     return await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob) })
   }
 
+  // Verifica que una imagen (dataURL) NO esté casi toda negra/vacía (muestrea varios píxeles)
+  const recorteTieneContenido = (dataUrl) => new Promise(resolve => {
+    const im = new Image()
+    im.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = im.width; c.height = im.height
+        const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0)
+        let claros = 0, n = 0
+        const pts = [[0.5, 0.5], [0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7], [0.5, 0.2], [0.5, 0.8]]
+        for (const [fx, fy] of pts) {
+          const d = ctx.getImageData(Math.floor(im.width * fx), Math.floor(im.height * fy), 1, 1).data
+          n++; if (d[0] + d[1] + d[2] > 40) claros++ // no es negro puro
+        }
+        resolve(claros >= Math.ceil(n / 2)) // al menos la mitad de los puntos con color
+      } catch (e) { resolve(true) } // si no se puede medir, no bloquear
+    }
+    im.onerror = () => resolve(false)
+    im.src = dataUrl
+  })
+
   // PASO 1: generar el PREVIEW (ubica con IA + recorta localmente, NO guarda nada)
   const generarPreviewDividir = async () => {
     if (!dividirProd) return
@@ -786,13 +806,20 @@ export default function CatalogoScreen(P) {
         })
       } catch (e) { notify('La IA no pudo ubicar; se usará la foto completa', 'info') }
 
+      // Una caja sirve solo si es razonable (dentro de la foto y con tamaño suficiente para no salir negra)
+      const cajaValida = (c) => c && c.w >= 8 && c.h >= 8 && c.x >= 0 && c.y >= 0 && (c.x + c.w) <= 101 && (c.y + c.h) <= 101
+
       const prev = []
       for (let i = 0; i < divVariantes.length; i++) {
         let imgUrl = fotoOriginal, recortada = false
-        if (cajas[i]) {
-          try { imgUrl = await recorteADataUrl(fotoOriginal, cajas[i]); recortada = true } catch (e) { imgUrl = fotoOriginal }
+        if (cajaValida(cajas[i])) {
+          try {
+            const rec = await recorteADataUrl(fotoOriginal, cajas[i])
+            // comprobar que el recorte NO salió negro/vacío antes de aceptarlo
+            if (await recorteTieneContenido(rec)) { imgUrl = rec; recortada = true }
+          } catch (e) { /* cae a foto completa */ }
         }
-        prev.push({ nombre: divVariantes[i].nombre, imgUrl, caja: cajas[i] || null, recortada })
+        prev.push({ nombre: divVariantes[i].nombre, imgUrl, caja: recortada ? cajas[i] : null, recortada })
       }
       setDivPreview(prev)
     } catch (e) { notify('Error al generar vista previa: ' + e.message, 'error') }
