@@ -141,8 +141,13 @@ export default function PlantillaP1({
     return `https://wa.me/51${String(waNum).replace(/\D/g, "")}?text=${encodeURIComponent(`Hola! Me interesa el producto ${p.codigo || ''} - ${nombreProducto(p)} (${formatPrecio(precioProducto(p))})`)}`;
   };
 
-  // Abre el popup de un producto y registra la vista (estadísticas)
-  const abrirModal = (p) => { try { onTrack?.(p?.id, 'ver'); } catch {} setProdModal(p); };
+  // Abre el popup de un producto y registra la vista (estadísticas).
+  // Si es un catálogo de pedidos, abre el visor del catálogo (vía onAgregar) en vez del modal normal.
+  const abrirModal = (p) => {
+    try { onTrack?.(p?.id, 'ver'); } catch {}
+    if (p?.es_catalogo) { onAgregar?.(p); return; }
+    setProdModal(p);
+  };
 
   const nombreLinea = (item) => item.nombre || item.nombre_linea || "";
   const nombreProducto = (item) => item.nombre || item.nombre_producto || "Producto";
@@ -255,10 +260,10 @@ export default function PlantillaP1({
         <div style={{ padding: "12px", display: "flex", flexDirection: "column", gap: "9px", flex: 1 }}>
           <div onClick={() => abrirModal(producto)} style={{ color: "#34303a", fontWeight: 700, fontSize: "14px", minHeight: "36px", cursor: "pointer" }}>{nombre}</div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "5px", marginTop: "auto", flexWrap: "wrap" }}>
-            {precio !== undefined && precio !== null && precio !== "" && (
+            {!producto.es_catalogo && precio !== undefined && precio !== null && precio !== "" && (
               <span style={{ background: secundario, color: "#74002e", padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
             )}
-            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{T.agregar}</button>
+            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{producto.es_catalogo ? '📖 Ver catálogo' : T.agregar}</button>
           </div>
         </div>
       </div>

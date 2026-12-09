@@ -1,13 +1,53 @@
 import { useState } from 'react'
 import { G } from '../constants'
 import { Hdr } from '../components/index'
+import { supabase } from '../supabase'
 
 // Pantalla "Mis ganancias" — solo para consignantes.
 // Las ventas ya vienen filtradas por su origen desde App.loadAll.
 export default function GananciasScreen(P) {
-  const { vents, consign, prods, tit, pedidos } = P
+  const { vents, consign, prods, tit, pedidos, notify, loadAll } = P
   const comision = Number(consign?.porcentaje_comision || 0) // % que se queda la tienda
   const [periodo, setPeriodo] = useState('todo') // 'hoy' | 'mes' | 'todo'
+  // ── Edición simple de una venta propia ──
+  const [editV, setEditV] = useState(null)   // venta seleccionada
+  const [ef, setEf] = useState({ cantidad: '', precio: '', metodo: '', nota: '' })
+  const [guardando, setGuardando] = useState(false)
+
+  const abrirEdicion = (v) => {
+    setEf({ cantidad: String(v.cantidad || 1), precio: String(v.precio_venta_real ?? v.total / (v.cantidad || 1)), metodo: v.metodo_pago || 'Efectivo', nota: v.nota || '' })
+    setEditV(v)
+  }
+
+  const guardarEdicion = async () => {
+    if (!editV) return
+    const nuevaCant = parseInt(ef.cantidad) || 1
+    const nuevoPrecio = parseFloat(ef.precio) || 0
+    if (nuevaCant < 1) { notify?.('La cantidad debe ser al menos 1', 'error'); return }
+    setGuardando(true)
+    try {
+      // Ajustar stock del producto por la diferencia de cantidad (si tiene producto real)
+      const diff = nuevaCant - Number(editV.cantidad || 0)
+      if (editV.producto_id && diff !== 0) {
+        // diff > 0 = vendió más → descuenta ; diff < 0 = devolvió → suma
+        if (diff > 0) await supabase.rpc('descontar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: diff })
+        else await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: -diff })
+      }
+      await supabase.from('ventas').update({
+        cantidad: nuevaCant,
+        precio_venta_real: nuevoPrecio,
+        total: nuevoPrecio * nuevaCant,
+        metodo_pago: ef.metodo || null,
+        nota: ef.nota || null
+      }).eq('id', editV.id)
+      notify?.('✅ Venta actualizada')
+      setEditV(null)
+      await loadAll?.()
+    } catch (e) {
+      notify?.('Error al guardar: ' + e.message, 'error')
+    }
+    setGuardando(false)
+  }
 
   // Pedidos web MIXTOS no abonados: la tienda cobró todo, le debe su parte al consignante
   const porAbonar = (pedidos || []).filter(p => p.es_mixto && !p.abonado_consignante)
@@ -94,7 +134,8 @@ export default function GananciasScreen(P) {
           </p>
         )}
         {ventasFiltradas.map(v => (
-          <div key={v.id} style={{ background: '#fff', borderRadius: 10, padding: 10, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 10, border: '1px solid ' + G.border }}>
+          <div key={v.id} onClick={() => abrirEdicion(v)}
+            style={{ background: '#fff', borderRadius: 10, padding: 10, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 10, border: '1px solid ' + G.border, cursor: 'pointer' }}>
             {v.productos?.foto_url && (
               <img src={v.productos.foto_url} alt="" style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', background: '#faf7f8' }} />
             )}
@@ -106,10 +147,56 @@ export default function GananciasScreen(P) {
                 {new Date(v.created_at).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
               </p>
             </div>
-            <p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>{fmt(v.total)}</p>
+            <div style={{ textAlign: 'right' }}>
+              <p style={{ fontSize: 15, fontWeight: 800, color: G.gold, margin: 0 }}>{fmt(v.total)}</p>
+              <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>✏️ Editar</p>
+            </div>
           </div>
         ))}
       </div>
+
+      {/* Modal de edición de venta propia */}
+      {editV && (
+        <div onClick={() => !guardando && setEditV(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 18, width: '100%', maxWidth: 360 }}>
+            <p style={{ margin: '0 0 2px', fontWeight: 800, fontSize: 16 }}>Editar mi venta</p>
+            <p style={{ margin: '0 0 14px', fontSize: 11, color: G.muted }}>
+              {new Date(editV.created_at).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </p>
+
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Cantidad</label>
+            <input type="number" inputMode="numeric" value={ef.cantidad} onChange={e => setEf({ ...ef, cantidad: e.target.value })}
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
+
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Precio de venta (c/u)</label>
+            <input type="number" inputMode="decimal" value={ef.precio} onChange={e => setEf({ ...ef, precio: e.target.value })}
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
+
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Método de pago</label>
+            <select value={ef.metodo} onChange={e => setEf({ ...ef, metodo: e.target.value })}
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }}>
+              <option>Efectivo</option><option>Yape</option><option>Plin</option><option>Transferencia</option><option>Tarjeta</option>
+            </select>
+
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Nota — opcional</label>
+            <input value={ef.nota} onChange={e => setEf({ ...ef, nota: e.target.value })} placeholder="Ej: entregado el viernes"
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 6 }} />
+
+            <p style={{ fontSize: 13, color: G.text, margin: '8px 0 14px', textAlign: 'right' }}>
+              Nuevo total: <strong style={{ color: G.gold }}>{fmt((parseFloat(ef.precio) || 0) * (parseInt(ef.cantidad) || 0))}</strong>
+            </p>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => setEditV(null)} disabled={guardando}
+                style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              <button onClick={guardarEdicion} disabled={guardando}
+                style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: guardando ? '#ccc' : G.gold, color: '#fff', fontWeight: 700, cursor: guardando ? 'default' : 'pointer' }}>
+                {guardando ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
