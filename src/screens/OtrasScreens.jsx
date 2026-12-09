@@ -2395,6 +2395,27 @@ export function PedidosScr(P) {
   const colorEstado = e => e === 'verificado' ? G.ok : e === 'cancelado' ? G.err : G.warn
   const pendientes = pedidos.filter(p => p.estado === 'pendiente').length
 
+  // ── Estados del pedido de CATÁLOGO (un solo estado en secuencia) ──
+  const ESTADOS_CAT = ['registrado', 'por_entregar', 'entregado', 'por_pagar', 'pagado']
+  const ESTADO_CAT_LABEL = {
+    registrado: { l: '📝 Registrado', c: '#6b7280' },
+    por_entregar: { l: '📦 Por entregar', c: '#d97706' },
+    entregado: { l: '✅ Entregado', c: '#2563eb' },
+    por_pagar: { l: '💰 Por pagar', c: '#dc2626' },
+    pagado: { l: '✓ Pagado', c: '#16a34a' },
+  }
+  // El estado inicial de un pedido de catálogo ('pendiente' del código viejo) se muestra como 'registrado'
+  const estadoCat = (p) => {
+    const e = p.estado
+    if (ESTADOS_CAT.includes(e)) return e
+    return 'registrado' // pendiente/otros → registrado
+  }
+  const cambiarEstadoCat = async (p, nuevo) => {
+    await supabase.from('pedidos').update({ estado: nuevo }).eq('id', p.id)
+    setPedidos(ps => ps.map(x => x.id === p.id ? { ...x, estado: nuevo } : x))
+    notify('Estado: ' + (ESTADO_CAT_LABEL[nuevo]?.l || nuevo))
+  }
+
   return (
     <div>
       <Hdr tit={tit} sec="🛒 Pedidos Online" onBack={() => setScr('submenu')} />
@@ -2488,25 +2509,40 @@ export function PedidosScr(P) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 6 }}>
                 <div>
                   <p style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>{p.nombre_cliente}</p>
-                  <p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}>{p.telefono_cliente || ''} • {new Date(p.created_at).toLocaleDateString('es-PE')}</p>
+                  <p style={{ fontSize: 10, color: G.muted, margin: '2px 0' }}>
+                    {p.telefono_cliente ? (
+                      <a href={'https://wa.me/51' + String(p.telefono_cliente).replace(/\D/g, '')} target="_blank" rel="noreferrer"
+                        style={{ color: '#16a34a', fontWeight: 800, textDecoration: 'none' }}>💬 {p.telefono_cliente}</a>
+                    ) : ''} • {new Date(p.created_at).toLocaleDateString('es-PE')}
+                  </p>
                 </div>
-                <span style={{ fontSize: 9, padding: '3px 8px', borderRadius: 6, fontWeight: 700, background: colorEstado(p.estado) + '22', color: colorEstado(p.estado) }}>
-                  {p.estado === 'pendiente' ? '⏳ Pendiente' : p.estado === 'verificado' ? '✅ Verificado' : '❌ Cancelado'}
-                </span>
+                {p.tipo_pedido === 'catalogo' ? (
+                  <span style={{ fontSize: 9, padding: '3px 8px', borderRadius: 6, fontWeight: 700, background: (ESTADO_CAT_LABEL[estadoCat(p)]?.c || '#999') + '22', color: ESTADO_CAT_LABEL[estadoCat(p)]?.c || '#999' }}>
+                    {p.estado === 'cancelado' ? '❌ Cancelado' : ESTADO_CAT_LABEL[estadoCat(p)]?.l}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 9, padding: '3px 8px', borderRadius: 6, fontWeight: 700, background: colorEstado(p.estado) + '22', color: colorEstado(p.estado) }}>
+                    {p.estado === 'pendiente' ? '⏳ Pendiente' : p.estado === 'verificado' ? '✅ Verificado' : '❌ Cancelado'}
+                  </span>
+                )}
               </div>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
                 <div style={{ flex: 1 }}>
                   {p._items && p._items.length ? (
-                    // Pedido tipo carrito: lista cada producto con su código y link
-                    p._items.map((it, i) => (
-                      <p key={i} style={{ fontSize: 12, fontWeight: 600, margin: '0 0 2px' }}>
-                        {it.codigo && <span style={{ color: G.muted, fontWeight: 700 }}>#{it.codigo} </span>}
-                        <span onClick={() => abrirProducto({ codigo: it.codigo, producto_id: it.producto_id })}
-                          style={{ color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>
-                          {it.cantidad}x {it.nombre}
-                        </span>
-                      </p>
-                    ))
+                    // Pedido con items: lista cada producto. En catálogo, el clic abre la imagen recortada.
+                    p._items.map((it, i) => {
+                      const esCatalogo = p.tipo_pedido === 'catalogo'
+                      const imgRecorte = esCatalogo ? (p.fotos_comprobante || [])[i] : null
+                      return (
+                        <p key={i} style={{ fontSize: 12, fontWeight: 600, margin: '0 0 2px' }}>
+                          {it.codigo && <span style={{ color: G.muted, fontWeight: 700 }}>#{it.codigo} </span>}
+                          <span onClick={() => esCatalogo ? (imgRecorte ? setFotoVer(imgRecorte) : null) : abrirProducto({ codigo: it.codigo, producto_id: it.producto_id })}
+                            style={{ color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>
+                            {it.cantidad}x {it.nombre}
+                          </span>
+                        </p>
+                      )
+                    })
                   ) : (
                     // Pedido individual
                     <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>
@@ -2533,7 +2569,21 @@ export function PedidosScr(P) {
                   )}
                 </div>
               </div>
-              {p.estado === 'pendiente' && (
+              {/* Pedido de CATÁLOGO: secuencia de estados */}
+              {p.tipo_pedido === 'catalogo' ? (
+                <div>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+                    {ESTADOS_CAT.map(e => {
+                      const act = estadoCat(p) === e
+                      const m = ESTADO_CAT_LABEL[e]
+                      return (
+                        <button key={e} onClick={() => cambiarEstadoCat(p, e)} style={{ flex: '1 1 auto', padding: '6px 8px', borderRadius: 7, border: '1px solid ' + m.c, background: act ? m.c : '#fff', color: act ? '#fff' : m.c, fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{m.l}</button>
+                      )
+                    })}
+                  </div>
+                  <button onClick={() => cancelar(p.id)} style={{ width: '100%', padding: '6px 0', borderRadius: 7, border: '1px solid ' + G.err, background: '#fff', color: G.err, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>❌ Cancelar pedido</button>
+                </div>
+              ) : p.estado === 'pendiente' && (
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button onClick={() => { setModalConfirm(p); setEntregado(null) }}
                     style={{ flex: 2, padding: '8px 0', borderRadius: 8, border: 'none', background: G.ok, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
