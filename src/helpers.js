@@ -149,6 +149,42 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
   }
 }
 
+// ── Ubicar variantes en la foto (para recortar al partir) ──
+export async function ubicarVariantesIA(fotoUrl, nombres, empresaId, emp) {
+  if (!RAILWAY_URL) throw new Error('Backend no configurado')
+  const orden = ordenIA(emp)
+  const resp = await fetch(RAILWAY_URL + '/ubicar-variantes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
+    body: JSON.stringify({
+      foto_url: fotoUrl, nombres: nombres || [], orden,
+      gemini_key: emp?.api_gemini_key || '', groq_key: emp?.api_groq_key || ''
+    })
+  })
+  if (!resp.ok) { const e = await resp.json().catch(() => ({})); throw new Error(e?.detail || 'Error ' + resp.status) }
+  const data = await resp.json()
+  return { productos: Array.isArray(data.productos) ? data.productos : [], proveedor: data.proveedor || null }
+}
+
+// Recorta una zona (x,y,w,h en %) de una imagen (url) → devuelve un Blob JPEG
+export function recortarImagen(url, caja) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(); img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight
+        const sx = W * caja.x / 100, sy = H * caja.y / 100
+        const sw = Math.max(1, W * caja.w / 100), sh = Math.max(1, H * caja.h / 100)
+        const c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh)
+        c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
+        c.toBlob(b => b ? resolve(b) : reject(new Error('toBlob null')), 'image/jpeg', 0.92)
+      } catch (e) { reject(e) }
+    }
+    img.onerror = () => reject(new Error('no se pudo cargar la imagen'))
+    img.src = url
+  })
+}
+
 // ── Varita mágica: la IA lee la foto y sugiere nombre/marca/género/categoría/variantes ──
 export async function sugerirNombreIA(fotoUrl, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')

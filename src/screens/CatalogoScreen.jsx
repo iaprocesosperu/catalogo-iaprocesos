@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { supabase, subirFoto, comprimirImagen } from '../supabase'
 import { G } from '../constants'
-import { downloadPhoto, exportCSV, detectColor, validarProductoIA } from '../helpers'
+import { downloadPhoto, exportCSV, detectColor, validarProductoIA, ubicarVariantesIA, recortarImagen } from '../helpers'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
 import CatalogoVisor from '../components/CatalogoVisor'
@@ -700,6 +700,8 @@ export default function CatalogoScreen(P) {
   const [dividirProd, setDividirProd] = useState(null)       // producto a dividir
   const [divVariantes, setDivVariantes] = useState([])       // [{nombre, color, stock}]
   const [dividiendo, setDividiendo] = useState(false)
+  const [divPreview, setDivPreview] = useState(null)         // [{nombre, imgUrl, caja}] recortes para revisar
+  const [divGenPreview, setDivGenPreview] = useState(false)  // generando el preview
 
   // Intenta sacar nombres de variantes del TEXTO de la observación (para observaciones viejas sin variantes guardadas)
   const variantesDesdeTexto = (p) => {
@@ -730,6 +732,7 @@ export default function CatalogoScreen(P) {
       color: v.color || '#cccccc',
       stock: String(base + (i === 0 ? resto : 0))
     })))
+    setDivPreview(null) // arranca sin preview
     setDividirProd(p)
   }
 
@@ -759,9 +762,46 @@ export default function CatalogoScreen(P) {
     c.toBlob(b2 => resolve(b2), 'image/jpeg', 0.92)
   })
 
-  const confirmarDividir = async () => {
+  // Recorta un blob (x,y,w,h en %) de una url → data URL local (para preview, sin subir)
+  const recorteADataUrl = async (fotoUrl, caja) => {
+    const blob = await recortarImagen(fotoUrl, caja)
+    return await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob) })
+  }
+
+  // PASO 1: generar el PREVIEW (ubica con IA + recorta localmente, NO guarda nada)
+  const generarPreviewDividir = async () => {
     if (!dividirProd) return
-    // Validar que el stock reparta bien
+    const fotoOriginal = dividirProd.foto_url
+    if (!fotoOriginal) { notify('Este producto no tiene foto para recortar', 'error'); return }
+    setDivGenPreview(true)
+    try {
+      let cajas = {}
+      try {
+        const r = await ubicarVariantesIA(fotoOriginal, divVariantes.map(v => v.nombre), eid, emp)
+        ;(r.productos || []).forEach((p, k) => {
+          const nom = (p.nombre || '').toLowerCase()
+          let idx = divVariantes.findIndex(v => v.nombre.toLowerCase().includes(nom) || (nom && nom.includes(v.nombre.toLowerCase())))
+          if (idx < 0) idx = k // por orden si no empareja por nombre
+          if (cajas[idx] === undefined) cajas[idx] = p
+        })
+      } catch (e) { notify('La IA no pudo ubicar; se usará la foto completa', 'info') }
+
+      const prev = []
+      for (let i = 0; i < divVariantes.length; i++) {
+        let imgUrl = fotoOriginal, recortada = false
+        if (cajas[i]) {
+          try { imgUrl = await recorteADataUrl(fotoOriginal, cajas[i]); recortada = true } catch (e) { imgUrl = fotoOriginal }
+        }
+        prev.push({ nombre: divVariantes[i].nombre, imgUrl, caja: cajas[i] || null, recortada })
+      }
+      setDivPreview(prev)
+    } catch (e) { notify('Error al generar vista previa: ' + e.message, 'error') }
+    setDivGenPreview(false)
+  }
+
+  // PASO 2: confirmar — sube los recortes del preview y crea los productos
+  const confirmarDividir = async () => {
+    if (!dividirProd || !divPreview) return
     const total = Number(dividirProd.cantidad) || 0
     const suma = divVariantes.reduce((s, v) => s + (parseInt(v.stock) || 0), 0)
     if (suma !== total) {
@@ -769,29 +809,36 @@ export default function CatalogoScreen(P) {
     }
     setDividiendo(true)
     try {
-      // 1) El producto original se convierte en la PRIMERA variante
-      const v0 = divVariantes[0]
-      const blob0 = await imagenColorNombre(v0.nombre, v0.color)
-      const comp0 = await comprimirImagen(new File([blob0], 'v0.jpg', { type: 'image/jpeg' }), 600)
-      const url0 = await subirFoto(comp0, dividirProd.codigo + '_v0_' + Date.now())
+      const fotoOriginal = dividirProd.foto_url
       const nombreBase = dividirProd.nombre
+
+      // Sube la foto de una variante: recorte del preview si lo hay; si no, la foto original completa
+      const subirFotoDe = async (i, codigo) => {
+        const pv = divPreview[i]
+        if (pv?.recortada && pv.caja) {
+          try {
+            const blob = await recortarImagen(fotoOriginal, pv.caja)
+            const comp = await comprimirImagen(new File([blob], 'v.jpg', { type: 'image/jpeg' }), 800)
+            return await subirFoto(comp, codigo + '_rec_' + Date.now())
+          } catch (e) { /* cae a original */ }
+        }
+        return fotoOriginal
+      }
+
+      const v0 = divVariantes[0]
+      const url0 = await subirFotoDe(0, dividirProd.codigo)
       await supabase.from('productos').update({
-        nombre: nombreBase + ' - ' + v0.nombre,
-        cantidad: parseInt(v0.stock) || 0,
-        foto_url: url0,
-        validacion_ia: null // ya resuelto, queda sin revisar
+        nombre: nombreBase + ' - ' + v0.nombre, cantidad: parseInt(v0.stock) || 0,
+        foto_url: url0, color: v0.nombre, validacion_ia: null
       }).eq('id', dividirProd.id)
 
-      // 2) Las demás variantes = productos nuevos
       const { data: cods } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
       const nums = (cods || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
       let siguiente = nums.length ? Math.max(...nums) + 1 : 1
       for (let i = 1; i < divVariantes.length; i++) {
         const v = divVariantes[i]
-        const blob = await imagenColorNombre(v.nombre, v.color)
-        const comp = await comprimirImagen(new File([blob], 'v.jpg', { type: 'image/jpeg' }), 600)
         const codigo = String(siguiente++).padStart(3, '0')
-        const url = await subirFoto(comp, codigo + '_' + Date.now())
+        const url = await subirFotoDe(i, codigo)
         await supabase.from('productos').insert({
           empresa_id: eid, linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
           origen_id: dividirProd.origen_id || null, codigo, nombre: nombreBase + ' - ' + v.nombre,
@@ -801,7 +848,7 @@ export default function CatalogoScreen(P) {
         })
       }
       notify(`✅ Dividido en ${divVariantes.length} variantes`)
-      setDividirProd(null); setDivVariantes([])
+      setDividirProd(null); setDivVariantes([]); setDivPreview(null)
       await loadAll()
     } catch (e) { notify('Error al dividir: ' + e.message, 'error') }
     setDividiendo(false)
@@ -1854,10 +1901,37 @@ export default function CatalogoScreen(P) {
                 <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: suma === total ? '#059669' : '#d97706', margin: '8px 0 0' }}>
                   {suma === total ? `✓ Reparte bien (${suma}/${total})` : `⚠️ Repartido ${suma} · total ${total}`}
                 </div>
-                <button onClick={confirmarDividir} disabled={dividiendo} style={{ width: '100%', marginTop: 14, padding: 13, borderRadius: 10, border: 'none', background: dividiendo ? '#c4b5fd' : '#7c3aed', color: '#fff', fontSize: 14, fontWeight: 800, cursor: dividiendo ? 'default' : 'pointer' }}>
-                  {dividiendo ? '⏳ Dividiendo…' : `✂️ Crear ${divVariantes.length} variantes`}
-                </button>
-                <button onClick={() => !dividiendo && setDividirProd(null)} style={{ width: '100%', marginTop: 8, padding: 10, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+
+                {/* PREVIEW de los recortes (antes de confirmar) */}
+                {divPreview && (
+                  <div style={{ marginTop: 14, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 12 }}>
+                    <p style={{ fontSize: 12, fontWeight: 800, color: G.text, margin: '0 0 8px' }}>👀 Así quedará cada una:</p>
+                    <div style={{ display: 'flex', gap: 10, overflowX: 'auto' }}>
+                      {divPreview.map((pv, i) => (
+                        <div key={i} style={{ flex: 'none', width: 110, textAlign: 'center' }}>
+                          <img src={pv.imgUrl} alt={pv.nombre} style={{ width: 110, height: 110, objectFit: 'contain', borderRadius: 8, border: '2px solid #7c3aed', background: '#fff' }} />
+                          <p style={{ fontSize: 11, fontWeight: 700, color: G.text, margin: '4px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{pv.nombre || 'Variante ' + (i + 1)}</p>
+                          <p style={{ fontSize: 8, color: pv.recortada ? '#059669' : '#d97706', margin: 0 }}>{pv.recortada ? '✓ recortada' : 'foto completa'}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <p style={{ fontSize: 10, color: G.muted, margin: '8px 0 0', lineHeight: 1.4 }}>Si algún recorte salió mal, cierra, vuelve a validar o ajusta y genera de nuevo.</p>
+                  </div>
+                )}
+
+                {!divPreview ? (
+                  <button onClick={generarPreviewDividir} disabled={divGenPreview} style={{ width: '100%', marginTop: 14, padding: 13, borderRadius: 10, border: 'none', background: divGenPreview ? '#c4b5fd' : '#7c3aed', color: '#fff', fontSize: 14, fontWeight: 800, cursor: divGenPreview ? 'default' : 'pointer' }}>
+                    {divGenPreview ? '⏳ Preparando recortes…' : '👀 Ver cómo queda'}
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                    <button onClick={() => setDivPreview(null)} disabled={dividiendo} style={{ flex: 1, padding: 13, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>↩️ Rehacer</button>
+                    <button onClick={confirmarDividir} disabled={dividiendo} style={{ flex: 2, padding: 13, borderRadius: 10, border: 'none', background: dividiendo ? '#c4b5fd' : '#059669', color: '#fff', fontSize: 14, fontWeight: 800, cursor: dividiendo ? 'default' : 'pointer' }}>
+                      {dividiendo ? '⏳ Creando…' : `✓ Confirmar y crear ${divVariantes.length}`}
+                    </button>
+                  </div>
+                )}
+                <button onClick={() => { if (!dividiendo) { setDividirProd(null); setDivPreview(null) } }} style={{ width: '100%', marginTop: 8, padding: 10, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
               </div>
             </div>
           </div>

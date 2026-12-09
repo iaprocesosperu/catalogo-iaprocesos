@@ -374,6 +374,53 @@ async def sugerir_nombre(request: Request, empresa_id: str = Header(default="def
         raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA ({proveedor_usado}): {str(e)}")
 
 
+# ── UBICAR VARIANTES EN LA FOTO (para recortar al partir) ──
+# Dada una foto con varias variantes y sus nombres, la IA devuelve la caja (x,y,w,h en %) de cada una.
+@app.post("/ubicar-variantes")
+async def ubicar_variantes(request: Request, empresa_id: str = Header(default="default")):
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="JSON inválido")
+    foto_url = body.get("foto_url")
+    nombres = body.get("nombres") or []
+    if not foto_url:
+        raise HTTPException(status_code=400, detail="Falta foto_url")
+    orden = _normalizar_orden(body)
+    groq_key = body.get("groq_key") or ""
+    gemini_key = body.get("gemini_key") or ""
+    lista = ", ".join(str(n) for n in nombres) if nombres else "cada producto distinto que veas"
+    prompt = (
+        f"Mira esta foto de productos. Ubica: {lista}. "
+        "Para CADA uno, da su caja delimitadora en porcentajes 0-100 de la imagen "
+        "(x,y = esquina superior izquierda; w,h = ancho y alto). Sé generoso con el recorte para no cortar el producto. "
+        'Responde SOLO JSON: {"productos":[{"nombre":"...","x":0,"y":0,"w":0,"h":0}]}'
+    )
+    contenido, proveedor_usado, intentos = await _vision_en_cadena(
+        orden, prompt, foto_url, groq_key, gemini_key)
+    try:
+        data = json.loads(contenido)
+        prods = data.get("productos") or []
+        if not isinstance(prods, list):
+            prods = []
+        # saneo de cajas
+        out = []
+        for p in prods:
+            try:
+                out.append({
+                    "nombre": str(p.get("nombre") or "").strip(),
+                    "x": max(0, min(100, float(p.get("x", 0)))),
+                    "y": max(0, min(100, float(p.get("y", 0)))),
+                    "w": max(1, min(100, float(p.get("w", 100)))),
+                    "h": max(1, min(100, float(p.get("h", 100)))),
+                })
+            except Exception:
+                pass
+        return {"productos": out, "proveedor": proveedor_usado, "intentos": intentos}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA ({proveedor_usado}): {str(e)}")
+
+
 # ── VALIDAR PRODUCTO (foto vs nombre/precio/stock) ──
 # Usa el proveedor que elija la empresa: 'openai' (de pago) o 'gemini' (gratis).
 # El frontend manda en el body: proveedor ('openai'|'gemini') y gemini_key (si usa gemini).
