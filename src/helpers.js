@@ -54,6 +54,31 @@ export async function mejorarFotoConIA(fileOrBlob, empresaId) {
   return new Blob([arr], { type: 'image/png' })
 }
 
+// ── VALIDAR REGISTRO: compara la foto del producto con nombre/precio/stock ──
+// Llama al backend Railway (endpoint /validar-producto). Devuelve:
+//   { estado: 'ok' | 'observado', observaciones: [ '...', '...' ] }
+export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantidad }, empresaId) {
+  if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
+  const resp = await fetch(RAILWAY_URL + '/validar-producto', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
+    body: JSON.stringify({
+      foto_url: fotoUrl,
+      nombre: nombre || '',
+      precio_venta: Number(precio_venta) || 0,
+      cantidad: Number(cantidad) || 0
+    })
+  })
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}))
+    throw new Error(err?.detail || 'Error del servidor (' + resp.status + ')')
+  }
+  const data = await resp.json()
+  // Normaliza respuesta
+  const observaciones = Array.isArray(data.observaciones) ? data.observaciones.filter(Boolean) : []
+  return { estado: observaciones.length ? 'observado' : 'ok', observaciones }
+}
+
 export function exportCSV(data, filename, columns) {
   const h = columns.map(c => c.l).join(',')
   const rows = data.map(r => columns.map(c => {
