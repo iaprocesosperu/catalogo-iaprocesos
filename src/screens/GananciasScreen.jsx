@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { G } from '../constants'
 import { Hdr } from '../components/index'
 import { supabase } from '../supabase'
@@ -6,16 +6,30 @@ import { supabase } from '../supabase'
 // Pantalla "Mis ganancias" — solo para consignantes.
 // Las ventas ya vienen filtradas por su origen desde App.loadAll.
 export default function GananciasScreen(P) {
-  const { vents, consign, prods, tit, pedidos, notify, loadAll } = P
+  const { vents, consign, prods, tit, pedidos, notify, loadAll, eid } = P
   const comision = Number(consign?.porcentaje_comision || 0) // % que se queda la tienda
   const [periodo, setPeriodo] = useState('todo') // 'hoy' | 'mes' | 'todo'
-  // ── Edición simple de una venta propia ──
+  // ── Edición de una venta propia (completa: con cliente como la pantalla normal) ──
   const [editV, setEditV] = useState(null)   // venta seleccionada
-  const [ef, setEf] = useState({ cantidad: '', precio: '', metodo: '', nota: '' })
+  const [ef, setEf] = useState({ cantidad: '', precio: '', metodo: '', nota: '', cliente_id: '', tipo_entrega: '', fecha: '' })
   const [guardando, setGuardando] = useState(false)
+  const [clientes, setClientes] = useState([])
+
+  // Cargar clientes para el selector (como la pantalla de ventas completa)
+  useEffect(() => {
+    (async () => { const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setClientes(data) })()
+  }, [eid])
 
   const abrirEdicion = (v) => {
-    setEf({ cantidad: String(v.cantidad || 1), precio: String(v.precio_venta_real ?? v.total / (v.cantidad || 1)), metodo: v.metodo_pago || 'Efectivo', nota: v.nota || '' })
+    setEf({
+      cantidad: String(v.cantidad || 1),
+      precio: String(v.precio_venta_real ?? v.total / (v.cantidad || 1)),
+      metodo: v.metodo_pago || 'Efectivo',
+      nota: v.nota || '',
+      cliente_id: v.cliente_id || '',
+      tipo_entrega: v.tipo_entrega || 'Tienda',
+      fecha: v.created_at ? new Date(v.created_at).toISOString().split('T')[0] : ''
+    })
     setEditV(v)
   }
 
@@ -33,13 +47,17 @@ export default function GananciasScreen(P) {
         if (diff > 0) await supabase.rpc('descontar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: diff })
         else await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: -diff })
       }
-      await supabase.from('ventas').update({
+      const upd = {
         cantidad: nuevaCant,
         precio_venta_real: nuevoPrecio,
         total: nuevoPrecio * nuevaCant,
         metodo_pago: ef.metodo || null,
-        nota: ef.nota || null
-      }).eq('id', editV.id)
+        nota: ef.nota || null,
+        cliente_id: ef.cliente_id || null,
+        tipo_entrega: ef.tipo_entrega || null
+      }
+      if (ef.fecha) upd.created_at = new Date(ef.fecha + 'T12:00:00').toISOString()
+      await supabase.from('ventas').update(upd).eq('id', editV.id)
       notify?.('✅ Venta actualizada')
       setEditV(null)
       await loadAll?.()
@@ -140,8 +158,11 @@ export default function GananciasScreen(P) {
               <img src={v.productos.foto_url} alt="" style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', background: '#faf7f8' }} />
             )}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ fontSize: 12, fontWeight: 600, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {v.cantidad} und · {v.metodo_pago || 'Efectivo'}
+              <p style={{ fontSize: 12, fontWeight: 700, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {v.nombre_producto || v.productos?.nombre || 'Producto'}
+              </p>
+              <p style={{ fontSize: 11, color: G.text, margin: '1px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {v.cantidad} und · {v.metodo_pago || 'Efectivo'}{v.clientes?.nombre ? ' · 👤 ' + v.clientes.nombre : ''}
               </p>
               <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>
                 {new Date(v.created_at).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -172,11 +193,33 @@ export default function GananciasScreen(P) {
             <input type="number" inputMode="decimal" value={ef.precio} onChange={e => setEf({ ...ef, precio: e.target.value })}
               style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
 
-            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Método de pago</label>
-            <select value={ef.metodo} onChange={e => setEf({ ...ef, metodo: e.target.value })}
-              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }}>
-              <option>Efectivo</option><option>Yape</option><option>Plin</option><option>Transferencia</option><option>Tarjeta</option>
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Cliente</label>
+            <select value={ef.cliente_id} onChange={e => setEf({ ...ef, cliente_id: e.target.value })}
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10, background: '#fff' }}>
+              <option value="">— Sin cliente —</option>
+              {clientes.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
+
+            <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Método de pago</label>
+                <select value={ef.metodo} onChange={e => setEf({ ...ef, metodo: e.target.value })}
+                  style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10, background: '#fff' }}>
+                  <option>Efectivo</option><option>Yape</option><option>Plin</option><option>Transferencia</option><option>Tarjeta</option><option>Por Pagar</option>
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Entrega</label>
+                <select value={ef.tipo_entrega} onChange={e => setEf({ ...ef, tipo_entrega: e.target.value })}
+                  style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10, background: '#fff' }}>
+                  <option>Tienda</option><option>Delivery</option>
+                </select>
+              </div>
+            </div>
+
+            <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Fecha de la venta</label>
+            <input type="date" value={ef.fecha} onChange={e => setEf({ ...ef, fecha: e.target.value })}
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
 
             <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Nota — opcional</label>
             <input value={ef.nota} onChange={e => setEf({ ...ef, nota: e.target.value })} placeholder="Ej: entregado el viernes"

@@ -198,18 +198,21 @@ export default function PublicCatalogPage({ onIntranet }) {
       // 2) Guardar cada marca como item del pedido. Las imágenes van ALINEADAS con los items
       // (misma posición), usando una imagen de la página como respaldo cuando no hubo recorte.
       if (ped && !error) {
-        // Guardamos la PÁGINA COMPLETA (para ver todo el contexto); el recorte queda como respaldo
+        // Guardamos la PÁGINA COMPLETA para ver el contexto
         const fotos = marcas.map(m => m.pagina_url || m.recorte_subido || '').map(u => u || null)
-        const fotosLimpias = fotos.filter(Boolean)
-        if (fotosLimpias.length) {
+        if (fotos.filter(Boolean).length) {
           await supabase.from('pedidos').update({ fotos_comprobante: fotos }).eq('id', ped.id).then(() => {}).catch(() => {})
         }
+        // Guardamos las COORDENADAS del recorte de cada marca (para dibujar el marco encima de la página).
+        // Van como JSON en el campo 'nota' del item, que el visor leerá.
         for (const m of marcas) {
+          const caja = (m.w && m.h) ? { x: m.x, y: m.y, w: m.w, h: m.h } : null
           await supabase.from('pedido_items').insert({
             pedido_id: ped.id, producto_id: null,
             codigo: 'CAT-' + m.pagina_numero,
-            nombre: `Pág ${m.pagina_numero}: ${m.nota}` + (m.recorte_subido ? ' [ver]' : ''),
-            cantidad: 1, precio_venta: Number(m.precio) || 0, subtotal: Number(m.precio) || 0
+            nombre: `Pág ${m.pagina_numero}: ${m.nota}`,
+            cantidad: 1, precio_venta: Number(m.precio) || 0, subtotal: Number(m.precio) || 0,
+            nota: caja ? JSON.stringify(caja) : null
           }).then(() => {}).catch(() => {})
         }
       }

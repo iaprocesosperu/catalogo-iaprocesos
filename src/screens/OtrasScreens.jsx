@@ -2292,7 +2292,7 @@ export function PedidosScr(P) {
     const idsCatalogo = peds.filter(p => p.tipo_pedido === 'catalogo').map(p => p.id)
     if (idsCatalogo.length) {
       const { data: its } = await supabase.from('pedido_items')
-        .select('pedido_id, producto_id, codigo, nombre, cantidad').in('pedido_id', idsCatalogo)
+        .select('pedido_id, producto_id, codigo, nombre, cantidad, nota').in('pedido_id', idsCatalogo)
       for (const it of (its || [])) {
         (itemsPorPedido[it.pedido_id] = itemsPorPedido[it.pedido_id] || []).push(it)
       }
@@ -2441,7 +2441,15 @@ export function PedidosScr(P) {
               </div>
               <div style={{ width: '100%', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
                 <button onClick={() => ir(-1)} disabled={verPed.idx === 0} style={{ position: 'absolute', left: 0, background: 'rgba(255,255,255,.25)', border: 'none', borderRadius: 24, width: 44, height: 44, color: '#fff', fontSize: 24, cursor: verPed.idx === 0 ? 'default' : 'pointer', opacity: verPed.idx === 0 ? .3 : 1, zIndex: 2 }}>‹</button>
-                <img src={it.img} alt="" style={{ maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: 10 }} />
+                {/* Imagen con el MARCO de lo que marcó el cliente dibujado encima */}
+                <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%', maxHeight: '72vh' }}>
+                  <img src={it.img} alt="" style={{ maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: 10, display: 'block' }} />
+                  {it.caja && (
+                    <div style={{ position: 'absolute', left: (it.caja.x * 100) + '%', top: (it.caja.y * 100) + '%', width: (it.caja.w * 100) + '%', height: (it.caja.h * 100) + '%', border: '3px solid #ef4444', borderRadius: 6, boxShadow: '0 0 0 9999px rgba(0,0,0,0.35)', pointerEvents: 'none' }}>
+                      <span style={{ position: 'absolute', top: -22, left: 0, background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 6, whiteSpace: 'nowrap' }}>Esto pidió</span>
+                    </div>
+                  )}
+                </div>
                 <button onClick={() => ir(1)} disabled={verPed.idx === verPed.items.length - 1} style={{ position: 'absolute', right: 0, background: 'rgba(255,255,255,.25)', border: 'none', borderRadius: 24, width: 44, height: 44, color: '#fff', fontSize: 24, cursor: verPed.idx === verPed.items.length - 1 ? 'default' : 'pointer', opacity: verPed.idx === verPed.items.length - 1 ? .3 : 1, zIndex: 2 }}>›</button>
               </div>
               <p style={{ color: '#fff', fontSize: 14, fontWeight: 700, margin: '12px 0 0', textAlign: 'center' }}>{it.titulo}</p>
@@ -2555,10 +2563,15 @@ export function PedidosScr(P) {
                     // Pedido con items: lista cada producto. En catálogo, el clic abre la imagen recortada.
                     p._items.map((it, i) => {
                       const esCatalogo = p.tipo_pedido === 'catalogo'
-                      // Abre el visor navegable con TODAS las imágenes del pedido, empezando en la tocada
+                      // Abre el visor navegable con TODAS las imágenes del pedido, empezando en la tocada.
+                      // Incluye la caja (coordenadas del recorte) para dibujar el marco encima de la página.
                       const abrirImgs = () => {
                         const imgs = (p.fotos_comprobante || [])
-                        const items = p._items.map((x, k) => ({ titulo: x.nombre, img: imgs[k] })).filter(x => x.img)
+                        const items = p._items.map((x, k) => {
+                          let caja = null
+                          try { caja = x.nota ? JSON.parse(x.nota) : null } catch { caja = null }
+                          return { titulo: x.nombre, img: imgs[k], caja }
+                        }).filter(x => x.img)
                         if (items.length) setVerPed({ items, idx: Math.min(i, items.length - 1) })
                       }
                       return (
