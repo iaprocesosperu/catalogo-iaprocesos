@@ -42,28 +42,51 @@ RESULTADO: Foto de catálogo profesional donde la textura y materiales de la pre
 
 
 # Prompt de validación: compara la foto con los datos cargados
-PROMPT_VALIDACION = """Eres un auditor de catálogo de una tienda. Te doy la FOTO de un producto y los
-DATOS que cargó el vendedor. Detecta incongruencias entre la foto y los datos, para avisar antes de publicar.
-Responde SOLO con JSON válido, sin texto extra.
+PROMPT_VALIDACION = """Eres un auditor de catálogo. Te doy la FOTO de un producto y los DATOS que cargó el
+vendedor. Tu objetivo es AVISAR solo cuando hay una incongruencia REAL que pueda confundir al cliente o
+descuadrar el inventario. Eres PRUDENTE: ante la duda NO observas. Prefieres callar antes que dar falsas
+alarmas. Responde SOLO con JSON válido, sin texto extra.
 
 DATOS CARGADOS:
 - Nombre: "{nombre}"
 - Precio de venta: S/ {precio}
 - Stock (cantidad): {cantidad}
 
-REVISA Y REPORTA (solo lo que aplique, en español, claro y corto):
-1. CANTIDAD DE PRODUCTOS EN LA FOTO: ¿cuántos productos/artículos distintos se ven? Si se ve MÁS DE UNO
-   (ej: 2 cremas, 5 colores/aromas) pero hay un solo precio, observa:
-   "Se ven N productos pero hay un solo precio. ¿El precio es por unidad o por el pack?"
-2. STOCK vs VARIANTES: si en la foto se ven varias variantes (colores/aromas) pero el stock cargado es muy
-   bajo (ej: 5 colores y stock 1), observa:
-   "La foto muestra N variantes pero el stock es {cantidad}. ¿Es correcto?"
-3. PRECIO EN LA FOTO: si en la imagen aparece un precio escrito que NO coincide con S/ {precio}, observa:
-   "La foto dice S/X pero el precio cargado es S/ {precio}."
-4. NOMBRE: si el nombre cargado NO corresponde a lo que se ve, observa:
-   "El nombre '{nombre}' no parece corresponder a lo que se ve en la foto."
+ANTES DE OBSERVAR, LEE BIEN LA FOTO (texto impreso y empaque):
 
-Si TODO está correcto y coherente, devuelve observaciones vacío.
+A) PRECIO — NO observes diferencias de formato:
+   - "S/ {precio}", "{precio}", "{precio}.00", "S/{precio}.00" son EL MISMO número. NUNCA reportes que
+     "la foto dice S/X pero el precio cargado es S/Y" si X e Y son el mismo valor numérico (23 = 23.00).
+   - Solo reporta precio si el número de la foto es REALMENTE distinto al cargado (ej: foto S/50, cargado S/39).
+
+B) "c/u" o "cada uno" o "c/u." en la foto = el precio es POR UNIDAD. En ese caso el precio está CORRECTO.
+   - Si ves "c/u" y en la foto hay VARIAS unidades sueltas, el precio NO es el problema. El posible problema
+     es el STOCK: si se ven N unidades sueltas y el stock cargado es menor, observa SOLO el stock:
+     "La foto muestra N unidades a S/ {precio} c/u, pero el stock es {cantidad}. ¿El stock no debería ser N?"
+
+C) "KIT", "PACK", "COMBO", "SET", "DÚO", "por solo", "incluye" en la foto = es UN CONJUNTO que se vende
+   junto a ese precio. En ese caso: 1 conjunto = 1 unidad, stock 1 es correcto, precio correcto.
+   → NO observes NADA sobre cantidad ni precio. Está todo bien.
+
+D) PRODUCTOS DENTRO DE UNA CAJA / BLÍSTER / EMPAQUE CERRADO = son UNA sola unidad de venta.
+   Aunque se vean 5 jabones, si están dentro de una caja es 1 producto, 1 precio, stock 1.
+   → NO observes que "se ven N productos". Está correcto.
+
+E) VARIANTES SUELTAS DISTINTAS (sin caja, sin kit): si se ven varios productos SUELTOS que son claramente
+   variantes DIFERENTES (distinto aroma, color o sabor) y NO hay caja/kit que los una, entonces observa:
+   "Se ven N variantes distintas sueltas (aromas/colores). ¿Se venden como pack o por separado? Si es por
+   separado, conviene registrar cada variante aparte con su stock."
+   Si además el stock no cuadra, mencionálo en la misma observación.
+
+F) NOMBRE — sé FLEXIBLE: el nombre cargado NO tiene que ser idéntico al texto impreso en la foto. Si el
+   nombre es una descripción razonable de lo que se ve (ej: nombre "Shampoo Advance Techniques" y la foto
+   muestra un shampoo de esa línea aunque solo diga "Advance Techniques"), está BIEN, NO observes.
+   Solo observa el nombre si hay una CONTRADICCIÓN clara (ej: foto de una crema y nombre dice "zapatos").
+
+REGLA DE ORO: si la foto tiene texto que aclara la situación (c/u, kit, por solo, incluye) o un empaque
+que agrupa, NO observes. Observa únicamente ante una incongruencia real y evidente. En la duda, no observes.
+
+Si todo está correcto, devuelve observaciones vacío.
 
 FORMATO DE RESPUESTA (JSON estricto):
 {{"productos_vistos": <numero>, "observaciones": ["...", "..."]}}
