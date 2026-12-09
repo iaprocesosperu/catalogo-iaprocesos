@@ -196,7 +196,8 @@ export default function PlantillaP1({
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
     const preciosSet = new Set();
-    base.forEach((p) => { const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
+    // El precio del catálogo NO entra en los filtros de precio (es ficticio)
+    base.forEach((p) => { if (p.es_catalogo) return; const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
     const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
     // En "Belleza y Cuidado Personal" NO se muestra el filtro COLOR (los "colores" ahí son
     // variantes/aromas, no colores de ropa). Se detecta por el nombre de la línea seleccionada.
@@ -213,19 +214,22 @@ export default function PlantillaP1({
 
   // ─── Filtro final ───
   const filtrados = useMemo(() => {
-    return articulos.filter((p) => {
+    const res = articulos.filter((p) => {
       if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
       if (fGenero && generoDe(p) !== fGenero) return false;
       if (fTipo && tipoDe(p) !== fTipo) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
       if (fColor && p.color !== fColor) return false;
-      if (fPrecio !== '' && fPrecio != null && Number(precioProducto(p)) !== Number(fPrecio)) return false;
+      // El PRECIO del catálogo no se considera (su precio es ficticio)
+      if (fPrecio !== '' && fPrecio != null && !p.es_catalogo && Number(precioProducto(p)) !== Number(fPrecio)) return false;
       if (busqueda) {
         const t = busqueda.toLowerCase();
         if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
       }
       return true;
     });
+    // Los CATÁLOGOS salen primero
+    return res.sort((a, b) => (b.es_catalogo ? 1 : 0) - (a.es_catalogo ? 1 : 0));
   }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda]);
 
   // Destacados: los marcados de la LÍNEA activa; si no hay ninguno, los primeros 4 con foto
