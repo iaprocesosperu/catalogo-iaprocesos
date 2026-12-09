@@ -165,7 +165,7 @@ async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
 # ── Llama a GROQ (gratis, rápido y estable) para analizar imagen + prompt. ──
 # Usa el formato OpenAI (chat.completions). Reintenta si está saturado y prueba varios modelos.
 async def _groq_vision(api_key: str, prompt: str, foto_url: str):
-    modelos = ["qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]
+    modelos = ["qwen/qwen3.8-27b"]
     def payload_para(model):
         return {
             "model": model,
@@ -179,13 +179,13 @@ async def _groq_vision(api_key: str, prompt: str, foto_url: str):
     ultimo_msg = "Error Groq"
     async with httpx.AsyncClient(timeout=60) as client:
         for model in modelos:
-            for intento in range(4):
+            for intento in range(6):
                 try:
                     resp = await client.post("https://api.groq.com/openai/v1/chat/completions",
                         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                         json=payload_para(model))
                 except Exception as e:
-                    ultimo_msg = str(e); await asyncio.sleep(0.6 * (2 ** intento)); continue
+                    ultimo_msg = str(e); await asyncio.sleep(0.7 * (2 ** min(intento, 4))); continue
                 if resp.status_code == 200:
                     try:
                         return resp.json()["choices"][0]["message"]["content"]
@@ -196,8 +196,8 @@ async def _groq_vision(api_key: str, prompt: str, foto_url: str):
                 saturado = resp.status_code in (429, 500, 503) or "overload" in ultimo_msg.lower() or "rate" in ultimo_msg.lower()
                 modelo_malo = resp.status_code == 404 or "not found" in ultimo_msg.lower() or "decommission" in ultimo_msg.lower()
                 if modelo_malo: break
-                if saturado and intento < 3:
-                    await asyncio.sleep(0.6 * (2 ** intento)); continue
+                if saturado and intento < 5:
+                    await asyncio.sleep(0.7 * (2 ** min(intento, 4))); continue
                 break
     raise HTTPException(status_code=502, detail="Groq (tras reintentos): " + str(ultimo_msg))
 
