@@ -60,9 +60,22 @@ A) PRECIO — NO observes diferencias de formato:
    - Solo reporta precio si el número de la foto es REALMENTE distinto al cargado (ej: foto S/50, cargado S/39).
 
 B) "c/u" o "cada uno" o "c/u." en la foto = el precio es POR UNIDAD. En ese caso el precio está CORRECTO.
-   - Si ves "c/u" y en la foto hay VARIAS unidades sueltas, el precio NO es el problema. El posible problema
-     es el STOCK: si se ven N unidades sueltas y el stock cargado es menor, observa SOLO el stock:
-     "La foto muestra N unidades a S/ {precio} c/u, pero el stock es {cantidad}. ¿El stock no debería ser N?"
+   → NO observes nada más por esto. El "c/u" solo aclara el precio, NO el stock.
+
+   REGLA DEL STOCK (MUY IMPORTANTE): la FOTO es solo una IMAGEN DE MUESTRA del producto. El número de
+   frascos, cajas o unidades que aparezcan en la foto NO tiene NADA que ver con el stock. La dueña puede
+   tener 1, 5 o 20 unidades para vender, y la foto siempre es la misma imagen de catálogo.
+   → NUNCA deduzcas ni observes el stock contando cuántas unidades se ven en la foto.
+   → NUNCA digas "la foto muestra N unidades pero el stock es {cantidad}, ¿no debería ser N?". Eso está PROHIBIDO.
+   → El stock es correcto tal como lo cargó la dueña. No lo cuestiones por la imagen.
+   La ÚNICA excepción: si el NOMBRE o un texto impreso dice explícitamente una cantidad de venta que
+   contradice el stock de forma clara (ej: nombre "Pack x6" con stock que no tiene sentido), recién ahí
+   lo puedes mencionar — pero jamás por contar objetos en la foto.
+
+   CÓMO CONTAR (si acaso): un mismo producto apoyado sobre su BASE, PEDESTAL, SOPORTE, PLATO, o con su
+   TAPA/CAPUCHA puesta o al lado, su REFLEJO, su SOMBRA, o la MISMA caja vista de frente y de perfil, es
+   UN SOLO producto, NO varios. No cuentes la base, el pedestal, el reflejo ni la tapa como una segunda
+   unidad. Solo hay "varias unidades" si ves frascos/cajas COMPLETOS y SEPARADOS, claramente repetidos.
 
 C) "KIT", "PACK", "COMBO", "SET", "DÚO", "por solo", "incluye" en la foto = es UN CONJUNTO que se vende
    junto a ese precio. En ese caso: 1 conjunto = 1 unidad, stock 1 es correcto, precio correcto.
@@ -76,7 +89,7 @@ E) VARIANTES SUELTAS DISTINTAS (sin caja, sin kit): si se ven varios productos S
    variantes DIFERENTES (distinto aroma, color o sabor) y NO hay caja/kit que los una, entonces observa:
    "Se ven N variantes distintas sueltas (aromas/colores). ¿Se venden como pack o por separado? Si es por
    separado, conviene registrar cada variante aparte con su stock."
-   Si además el stock no cuadra, mencionálo en la misma observación.
+   (Aquí hablas solo de cómo registrar las variantes; NO cuestiones el número de stock por contar la foto.)
 
 F) NOMBRE — sé FLEXIBLE: el nombre cargado NO tiene que ser idéntico al texto impreso en la foto. Si el
    nombre es una descripción razonable de lo que se ve (ej: nombre "Shampoo Advance Techniques" y la foto
@@ -85,6 +98,8 @@ F) NOMBRE — sé FLEXIBLE: el nombre cargado NO tiene que ser idéntico al text
 
 REGLA DE ORO: si la foto tiene texto que aclara la situación (c/u, kit, por solo, incluye) o un empaque
 que agrupa, NO observes. Observa únicamente ante una incongruencia real y evidente. En la duda, no observes.
+Y recuerda SIEMPRE: el stock lo pone la dueña, la foto es solo muestra. Jamás observes el stock por contar
+unidades en la imagen.
 
 Si todo está correcto, devuelve observaciones vacío.
 

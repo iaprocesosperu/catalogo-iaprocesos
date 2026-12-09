@@ -364,6 +364,17 @@ export default function RegistrarScreen(P) {
         updated_at: new Date().toISOString()
       }
 
+      // Si se edita algo que afecta la revisión de la IA (nombre, precio, stock o la foto),
+      // se BORRA el check de "ya revisado" para que vuelva a aparecer pendiente de validar.
+      if (ep) {
+        const cambioRelevante =
+          (ep.nombre || '') !== (data.nombre || '') ||
+          Number(ep.precio_venta) !== Number(data.precio_venta) ||
+          Number(ep.cantidad) !== Number(data.cantidad) ||
+          (ep.foto_url || '') !== (data.foto_url || '')
+        if (cambioRelevante) data.validacion_ia = null
+      }
+
       let prodId = ep?.id
       if (ep) {
         const { error } = await supabase.from('productos').update(data).eq('id', ep.id)
