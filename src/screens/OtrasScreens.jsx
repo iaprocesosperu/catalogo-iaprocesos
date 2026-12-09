@@ -49,6 +49,7 @@ export function ConfigIAScr(P) {
   const { tit, setScr, emp, eid, notify, loadAll } = P
   const [prov, setProv] = useState(emp?.proveedor_ia || 'openai')
   const [geminiKey, setGeminiKey] = useState(emp?.api_gemini_key || '')
+  const [groqKey, setGroqKey] = useState(emp?.api_groq_key || '')
   const [guardando, setGuardando] = useState(false)
 
   const guardar = async () => {
@@ -56,7 +57,8 @@ export function ConfigIAScr(P) {
     try {
       await supabase.from('empresas').update({
         proveedor_ia: prov,
-        api_gemini_key: geminiKey || null
+        api_gemini_key: geminiKey || null,
+        api_groq_key: groqKey || null
       }).eq('id', eid)
       notify('✅ Configuración de IA guardada')
       await loadAll?.()
@@ -88,8 +90,21 @@ export function ConfigIAScr(P) {
           Elige qué motor usa el sistema para analizar fotos (validar productos, leer catálogos). Puedes cambiarlo cuando quieras.
         </p>
 
+        <Opcion id="groq" titulo="Groq (recomendado)" desc="Gratis, muy rápido y estable (500 mil tokens/día). La mejor opción gratuita." costo="Gratis ✓" color="#f55036" />
+        <Opcion id="gemini" titulo="Google Gemini" desc="Gratis también, pero a veces se satura. Útil como respaldo." costo="Gratis ✓" color="#4285f4" />
         <Opcion id="openai" titulo="OpenAI (GPT)" desc="Potente y preciso. Lo usas para tus cosas personales." costo="De pago 💳" color="#10a37f" />
-        <Opcion id="gemini" titulo="Google Gemini" desc="Capa gratuita generosa (1,500 análisis/día). Ideal para ideas a futuro." costo="Gratis ✓" color="#4285f4" />
+
+        {prov === 'groq' && (
+          <div style={{ marginTop: 6, background: '#fff5f3', border: '1px solid #ffd9d0', borderRadius: 12, padding: 14 }}>
+            <p style={{ fontSize: 12, fontWeight: 700, margin: '0 0 6px', color: '#f55036' }}>Clave de Groq (gratis)</p>
+            <input value={groqKey} onChange={e => setGroqKey(e.target.value)} type="password"
+              placeholder="Pega aquí tu API key de Groq (empieza con gsk_...)"
+              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #ffd0c6', fontSize: 13, boxSizing: 'border-box' }} />
+            <p style={{ fontSize: 11, color: G.muted, margin: '8px 0 0', lineHeight: 1.5 }}>
+              ¿No tienes clave? Entra a <strong>console.groq.com/keys</strong>, crea una cuenta gratis (sin tarjeta), dale a "Create API Key", cópiala y pégala aquí. Es gratis.
+            </p>
+          </div>
+        )}
 
         {prov === 'gemini' && (
           <div style={{ marginTop: 6, background: '#f5f8ff', border: '1px solid #d4e3ff', borderRadius: 12, padding: 14 }}>
@@ -103,15 +118,15 @@ export function ConfigIAScr(P) {
           </div>
         )}
 
-        <div style={{ marginTop: 16, background: prov === 'openai' ? '#e7f7f1' : '#eef3ff', borderRadius: 10, padding: 12 }}>
+        <div style={{ marginTop: 16, background: prov === 'openai' ? '#e7f7f1' : (prov === 'groq' ? '#fff0ec' : '#eef3ff'), borderRadius: 10, padding: 12 }}>
           <p style={{ fontSize: 12, margin: 0, color: G.text }}>
-            <strong>Estás trabajando con {prov === 'openai' ? 'OpenAI' : 'Google Gemini'}.</strong>{' '}
-            {prov === 'openai' ? 'Cada análisis consume de tu cuenta de OpenAI (centavos).' : 'Los análisis son gratuitos dentro del límite diario de Gemini.'}
+            <strong>Estás trabajando con {prov === 'openai' ? 'OpenAI' : (prov === 'groq' ? 'Groq' : 'Google Gemini')}.</strong>{' '}
+            {prov === 'openai' ? 'Cada análisis consume de tu cuenta de OpenAI (centavos).' : 'Los análisis son gratuitos dentro del límite diario.'}
           </p>
         </div>
 
-        <button onClick={guardar} disabled={guardando || (prov === 'gemini' && !geminiKey.trim())}
-          style={{ width: '100%', marginTop: 16, padding: 14, borderRadius: 12, border: 'none', background: (guardando || (prov === 'gemini' && !geminiKey.trim())) ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>
+        <button onClick={guardar} disabled={guardando || (prov === 'gemini' && !geminiKey.trim()) || (prov === 'groq' && !groqKey.trim())}
+          style={{ width: '100%', marginTop: 16, padding: 14, borderRadius: 12, border: 'none', background: (guardando || (prov === 'gemini' && !geminiKey.trim()) || (prov === 'groq' && !groqKey.trim())) ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>
           {guardando ? 'Guardando…' : 'Guardar configuración'}
         </button>
       </div>

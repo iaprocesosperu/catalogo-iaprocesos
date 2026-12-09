@@ -114,7 +114,8 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
       precio_venta: Number(precio_venta) || 0,
       cantidad: Number(cantidad) || 0,
       proveedor,
-      gemini_key: proveedor === 'gemini' ? (emp?.api_gemini_key || '') : ''
+      gemini_key: proveedor === 'gemini' ? (emp?.api_gemini_key || '') : '',
+      groq_key: proveedor === 'groq' ? (emp?.api_groq_key || '') : ''
     })
   })
   if (!resp.ok) {
