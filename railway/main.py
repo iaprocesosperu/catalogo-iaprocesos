@@ -165,7 +165,7 @@ async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
 # ── Llama a GROQ (gratis, rápido y estable) para analizar imagen + prompt. ──
 # Usa el formato OpenAI (chat.completions). Reintenta si está saturado y prueba varios modelos.
 async def _groq_vision(api_key: str, prompt: str, foto_url: str):
-    modelos = ["meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct"]
+    modelos = ["qwen/qwen3.8-27b", "qwen/qwen3.6-27b"]
     def payload_para(model):
         return {
             "model": model,
