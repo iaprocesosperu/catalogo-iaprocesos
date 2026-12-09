@@ -1,5 +1,49 @@
 import { subirFoto } from './supabase'
 
+// ── PDF → imágenes de páginas (carga pdf.js dinámicamente desde CDN) ──
+let _pdfjsPromise = null
+function cargarPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib)
+  if (_pdfjsPromise) return _pdfjsPromise
+  _pdfjsPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'
+    s.onload = () => {
+      try {
+        const lib = window.pdfjsLib
+        lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+        resolve(lib)
+      } catch (e) { reject(e) }
+    }
+    s.onerror = () => reject(new Error('No se pudo cargar pdf.js'))
+    document.head.appendChild(s)
+  })
+  return _pdfjsPromise
+}
+
+// Convierte un PDF (File/Blob) en un array de blobs JPEG, uno por página.
+// onProgress({hecha, total}) para mostrar avance. escala controla la resolución.
+export async function pdfAImagenes(fileOrBlob, onProgress, escala = 1.6) {
+  const pdfjsLib = await cargarPdfJs()
+  const buf = await fileOrBlob.arrayBuffer()
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise
+  const total = pdf.numPages
+  const paginas = []
+  for (let n = 1; n <= total; n++) {
+    const page = await pdf.getPage(n)
+    const viewport = page.getViewport({ scale: escala })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.floor(viewport.width)
+    canvas.height = Math.floor(viewport.height)
+    const ctx = canvas.getContext('2d')
+    await page.render({ canvasContext: ctx, viewport }).promise
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82))
+    paginas.push(blob)
+    if (onProgress) onProgress({ hecha: n, total })
+  }
+  return paginas
+}
+
 export function blobToBase64(b) {
   return new Promise(r => {
     const rd = new FileReader()
