@@ -121,7 +121,7 @@ async def _img_url_a_b64(url: str):
 # ── Llama a GEMINI (gratis) para analizar una imagen + prompt. Devuelve el texto. ──
 async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
     b64, mime = await _img_url_a_b64(foto_url)
-    model = "gemini-2.0-flash"
+    model = "gemini-flash-latest"
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {
         "contents": [{"parts": [
