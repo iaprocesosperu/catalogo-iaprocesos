@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header
+from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 import imagehash
@@ -39,6 +39,35 @@ LIMPIEZA — MUY IMPORTANTE: Elimina ÚNICAMENTE las etiquetas externas de preci
 ETIQUETAS DE MARCA — CRÍTICO: NO toques, NO muevas, NO cambies el color ni el diseño de ninguna etiqueta cosida en la prenda. Deben aparecer exactamente igual que en la foto original — mismo color, mismo tamaño, misma posición. PROHIBIDO INVENTAR TEXTO: Si en la foto original el texto de la etiqueta no se lee claramente (aparece borroso, como sombra o manchas), déjalo exactamente así — como sombra indistinta. NO escribas, NO generes, NO inventes ningún texto, marca, nombre o letra que no sea perfectamente legible en la foto original.
 
 RESULTADO: Foto de catálogo profesional donde la textura y materiales de la prenda sean el protagonista."""
+
+
+# Prompt de validación: compara la foto con los datos cargados
+PROMPT_VALIDACION = """Eres un auditor de catálogo de una tienda. Te doy la FOTO de un producto y los
+DATOS que cargó el vendedor. Detecta incongruencias entre la foto y los datos, para avisar antes de publicar.
+Responde SOLO con JSON válido, sin texto extra.
+
+DATOS CARGADOS:
+- Nombre: "{nombre}"
+- Precio de venta: S/ {precio}
+- Stock (cantidad): {cantidad}
+
+REVISA Y REPORTA (solo lo que aplique, en español, claro y corto):
+1. CANTIDAD DE PRODUCTOS EN LA FOTO: ¿cuántos productos/artículos distintos se ven? Si se ve MÁS DE UNO
+   (ej: 2 cremas, 5 colores/aromas) pero hay un solo precio, observa:
+   "Se ven N productos pero hay un solo precio. ¿El precio es por unidad o por el pack?"
+2. STOCK vs VARIANTES: si en la foto se ven varias variantes (colores/aromas) pero el stock cargado es muy
+   bajo (ej: 5 colores y stock 1), observa:
+   "La foto muestra N variantes pero el stock es {cantidad}. ¿Es correcto?"
+3. PRECIO EN LA FOTO: si en la imagen aparece un precio escrito que NO coincide con S/ {precio}, observa:
+   "La foto dice S/X pero el precio cargado es S/ {precio}."
+4. NOMBRE: si el nombre cargado NO corresponde a lo que se ve, observa:
+   "El nombre '{nombre}' no parece corresponder a lo que se ve en la foto."
+
+Si TODO está correcto y coherente, devuelve observaciones vacío.
+
+FORMATO DE RESPUESTA (JSON estricto):
+{{"productos_vistos": <numero>, "observaciones": ["...", "..."]}}
+"""
 
 
 def comprimir_imagen(data: bytes, max_px: int = 1024) -> bytes:
@@ -85,6 +114,62 @@ async def mejorar_foto(imagen: UploadFile = File(...), empresa_id: str = Header(
         raise HTTPException(status_code=502, detail="Sin imagen en respuesta")
     u["count"] += 1
     return {"imagen_b64": b64, "formato": "image/png", "uso_hoy": u["count"], "restantes_hoy": LIMITE_DIARIO - u["count"]}
+
+
+# ── VALIDAR PRODUCTO (foto vs nombre/precio/stock) ──
+@app.post("/validar-producto")
+async def validar_producto(request: Request, empresa_id: str = Header(default="default")):
+    if not OPENAI_API_KEY:
+        raise HTTPException(status_code=500, detail="API key no configurada")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="JSON inválido")
+
+    foto_url = body.get("foto_url")
+    nombre = (body.get("nombre") or "").strip()
+    precio = body.get("precio_venta") or 0
+    cantidad = body.get("cantidad") or 0
+    if not foto_url:
+        raise HTTPException(status_code=400, detail="Falta foto_url")
+
+    prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
+    payload = {
+        "model": "gpt-4o-mini",
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": foto_url}},
+                ],
+            }
+        ],
+        "max_tokens": 400,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    async with httpx.AsyncClient(timeout=60) as client:
+        resp = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"},
+            json=payload,
+        )
+    if resp.status_code != 200:
+        try: msg = resp.json().get("error", {}).get("message", "Error OpenAI")
+        except Exception: msg = resp.text
+        raise HTTPException(status_code=502, detail=msg)
+
+    try:
+        contenido = resp.json()["choices"][0]["message"]["content"]
+        data = json.loads(contenido)
+        observaciones = data.get("observaciones", [])
+        if not isinstance(observaciones, list):
+            observaciones = []
+        observaciones = [str(o).strip() for o in observaciones if str(o).strip()]
+        return {"observaciones": observaciones, "productos_vistos": data.get("productos_vistos")}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA: {str(e)}")
 
 
 # ── CALCULAR HASH (para búsqueda visual) ──

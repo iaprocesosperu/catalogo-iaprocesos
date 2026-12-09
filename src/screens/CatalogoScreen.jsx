@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { supabase, subirFoto, comprimirImagen } from '../supabase'
 import { G } from '../constants'
-import { downloadPhoto, exportCSV, detectColor } from '../helpers'
+import { downloadPhoto, exportCSV, detectColor, validarProductoIA } from '../helpers'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
 
@@ -557,8 +557,11 @@ export default function CatalogoScreen(P) {
   )
   // Precios distintos presentes en lo filtrado (para las pastillas)
   const preciosDisp = [...new Set(flBase.map(p => Number(p.precio_venta)).filter(v => !isNaN(v)))].sort((a, b) => a - b)
-  // Filtro final: aplica también el precio exacto elegido
-  const fl = flBase.filter(p => !fPrecio || Number(p.precio_venta) === Number(fPrecio))
+  // Filtro final: aplica también el precio exacto elegido y, si está activo, solo los observados por IA
+  const fl = flBase.filter(p =>
+    (!fPrecio || Number(p.precio_venta) === Number(fPrecio)) &&
+    (!soloObservados || p.validacion_ia?.estado === 'observado')
+  )
 
   // ── Selección múltiple + ZIP fotos ──
   const [modoSel, setModoSel] = useState(false)
@@ -568,6 +571,9 @@ export default function CatalogoScreen(P) {
   const [trabajando, setTrabajando] = useState('')
   const [pideTipo, setPideTipo] = useState(false)
   const fileZipRef = useRef(null)
+  // ── Validar registros (IA) ──
+  const [valProgreso, setValProgreso] = useState(null) // {hecho, total, obs} o null
+  const [soloObservados, setSoloObservados] = useState(false)
 
   const toggleSel = (id) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const selTodos = () => setSel(fl.map(p => p.id))
@@ -617,6 +623,39 @@ export default function CatalogoScreen(P) {
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
+  // ── VALIDAR REGISTROS: la IA revisa foto vs nombre/precio/stock de cada seleccionado ──
+  const validarSel = async () => {
+    if (!sel.length) return
+    const items = prods.filter(p => sel.includes(p.id) && p.foto_url)
+    if (!items.length) { notify('Los seleccionados no tienen foto para validar', 'error'); return }
+    setValProgreso({ hecho: 0, total: items.length, obs: 0 })
+    let obsCount = 0
+    for (let i = 0; i < items.length; i++) {
+      const p = items[i]
+      try {
+        const r = await validarProductoIA(
+          { fotoUrl: p.foto_url, nombre: p.nombre, precio_venta: p.precio_venta, cantidad: p.cantidad },
+          eid
+        )
+        const payload = { estado: r.estado, observaciones: r.observaciones, validado_at: new Date().toISOString() }
+        await supabase.from('productos').update({ validacion_ia: payload }).eq('id', p.id)
+        if (r.estado === 'observado') obsCount++
+      } catch (e) {
+        // Si falla una, la marca como error pero sigue con las demás
+        await supabase.from('productos').update({
+          validacion_ia: { estado: 'observado', observaciones: ['No se pudo validar: ' + e.message], validado_at: new Date().toISOString() }
+        }).eq('id', p.id)
+        obsCount++
+      }
+      setValProgreso({ hecho: i + 1, total: items.length, obs: obsCount })
+    }
+    notify(`✅ ${items.length} validados · ${obsCount} con observaciones`)
+    setValProgreso(null)
+    limpiarSel()
+    await loadAll()
+    if (obsCount > 0) setSoloObservados(true) // muestra directo los observados
+  }
+
   // Marcar/desmarcar "destacado" en bloque (para la sección destacados de la web)
   const destacarSel = async (valor) => {
     if (!sel.length) return
@@ -994,6 +1033,7 @@ export default function CatalogoScreen(P) {
           <button onClick={() => setVerOcultos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verOcultos ? '#374151' : 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verOcultos ? '👁️‍🗨️ Viendo ocultos' : 'Ver ocultos'}</button>
           <button onClick={() => setVerGenericos(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verGenericos ? '#fff' : 'rgba(255,255,255,0.2)', color: verGenericos ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verGenericos ? '⚡ Solo genéricos' : 'Genéricos'}</button>
           <button onClick={() => setVerDestacados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: verDestacados ? '#fff' : 'rgba(255,255,255,0.2)', color: verDestacados ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{verDestacados ? '⭐ Solo destacados' : '⭐ Destacados'}</button>
+          <button onClick={() => setSoloObservados(v => !v)} style={{ padding: '8px 10px', borderRadius: 10, border: 'none', background: soloObservados ? '#7c3aed' : 'rgba(255,255,255,0.2)', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{soloObservados ? '🔍 Solo observados' : '🔍 Observados'}</button>
           <select value={fGrupo} onChange={e => {
             if (e.target.value === '__nuevo') { const n = prompt('Nombre del nuevo grupo:'); if (n) crearGrupo(n); return }
             setFGrupo(e.target.value)
@@ -1069,6 +1109,8 @@ export default function CatalogoScreen(P) {
                 style={{ cursor: 'pointer', position: 'relative' }}>
                 {modoSel && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, width: 26, height: 26, borderRadius: 13, background: sel.includes(p.id) ? G.gold : 'rgba(255,255,255,0.85)', border: '2px solid ' + (sel.includes(p.id) ? G.gold : '#fff'), display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 800 }}>{sel.includes(p.id) ? '✓' : ''}</div>}
                 {p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#374151', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>👁️‍🗨️ Oculto</div>}
+                {p.validacion_ia?.estado === 'observado' && !p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#dc2626', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>⚠️ Observado</div>}
+                {p.validacion_ia?.estado === 'ok' && !p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#059669', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>✓ Validado</div>}
                 {(grupoMap[p.id] || []).length > 0 && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: G.gold, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>🏷️ {(grupoMap[p.id] || []).length === 1 ? nombreGrupo(grupoMap[p.id][0]).slice(0, 10) : (grupoMap[p.id] || []).length + ' grupos'}</div>}
                 {p.foto_url
                   ? <img src={p.foto_url} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, objectFit: 'contain', background: '#faf7f8' }} />
@@ -1084,6 +1126,13 @@ export default function CatalogoScreen(P) {
                 <p style={{ fontSize: 11, fontWeight: 600, margin: '3px 0 1px', color: G.text, lineHeight: 1.2 }}>{p.nombre}</p>
                 <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>Stock: {p.cantidad} {p.color ? '• ' + p.color : ''}</p>
                 {vista !== 'pequeno' && p.secciones?.nombre && <p style={{ fontSize: 8, color: G.goldDk, margin: '1px 0 0', fontWeight: 600 }}>🗂️ {p.secciones.nombre}</p>}
+                {p.validacion_ia?.estado === 'observado' && (p.validacion_ia.observaciones || []).length > 0 && (
+                  <div style={{ marginTop: 4, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6, padding: '4px 6px' }}>
+                    {(p.validacion_ia.observaciones || []).map((o, i) => (
+                      <p key={i} style={{ fontSize: 9, color: '#b91c1c', margin: i ? '2px 0 0' : 0, lineHeight: 1.25 }}>• {o}</p>
+                    ))}
+                  </div>
+                )}
                 {vista === 'pequeno' ? (
                 <div style={{ display: 'flex', gap: 3, marginTop: 5 }}>
                   <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ flex: 1, padding: 4, borderRadius: 5, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
@@ -1123,6 +1172,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => destacarSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>☆ Quitar destacado</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
+            <button onClick={validarSel} disabled={!!valProgreso} style={{ padding: 11, borderRadius: 10, border: 'none', background: valProgreso ? '#9ca3af' : '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: valProgreso ? 'default' : 'pointer', gridColumn: '1 / -1' }}>{valProgreso ? `🔍 Validando ${valProgreso.hecho}/${valProgreso.total}…` : '🔍 Validar registros'}</button>
             <button onClick={() => webSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#1f7ae0', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🌐 Habilitar web</button>
             <button onClick={() => webSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid #1f7ae0', background: '#fff', color: '#1f7ae0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🚫 Quitar de web</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
