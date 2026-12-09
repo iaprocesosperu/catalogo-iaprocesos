@@ -91,7 +91,7 @@ E) VARIANTES SUELTAS DISTINTAS (sin caja, sin kit): si se ven varios productos S
    separado, conviene registrar cada variante aparte con su stock."
    (Aquí hablas solo de cómo registrar las variantes; NO cuestiones el número de stock por contar la foto.)
    ADEMÁS: en ese caso llena el campo "variantes" con cada una (nombre + un color sugerido en hex), ej:
-   [{"nombre":"Castaña","color":"#8B5A2B"},{"nombre":"Maracuyá","color":"#F2B705"}]. Si no hay variantes
+   [{{"nombre":"Castaña","color":"#8B5A2B"}},{{"nombre":"Maracuyá","color":"#F2B705"}}]. Si no hay variantes
    sueltas distintas, deja "variantes" vacío [].
 
 F) NOMBRE — sé FLEXIBLE: el nombre cargado NO tiene que ser idéntico al texto impreso en la foto. Si el
