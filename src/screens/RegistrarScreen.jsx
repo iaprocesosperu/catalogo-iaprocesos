@@ -254,6 +254,13 @@ export default function RegistrarScreen(P) {
     setPaginasExist(prev => prev.filter(p => p.id !== pag.id))
     notify('Página quitada')
   }
+  // Marcar/desmarcar una página como oferta (desde los cuadritos)
+  const toggleOfertaPag = async (pag) => {
+    const nuevo = !pag.es_oferta
+    await supabase.from('catalogo_paginas').update({ es_oferta: nuevo }).eq('id', pag.id)
+    setPaginasExist(prev => prev.map(p => p.id === pag.id ? { ...p, es_oferta: nuevo } : p))
+    notify(nuevo ? '🏷️ Página marcada como oferta' : 'Quitada de ofertas')
+  }
 
   const crearCatRapido = async () => {
     if (!newCatName.trim()) return
@@ -892,9 +899,10 @@ export default function RegistrarScreen(P) {
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
                     {paginasExist.map(pag => (
                       <div key={'e' + pag.id} style={{ position: 'relative' }}>
-                        <img src={pag.url} alt="" style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 6, border: '1px solid ' + G.border }} />
+                        <img src={pag.url} alt="" style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 6, border: pag.es_oferta ? '2px solid #f59e0b' : '1px solid ' + G.border }} />
                         <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 9, padding: '1px 5px', borderRadius: 4 }}>{pag.numero}</span>
                         <button type="button" onClick={() => quitarPaginaExist(pag)} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 11, cursor: 'pointer', lineHeight: 1 }}>×</button>
+                        <button type="button" onClick={() => toggleOfertaPag(pag)} title={pag.es_oferta ? 'Quitar de ofertas' : 'Marcar como oferta'} style={{ position: 'absolute', bottom: 2, right: 2, padding: '2px 6px', borderRadius: 6, border: 'none', background: pag.es_oferta ? '#f59e0b' : 'rgba(255,255,255,.85)', color: pag.es_oferta ? '#fff' : '#f59e0b', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}>{pag.es_oferta ? '🏷️✓' : '🏷️'}</button>
                       </div>
                     ))}
                     {paginasCat.map((pag, i) => (

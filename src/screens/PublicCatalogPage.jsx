@@ -195,12 +195,18 @@ export default function PublicCatalogPage({ onIntranet }) {
         total_pedido: 0,
         consignante_id: (catProd?.origenes?.es_consignante ? catProd?.origen_id : null) || null
       }).select().single()
-      // 2) Guardar cada marca como item del pedido (si la tabla existe)
+      // 2) Guardar cada marca como item del pedido (con la imagen recortada si existe)
       if (ped && !error) {
+        // las imágenes recortadas subidas van en la nota del pedido y en los items
+        const fotos = marcas.map(m => m.recorte_subido).filter(Boolean)
+        if (fotos.length) {
+          await supabase.from('pedidos').update({ fotos_comprobante: fotos }).eq('id', ped.id).then(() => {}).catch(() => {})
+        }
         for (const m of marcas) {
           await supabase.from('pedido_items').insert({
             pedido_id: ped.id, producto_id: null,
-            codigo: 'CAT-' + m.pagina_numero, nombre: `Pág ${m.pagina_numero}: ${m.nota}`,
+            codigo: 'CAT-' + m.pagina_numero,
+            nombre: `Pág ${m.pagina_numero}: ${m.nota}` + (m.recorte_subido ? ' [img]' : ''),
             cantidad: 1, precio_venta: Number(m.precio) || 0, subtotal: Number(m.precio) || 0
           }).then(() => {}).catch(() => {})
         }
