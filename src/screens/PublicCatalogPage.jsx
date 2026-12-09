@@ -171,20 +171,55 @@ export default function PublicCatalogPage({ onIntranet }) {
     if (og?.es_consignante && og?.whatsapp) return og.whatsapp // es de un tercero con whatsapp propio
     return config?.whatsapp || '' // la tienda
   }
-  const consultarCatalogo = (marcas, paginasMarcadas) => {
-    const num = whatsappDeConsulta(catalogoAbierto)
-    if (!num) { alert('No hay un número de contacto configurado.'); return }
+  // Enviar a la consultora: CREA el Pedido de catálogo (queda registrado) Y abre WhatsApp.
+  // Recibe los datos del cliente (nombre, teléfono) desde el visor.
+  const enviarAConsultora = async (marcas, paginasMarcadas, cliente) => {
+    const catProd = catalogoAbierto
+    const num = whatsappDeConsulta(catProd)
     const lineas = marcas.map((m, i) => {
       const pr = m.precio ? ` (aprox S/${m.precio})` : ''
       return `${i + 1}. Pág ${m.pagina_numero}: ${m.nota}${pr}`
     }).join('\n')
-    const texto =
-      `¡Hola! Consulto por el catálogo *${catalogoAbierto?.nombre || ''}*:\n\n` +
-      `${lineas}\n\n` +
-      `Páginas: ${paginasMarcadas.join(', ')}\n` +
-      `¿Me confirmas precios y disponibilidad? Gracias 🙏`
-    const url = `https://wa.me/51${String(num).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
-    window.open(url, '_blank')
+
+    // 1) Crear el Pedido de catálogo (estado Pendiente, sin precio) para que la consultora lo vea
+    try {
+      const empresaId = config?.empresa_id || config?.empresas?.id || catProd?.empresa_id
+      const { data: ped, error } = await supabase.from('pedidos').insert({
+        empresa_id: empresaId,
+        tipo_pedido: 'catalogo',
+        estado: 'pendiente',
+        nombre_cliente: cliente?.nombre || null,
+        telefono_cliente: cliente?.telefono || null,
+        nombre_producto: catProd?.nombre || 'Catálogo',
+        nota: 'Consulta de catálogo · Págs ' + paginasMarcadas.join(', ') + '\n' + lineas,
+        total_pedido: 0,
+        consignante_id: (catProd?.origenes?.es_consignante ? catProd?.origen_id : null) || null
+      }).select().single()
+      // 2) Guardar cada marca como item del pedido (si la tabla existe)
+      if (ped && !error) {
+        for (const m of marcas) {
+          await supabase.from('pedido_items').insert({
+            pedido_id: ped.id, producto_id: null,
+            codigo: 'CAT-' + m.pagina_numero, nombre: `Pág ${m.pagina_numero}: ${m.nota}`,
+            cantidad: 1, precio_venta: Number(m.precio) || 0, subtotal: Number(m.precio) || 0
+          }).then(() => {}).catch(() => {})
+        }
+      }
+    } catch (e) { /* si falla el guardado, igual mandamos el WhatsApp */ }
+
+    // 3) Abrir WhatsApp hacia la consultora con el resumen + datos del cliente
+    if (num) {
+      const texto =
+        `¡Hola! Consulta del catálogo *${catProd?.nombre || ''}*:\n\n` +
+        `${lineas}\n\n` +
+        `Páginas: ${paginasMarcadas.join(', ')}\n\n` +
+        `👤 ${cliente?.nombre || ''} · 📞 ${cliente?.telefono || ''}\n` +
+        `¿Me confirmas precios y disponibilidad? Gracias 🙏`
+      const url = `https://wa.me/51${String(num).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
+      window.open(url, '_blank')
+    } else {
+      alert('¡Listo! Tu consulta fue enviada. La consultora te contactará pronto.')
+    }
     setCatalogoAbierto(null)
   }
 
@@ -210,7 +245,7 @@ export default function PublicCatalogPage({ onIntranet }) {
     <CatalogoVisor producto={catalogoAbierto} color={C}
       onCerrar={() => setCatalogoAbierto(null)}
       onMarcar={agregarMarca} onQuitar={quitarMarca} enCarrito={marcaEnCarrito}
-      onConsultar={consultarCatalogo} />
+      onEnviar={enviarAConsultora} />
   ) : null
 
   if (verCarrito) return (
@@ -378,6 +413,16 @@ export default function PublicCatalogPage({ onIntranet }) {
           <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="Buscar producto..."
             style={{ padding: '10px 16px', borderRadius: 30, border: '1px solid #E0E0E0', fontSize: 14, width: 220, outline: 'none' }} />
         </div>
+
+        {/* Filtro por marca */}
+        {marcasDisp.length > 0 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
+            <button onClick={() => setFMarca('')} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (fMarca === '' ? C : '#E0E0E0'), background: fMarca === '' ? C : '#fff', color: fMarca === '' ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Todas las marcas</button>
+            {marcasDisp.map(m => (
+              <button key={m} onClick={() => setFMarca(m === fMarca ? '' : m)} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (m === fMarca ? C : '#E0E0E0'), background: m === fMarca ? C : '#fff', color: m === fMarca ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
+            ))}
+          </div>
+        )}
 
         {fl.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 60, color: '#999' }}>

@@ -12,7 +12,7 @@ import { supabase } from '../supabase'
 //   color      : color primario
 //   modoAdmin  : bool  → permite marcar páginas como oferta (solo la dueña)
 //   onConsultar: (marcas, paginasMarcadas) => void  → arma y envía la consulta
-export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, color = '#7c3aed', modoAdmin = false, onConsultar }) {
+export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, color = '#7c3aed', modoAdmin = false, onEnviar }) {
   const [paginas, setPaginas] = useState([])
   const [cargando, setCargando] = useState(true)
   const [idx, setIdx] = useState(0)
@@ -22,6 +22,11 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
   const [precioTmp, setPrecioTmp] = useState('')
   const [irA, setIrA] = useState('')          // input "ir a página N"
   const [verOfertas, setVerOfertas] = useState(false) // mostrar solo índice de ofertas
+  const [verMarcas, setVerMarcas] = useState(false)   // panel "mis marcas"
+  const [enviarOpen, setEnviarOpen] = useState(false) // modal enviar a la consultora
+  const [cliNombre, setCliNombre] = useState('')
+  const [cliTel, setCliTel] = useState('')
+  const [enviando, setEnviando] = useState(false)
   const imgRef = useRef(null)
 
   useEffect(() => {
@@ -156,14 +161,68 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
         </div>
       )}
 
-      {/* Barra de consulta (solo cliente, cuando hay marcas) */}
-      {!modoAdmin && marcas.length > 0 && onConsultar && (
-        <div style={{ background: '#fff', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 -2px 10px rgba(0,0,0,.3)' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: '#333' }}>{marcas.length} producto(s) · pág {paginasMarcadas.join(', ')}</p>
-            <p style={{ margin: 0, fontSize: 11, color: '#777' }}>Mándale tu consulta al vendedor</p>
+      {/* Barra de acción (solo cliente, cuando hay marcas) */}
+      {!modoAdmin && marcas.length > 0 && onEnviar && (
+        <div style={{ background: '#fff', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 -2px 10px rgba(0,0,0,.3)' }}>
+          <button onClick={() => setVerMarcas(true)} style={{ padding: '11px 14px', borderRadius: 10, border: '1px solid ' + color, background: '#fff', color, fontSize: 13, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>📋 Mis marcas ({marcas.length})</button>
+          <button onClick={() => setEnviarOpen(true)} style={{ flex: 1, padding: '11px 16px', borderRadius: 10, border: 'none', background: '#25D366', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>📨 Enviar a la Consultora</button>
+        </div>
+      )}
+
+      {/* Panel: mis marcas (lista para revisar/quitar) */}
+      {verMarcas && (
+        <div onClick={() => setVerMarcas(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 2100, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '16px 16px 0 0', width: '100%', maxWidth: 480, maxHeight: '70vh', overflowY: 'auto', padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <p style={{ margin: 0, fontWeight: 800, fontSize: 16 }}>📋 Lo que marcaste ({marcas.length})</p>
+              <button onClick={() => setVerMarcas(false)} style={{ background: '#eee', border: 'none', borderRadius: 8, width: 30, height: 30, fontSize: 16, cursor: 'pointer' }}>×</button>
+            </div>
+            {marcas.length === 0 ? <p style={{ color: '#999', textAlign: 'center', padding: 20 }}>No marcaste nada aún.</p> : marcas.map(m => (
+              <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid #eee' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>Pág {m.pagina_numero}: {m.nota}</p>
+                  {m.precio > 0 && <p style={{ margin: 0, fontSize: 11, color: '#777' }}>aprox S/{m.precio}</p>}
+                </div>
+                <button onClick={() => { quitarMarca(m.id); if (marcas.length === 1) setVerMarcas(false) }} style={{ padding: '5px 10px', borderRadius: 7, border: 'none', background: '#fee2e2', color: '#b91c1c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Quitar</button>
+              </div>
+            ))}
+            <button onClick={() => { setVerMarcas(false); setEnviarOpen(true) }} disabled={!marcas.length} style={{ width: '100%', marginTop: 14, padding: 13, borderRadius: 10, border: 'none', background: marcas.length ? '#25D366' : '#ccc', color: '#fff', fontSize: 14, fontWeight: 800, cursor: marcas.length ? 'pointer' : 'default' }}>📨 Enviar a la Consultora</button>
           </div>
-          <button onClick={() => onConsultar(marcas, paginasMarcadas)} style={{ padding: '11px 16px', borderRadius: 10, border: 'none', background: '#25D366', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>💬 Consultar</button>
+        </div>
+      )}
+
+      {/* Modal: enviar a la consultora (resumen + datos) */}
+      {enviarOpen && (
+        <div onClick={() => !enviando && setEnviarOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 2100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 400, maxHeight: '90vh', overflowY: 'auto' }}>
+            <div style={{ background: '#25D366', padding: '14px 16px', borderRadius: '16px 16px 0 0' }}>
+              <p style={{ color: '#fff', fontSize: 15, fontWeight: 800, margin: 0 }}>📨 Enviar a la Consultora</p>
+            </div>
+            <div style={{ padding: 18 }}>
+              <p style={{ fontSize: 12, color: '#555', margin: '0 0 10px' }}>Esto le enviarás para que te contacte:</p>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, marginBottom: 14, maxHeight: 160, overflowY: 'auto' }}>
+                {marcas.map((m, i) => (
+                  <p key={m.id} style={{ fontSize: 12, margin: i ? '4px 0 0' : 0, color: '#333' }}>• Pág {m.pagina_numero}: {m.nota}{m.precio > 0 ? ` (aprox S/${m.precio})` : ''}</p>
+                ))}
+              </div>
+              <label style={{ fontSize: 11, color: '#777' }}>Tu nombre *</label>
+              <input value={cliNombre} onChange={e => setCliNombre(e.target.value)} placeholder="Nombre y apellido" style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
+              <label style={{ fontSize: 11, color: '#777' }}>Tu teléfono *</label>
+              <input value={cliTel} onChange={e => setCliTel(e.target.value.replace(/[^0-9]/g, ''))} type="tel" inputMode="numeric" placeholder="Para que te contacte" style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box', marginBottom: 14 }} />
+              <button
+                onClick={async () => {
+                  if (!cliNombre.trim() || !cliTel.trim()) { alert('Pon tu nombre y teléfono'); return }
+                  setEnviando(true)
+                  try { await onEnviar(marcas, paginasMarcadas, { nombre: cliNombre.trim(), telefono: cliTel.trim() }) }
+                  finally { setEnviando(false) }
+                }}
+                disabled={enviando}
+                style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: enviando ? '#86efac' : '#25D366', color: '#fff', fontSize: 15, fontWeight: 800, cursor: enviando ? 'default' : 'pointer' }}>
+                {enviando ? '⏳ Enviando…' : '✓ Enviar y abrir WhatsApp'}
+              </button>
+              <button onClick={() => !enviando && setEnviarOpen(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid #ddd', background: '#fff', color: '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+            </div>
+          </div>
         </div>
       )}
 

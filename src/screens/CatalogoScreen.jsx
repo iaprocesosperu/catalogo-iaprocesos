@@ -1032,7 +1032,7 @@ export default function CatalogoScreen(P) {
 
   // ── Modo navegación (visor) ──
   const navProd = navIdx != null ? fl[navIdx] : null
-  const abrirNav = (p) => { const i = fl.findIndex(x => x.id === p.id); setNavIdx(i >= 0 ? i : 0) }
+  const abrirNav = (p) => { if (p.es_catalogo) { setCatAbierto(p); return } const i = fl.findIndex(x => x.id === p.id); setNavIdx(i >= 0 ? i : 0) }
   const cerrarNav = () => { setNavIdx(null); setNavGruposOpen(false) }
   const editarDesdeNav = () => {
     if (!navProd) return

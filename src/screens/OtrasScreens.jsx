@@ -2287,9 +2287,19 @@ export function PedidosScr(P) {
         (itemsPorPedido[it.pedido_id] = itemsPorPedido[it.pedido_id] || []).push(it)
       }
     }
+    // también cargar items de los pedidos de catálogo (para ver qué marcó el cliente)
+    const idsCatalogo = peds.filter(p => p.tipo_pedido === 'catalogo').map(p => p.id)
+    if (idsCatalogo.length) {
+      const { data: its } = await supabase.from('pedido_items')
+        .select('pedido_id, producto_id, codigo, nombre, cantidad').in('pedido_id', idsCatalogo)
+      for (const it of (its || [])) {
+        (itemsPorPedido[it.pedido_id] = itemsPorPedido[it.pedido_id] || []).push(it)
+      }
+    }
     setPedidos(peds.map(p => ({ ...p, _items: itemsPorPedido[p.id] || null })))
     setCargando(false)
   }
+  const [fTipo, setFTipo] = useState('') // '' todos, 'catalogo', 'normal'
 
   useEffect(() => { cargarPedidos() }, [])
 
@@ -2463,9 +2473,17 @@ export function PedidosScr(P) {
             <p style={{ color: '#fff', fontWeight: 700, fontSize: 14, margin: 0 }}>⚠️ {pendientes} pedido{pendientes > 1 ? 's' : ''} pendiente{pendientes > 1 ? 's' : ''} de verificar</p>
           </div>
         )}
-        {cargando ? <p style={{ textAlign: 'center', color: G.muted }}>⏳ Cargando...</p>
-          : pedidos.length === 0 ? <div style={{ textAlign: 'center', padding: 40, color: G.muted }}><p style={{ fontSize: 40 }}>🛒</p><p>Sin pedidos aún</p></div>
-          : pedidos.map(p => (
+        {/* Filtro: todos / catálogo / normales */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          {[['', 'Todos'], ['catalogo', '📸 De catálogo'], ['normal', 'Normales']].map(([v, l]) => (
+            <button key={v} onClick={() => setFTipo(v)} style={{ padding: '6px 14px', borderRadius: 20, border: '1px solid ' + (fTipo === v ? G.gold : G.border), background: fTipo === v ? G.gold : '#fff', color: fTipo === v ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{l}</button>
+          ))}
+        </div>
+        {(() => {
+          const lista = pedidos.filter(p => !fTipo || (fTipo === 'catalogo' ? p.tipo_pedido === 'catalogo' : p.tipo_pedido !== 'catalogo'))
+          return cargando ? <p style={{ textAlign: 'center', color: G.muted }}>⏳ Cargando...</p>
+          : lista.length === 0 ? <div style={{ textAlign: 'center', padding: 40, color: G.muted }}><p style={{ fontSize: 40 }}>🛒</p><p>Sin pedidos{fTipo === 'catalogo' ? ' de catálogo' : ''}</p></div>
+          : lista.map(p => (
             <div key={p.id} style={{ background: '#fff', borderRadius: 10, padding: 12, marginBottom: 8, border: '1px solid ' + G.border }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: 6 }}>
                 <div>
@@ -2528,7 +2546,8 @@ export function PedidosScr(P) {
                 </div>
               )}
             </div>
-          ))}
+          ))
+        })()}
       </div>
     </div>
   )
