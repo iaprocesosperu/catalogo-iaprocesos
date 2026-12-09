@@ -181,7 +181,9 @@ export function recortarImagen(url, caja) {
       } catch (e) { reject(e) }
     }
     img.onerror = () => reject(new Error('no se pudo cargar la imagen'))
-    img.src = url
+    // Parámetro único: fuerza descargar la imagen CON permiso CORS y no agarrar una versión
+    // cacheada "sucia" (que haría salir el recorte negro / tainted canvas).
+    img.src = url + (url.includes('?') ? '&' : '?') + 'cors=' + Date.now()
   })
 }
 
