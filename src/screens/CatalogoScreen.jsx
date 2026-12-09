@@ -556,21 +556,6 @@ export default function CatalogoScreen(P) {
   const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
   // Filtro "solo observados por IA" (declarado antes del filtro fl que lo usa)
   const [soloObservados, setSoloObservados] = useState(false)
-  // ── Reporte de historial: cuántas validaciones resolvió cada IA ──
-  const [verReporteIA, setVerReporteIA] = useState(false)
-  const reporteIA = (() => {
-    const base = allProds || prods || []
-    const r = { groq: 0, gemini: 0, openai: 0, sinDato: 0, total: 0 }
-    base.forEach(p => {
-      const v = p.validacion_ia
-      if (!v || (v.estado !== 'ok' && v.estado !== 'observado')) return // solo cuentan las que SÍ validó una IA
-      r.total++
-      const prov = (v.proveedor || '').toLowerCase()
-      if (prov === 'groq' || prov === 'gemini' || prov === 'openai') r[prov]++
-      else r.sinDato++
-    })
-    return r
-  })()
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
   const flBase = prods.filter(p =>
     (!f || (() => {
@@ -606,7 +591,8 @@ export default function CatalogoScreen(P) {
   const [pideTipo, setPideTipo] = useState(false)
   const fileZipRef = useRef(null)
   // ── Validar registros (IA): progreso (soloObservados se declara arriba, antes del filtro fl) ──
-  const [valProgreso, setValProgreso] = useState(null) // {hecho, total, obs} o null
+  const [valProgreso, setValProgreso] = useState(null) // {hecho, total, obs, actual, trabajando} o null
+  const valCancelRef = useRef(false) // para cancelar la validación a medias
 
   const toggleSel = (id) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const selTodos = () => setSel(fl.map(p => p.id))
@@ -661,14 +647,17 @@ export default function CatalogoScreen(P) {
     if (!sel.length) return
     const items = prods.filter(p => sel.includes(p.id) && p.foto_url)
     if (!items.length) { notify('Los seleccionados no tienen foto para validar', 'error'); return }
-    // Si selecciona muchos, mete una pausa entre llamadas para no topar el límite gratuito (Groq: 7000 tokens/min).
-    // Con 1-2 productos no espera; de 3 a más, espera ~25s entre cada uno para que nunca choque.
-    const pausaMs = items.length >= 3 ? 25000 : 0
     const sleep = ms => new Promise(res => setTimeout(res, ms))
-    setValProgreso({ hecho: 0, total: items.length, obs: 0, err: 0 })
+    valCancelRef.current = false // permite cancelar a medias
+    // Empezamos mostrando el nombre del primero, para que NO parezca colgado
+    setValProgreso({ hecho: 0, total: items.length, obs: 0, err: 0, actual: items[0]?.nombre || '' })
     let obsCount = 0, errCount = 0
     for (let i = 0; i < items.length; i++) {
+      if (valCancelRef.current) break // el usuario canceló
       const p = items[i]
+      // Mostrar cuál se está validando AHORA (antes de llamar)
+      setValProgreso({ hecho: i, total: items.length, obs: obsCount, err: errCount, actual: p.nombre, trabajando: true })
+      const t0 = Date.now()
       try {
         const r = await validarProductoIA(
           { fotoUrl: p.foto_url, nombre: p.nombre, precio_venta: p.precio_venta, cantidad: p.cantidad },
@@ -680,20 +669,26 @@ export default function CatalogoScreen(P) {
         if (r.estado === 'observado') obsCount++
       } catch (e) {
         // No es una observación real: es un error técnico (p.ej. límite de la IA).
-        // Se guarda con estado 'error' para que salga en NARANJA con "inténtalo de nuevo",
-        // distinto del rojo de una observación de verdad. No cuenta como observado.
+        // Se guarda con estado 'error' para que salga en NARANJA con "inténtalo de nuevo".
         await supabase.from('productos').update({
           validacion_ia: { estado: 'error', observaciones: [String(e.message || e)], validado_at: new Date().toISOString() }
         }).eq('id', p.id)
         errCount++
       }
-      setValProgreso({ hecho: i + 1, total: items.length, obs: obsCount, err: errCount })
-      // Espera entre productos (menos en el último) para no saturar la IA gratuita
-      if (pausaMs && i < items.length - 1) await sleep(pausaMs)
+      setValProgreso({ hecho: i + 1, total: items.length, obs: obsCount, err: errCount, actual: p.nombre, trabajando: false })
+      // Pausa INTELIGENTE: solo espera si la llamada fue muy rápida (señal de que vamos a saturar).
+      // Si la validación ya tardó >6s (porque hubo reintentos o fallback), no espera nada más.
+      if (i < items.length - 1 && !valCancelRef.current) {
+        const tardó = Date.now() - t0
+        const faltaEsperar = Math.max(0, 6000 - tardó) // completa hasta ~6s entre inicios, no 25s fijos
+        if (faltaEsperar > 0) await sleep(faltaEsperar)
+      }
     }
+    const cancelado = valCancelRef.current
     const msgErr = errCount ? ` · ${errCount} no se pudieron validar (reintenta)` : ''
-    notify(`✅ ${items.length} procesados · ${obsCount} con observaciones${msgErr}`)
+    notify(`${cancelado ? '⏹️ Cancelado: ' : '✅ '}${obsCount + errCount >= 0 ? '' : ''}${valProgreso?.hecho || ''}${cancelado ? ' procesados' : items.length + ' procesados'} · ${obsCount} con observaciones${msgErr}`)
     setValProgreso(null)
+    valCancelRef.current = false
     limpiarSel()
     await loadAll()
     if (obsCount > 0) setSoloObservados(true) // muestra directo los observados
@@ -1036,7 +1031,6 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setModoNav(n => !n); setModoSel(false); limpiarSel() }} style={{ background: modoNav ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: modoNav ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoNav ? '✕ Salir' : '👁️ Ver'}</button>
             <button onClick={() => { setModoSel(m => !m); setModoNav(false); limpiarSel() }} style={{ background: modoSel ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: modoSel ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoSel ? '✕ Cancelar' : '☑️ Sel'}</button>
             <button onClick={() => fileZipRef.current?.click()} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📤 ZIP</button>
-            <button onClick={() => setVerReporteIA(true)} title="Reporte: qué IA resolvió cada validación" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📊 IA</button>
             <button onClick={loadAll} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>🔄</button>
             <button onClick={exportar} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📥</button>
             <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>Salir</button>
@@ -1230,7 +1224,17 @@ export default function CatalogoScreen(P) {
             <button onClick={() => destacarSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>☆ Quitar destacado</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
-            <button onClick={validarSel} disabled={!!valProgreso} style={{ padding: 11, borderRadius: 10, border: 'none', background: valProgreso ? '#9ca3af' : '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: valProgreso ? 'default' : 'pointer', gridColumn: '1 / -1' }}>{valProgreso ? `🔍 Validando ${valProgreso.hecho}/${valProgreso.total}${valProgreso.total >= 3 ? ' · pausa entre cada uno…' : '…'}` : '🔍 Validar registros'}</button>
+            {valProgreso ? (
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8, alignItems: 'stretch' }}>
+                <div style={{ flex: 1, padding: '9px 12px', borderRadius: 10, background: '#ede9fe', border: '1px solid #ddd6fe', color: '#5b21b6', fontSize: 12, fontWeight: 700, display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
+                  <span>🔍 Validando {valProgreso.hecho}/{valProgreso.total}{valProgreso.trabajando ? ' · analizando…' : ''}</span>
+                  {valProgreso.actual && <span style={{ fontSize: 10, fontWeight: 500, opacity: 0.8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{valProgreso.actual}</span>}
+                </div>
+                <button onClick={() => { valCancelRef.current = true }} style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏹️ Parar</button>
+              </div>
+            ) : (
+              <button onClick={validarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🔍 Validar registros</button>
+            )}
             <button onClick={() => webSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#1f7ae0', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🌐 Habilitar web</button>
             <button onClick={() => webSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid #1f7ae0', background: '#fff', color: '#1f7ae0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🚫 Quitar de web</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
@@ -1696,60 +1700,6 @@ export default function CatalogoScreen(P) {
           </div>
         </div>
       )}
-
-      {/* Reporte de historial: qué IA resolvió cada validación */}
-      {verReporteIA && (() => {
-        const r = reporteIA
-        const META = {
-          groq:   { l: 'Groq',          c: '#f55036', t: 'Gratis' },
-          gemini: { l: 'Google Gemini', c: '#4285f4', t: 'Gratis' },
-          openai: { l: 'OpenAI (GPT)',  c: '#10a37f', t: 'De pago 💳' },
-        }
-        const pct = (n) => r.total ? Math.round(n * 100 / r.total) : 0
-        const gratis = r.groq + r.gemini
-        return (
-          <div onClick={() => setVerReporteIA(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto' }}>
-              <div style={{ background: G.gold, padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px 16px 0 0' }}>
-                <p style={{ color: '#fff', fontSize: 15, fontWeight: 800, margin: 0 }}>📊 ¿Qué IA está resolviendo?</p>
-                <button onClick={() => setVerReporteIA(false)} style={{ background: 'rgba(255,255,255,0.25)', border: 'none', borderRadius: 8, width: 30, height: 30, color: '#fff', fontSize: 16, cursor: 'pointer' }}>✕</button>
-              </div>
-              <div style={{ padding: 18 }}>
-                {r.total === 0 ? (
-                  <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 20 }}>Todavía no hay validaciones registradas. Valida algunos productos y vuelve a abrir este reporte.</p>
-                ) : (
-                  <>
-                    <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px', lineHeight: 1.5 }}>De <strong>{r.total}</strong> productos validados, así se repartió el trabajo entre las IAs. Sirve para ver si las gratis aguantan o si siempre terminas usando OpenAI.</p>
-                    {['groq', 'gemini', 'openai'].map(id => {
-                      const m = META[id]; const n = r[id]
-                      return (
-                        <div key={id} style={{ marginBottom: 12 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                            <span style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{m.l} <span style={{ fontSize: 10, color: m.c, fontWeight: 700 }}>{m.t}</span></span>
-                            <span style={{ fontSize: 13, fontWeight: 800, color: m.c }}>{n} · {pct(n)}%</span>
-                          </div>
-                          <div style={{ height: 10, borderRadius: 6, background: '#f1f1f1', overflow: 'hidden' }}>
-                            <div style={{ width: pct(n) + '%', height: '100%', background: m.c }} />
-                          </div>
-                        </div>
-                      )
-                    })}
-                    {r.sinDato > 0 && <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0' }}>· {r.sinDato} validadas antes de activar el reporte (sin dato de IA).</p>}
-                    <div style={{ marginTop: 16, background: gratis >= r.openai ? '#f0fdf4' : '#fff7ed', border: '1px solid ' + (gratis >= r.openai ? '#bbf7d0' : '#fed7aa'), borderRadius: 10, padding: 12 }}>
-                      <p style={{ fontSize: 12, margin: 0, color: G.text, lineHeight: 1.5, fontWeight: 600 }}>
-                        {gratis >= r.openai
-                          ? `✅ Las IAs gratis resolvieron ${gratis} de ${r.total} (${pct(gratis)}%). Van bien, casi no necesitas OpenAI.`
-                          : `⚠️ OpenAI resolvió ${r.openai} de ${r.total} (${pct(r.openai)}%). Las gratis se están quedando cortas; revisa su cupo.`}
-                      </p>
-                    </div>
-                  </>
-                )}
-                <button onClick={() => setVerReporteIA(false)} style={{ width: '100%', marginTop: 16, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cerrar</button>
-              </div>
-            </div>
-          </div>
-        )
-      })()}
 
       {/* Overlay de progreso */}
       {trabajando && (

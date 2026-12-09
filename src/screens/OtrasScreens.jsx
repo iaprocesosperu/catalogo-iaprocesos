@@ -46,76 +46,109 @@ export function SubMenu(P) {
 
 /* ═══ CONFIGURACIÓN DE IA (switch OpenAI / Gemini) ═══ */
 export function ConfigIAScr(P) {
-  const { tit, setScr, emp, eid, notify, loadAll } = P
+  const { tit, setScr, emp, eid, notify, loadAll, allProds, prods } = P
   // Metadatos de cada IA
   const META = {
     groq:   { titulo: 'Groq',          desc: 'Gratis, muy rápido (límite 200 mil tokens/día).', costo: 'Gratis ✓', color: '#f55036' },
     gemini: { titulo: 'Google Gemini', desc: 'Gratis también, a veces se satura.',               costo: 'Gratis ✓', color: '#4285f4' },
     openai: { titulo: 'OpenAI (GPT)',  desc: 'Potente y preciso. Consume de tu cuenta de pago.',  costo: 'De pago 💳', color: '#10a37f' },
   }
-  // Orden guardado (o predeterminado groq→gemini→openai)
-  const ordenInicial = (() => {
+  const TODAS = ['groq', 'gemini', 'openai']
+  // orden_ia guardado = SOLO las activas, en orden. Las que no están = desactivadas.
+  const guardadoInicial = (() => {
     let o = emp?.orden_ia
     if (typeof o === 'string') { try { o = JSON.parse(o) } catch { o = null } }
     const val = []
     if (Array.isArray(o)) for (const p of o) { const x = String(p).toLowerCase(); if (META[x] && !val.includes(x)) val.push(x) }
-    for (const p of ['groq', 'gemini', 'openai']) if (!val.includes(p)) val.push(p)
-    return val
+    return val.length ? val : [...TODAS] // si nunca se guardó, todas activas en orden predeterminado
   })()
+  // "orden" muestra TODAS (para poder ordenarlas); "activos" dice cuáles están encendidas.
+  const ordenInicial = [...guardadoInicial, ...TODAS.filter(p => !guardadoInicial.includes(p))]
   const [orden, setOrden] = useState(ordenInicial)
+  const [activos, setActivos] = useState(() => new Set(guardadoInicial))
   const [geminiKey, setGeminiKey] = useState(emp?.api_gemini_key || '')
   const [groqKey, setGroqKey] = useState(emp?.api_groq_key || '')
   const [guardando, setGuardando] = useState(false)
 
   const subir = (i) => { if (i === 0) return; setOrden(o => { const a = [...o];[a[i - 1], a[i]] = [a[i], a[i - 1]]; return a }) }
   const bajar = (i) => { setOrden(o => { if (i >= o.length - 1) return o; const a = [...o];[a[i + 1], a[i]] = [a[i], a[i + 1]]; return a }) }
+  const toggle = (id) => setActivos(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+
+  // La lista final que se guarda = las activas, en el orden mostrado
+  const ordenActivo = orden.filter(id => activos.has(id))
 
   const guardar = async () => {
+    if (!ordenActivo.length) { notify('Deja al menos una IA activa', 'error'); return }
     setGuardando(true)
     try {
       await supabase.from('empresas').update({
-        orden_ia: orden,              // ← el orden elegido (1º, 2º, 3º)
-        proveedor_ia: orden[0],       // el primero, por compatibilidad
+        orden_ia: ordenActivo,            // ← solo las activas, en orden
+        proveedor_ia: ordenActivo[0],     // la primera activa (compatibilidad)
         api_gemini_key: geminiKey || null,
         api_groq_key: groqKey || null
       }).eq('id', eid)
-      notify('✅ Orden de IA guardado')
+      notify('✅ Configuración de IA guardada')
       await loadAll?.()
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setGuardando(false)
   }
 
-  // Falta la clave de una IA que esté en el orden → avisar (no bloquea OpenAI, que usa clave global)
-  const faltaGroq = orden.includes('groq') && !groqKey.trim()
-  const faltaGemini = orden.includes('gemini') && !geminiKey.trim()
+  const faltaGroq = activos.has('groq') && !groqKey.trim()
+  const faltaGemini = activos.has('gemini') && !geminiKey.trim()
+
+  // ── HISTORIAL DE USO: qué IA resolvió cada validación (se calcula de los productos) ──
+  const hist = (() => {
+    const base = allProds || prods || []
+    const r = { groq: 0, gemini: 0, openai: 0, sinDato: 0, total: 0 }
+    base.forEach(p => {
+      const v = p.validacion_ia
+      if (!v || (v.estado !== 'ok' && v.estado !== 'observado')) return
+      r.total++
+      const prov = (v.proveedor || '').toLowerCase()
+      if (META[prov]) r[prov]++; else r.sinDato++
+    })
+    return r
+  })()
+  const pct = (n) => hist.total ? Math.round(n * 100 / hist.total) : 0
+  const gratisHist = hist.groq + hist.gemini
+
+  // posición (1º,2º,3º) solo entre las activas
+  const posActiva = (id) => { const idx = ordenActivo.indexOf(id); return idx >= 0 ? idx + 1 : null }
 
   return (
     <div>
       <Hdr tit={tit} sec="🤖 Inteligencia Artificial" onBack={() => setScr('submenu')} />
       <div style={{ padding: 16, maxWidth: 520 }}>
-        <p style={{ fontSize: 13, color: G.text, margin: '0 0 4px', fontWeight: 600 }}>Orden en que se usan las IAs</p>
+        <p style={{ fontSize: 13, color: G.text, margin: '0 0 4px', fontWeight: 600 }}>Orden y activación de las IAs</p>
         <p style={{ fontSize: 12, color: G.muted, margin: '0 0 16px', lineHeight: 1.5 }}>
-          El sistema intenta validar con la <strong>Nº 1</strong>. Si falla o se queda sin cupo, pasa a la <strong>Nº 2</strong>, y luego a la <strong>Nº 3</strong>. Ordénalas con las flechas. Puedes dejar OpenAI al final para usarla solo cuando las gratis no puedan.
+          El sistema intenta validar con la <strong>Nº 1</strong>. Si falla o se queda sin cupo, pasa a la siguiente. Ordénalas con las flechas y <strong>apaga el interruptor</strong> de la que no quieras usar (se salta).
         </p>
 
         {orden.map((id, i) => {
           const m = META[id]
+          const on = activos.has(id)
+          const pos = posActiva(id)
           return (
-            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '2px solid ' + m.color, background: m.color + '10', borderRadius: 14, padding: '12px 14px', marginBottom: 10 }}>
-              <div style={{ width: 30, height: 30, borderRadius: 15, background: m.color, color: '#fff', fontSize: 15, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{i + 1}</div>
+            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '2px solid ' + (on ? m.color : G.border), background: on ? m.color + '10' : '#f8f8f8', borderRadius: 14, padding: '12px 14px', marginBottom: 10, opacity: on ? 1 : 0.6 }}>
+              <div style={{ width: 30, height: 30, borderRadius: 15, background: on ? m.color : '#bbb', color: '#fff', fontSize: 14, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{on ? pos : '—'}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontWeight: 800, fontSize: 15 }}>{m.titulo} <span style={{ fontSize: 10, fontWeight: 700, color: m.color, background: m.color + '18', padding: '2px 8px', borderRadius: 8, marginLeft: 4 }}>{m.costo}</span></p>
-                <p style={{ margin: '2px 0 0', fontSize: 11, color: G.muted }}>{m.desc}</p>
+                <p style={{ margin: '2px 0 0', fontSize: 11, color: G.muted }}>{on ? m.desc : 'Desactivada: el sistema no la usará.'}</p>
               </div>
+              {/* Interruptor activar/desactivar */}
+              <div onClick={() => toggle(id)} title={on ? 'Desactivar' : 'Activar'} style={{ width: 44, height: 26, borderRadius: 13, background: on ? m.color : '#cfcfcf', position: 'relative', cursor: 'pointer', flex: 'none', transition: 'background .15s' }}>
+                <div style={{ width: 20, height: 20, borderRadius: 10, background: '#fff', position: 'absolute', top: 3, left: on ? 21 : 3, transition: 'left .15s', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' }} />
+              </div>
+              {/* Flechas de orden (solo si está activa) */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 'none' }}>
-                <button onClick={() => subir(i)} disabled={i === 0} style={{ width: 34, height: 26, borderRadius: 7, border: '1px solid ' + G.border, background: i === 0 ? '#f3f3f3' : '#fff', color: i === 0 ? '#ccc' : G.text, fontSize: 14, fontWeight: 800, cursor: i === 0 ? 'default' : 'pointer' }}>▲</button>
-                <button onClick={() => bajar(i)} disabled={i === orden.length - 1} style={{ width: 34, height: 26, borderRadius: 7, border: '1px solid ' + G.border, background: i === orden.length - 1 ? '#f3f3f3' : '#fff', color: i === orden.length - 1 ? '#ccc' : G.text, fontSize: 14, fontWeight: 800, cursor: i === orden.length - 1 ? 'default' : 'pointer' }}>▼</button>
+                <button onClick={() => subir(i)} disabled={i === 0 || !on} style={{ width: 32, height: 24, borderRadius: 7, border: '1px solid ' + G.border, background: (i === 0 || !on) ? '#f3f3f3' : '#fff', color: (i === 0 || !on) ? '#ccc' : G.text, fontSize: 13, fontWeight: 800, cursor: (i === 0 || !on) ? 'default' : 'pointer' }}>▲</button>
+                <button onClick={() => bajar(i)} disabled={i === orden.length - 1 || !on} style={{ width: 32, height: 24, borderRadius: 7, border: '1px solid ' + G.border, background: (i === orden.length - 1 || !on) ? '#f3f3f3' : '#fff', color: (i === orden.length - 1 || !on) ? '#ccc' : G.text, fontSize: 13, fontWeight: 800, cursor: (i === orden.length - 1 || !on) ? 'default' : 'pointer' }}>▼</button>
               </div>
             </div>
           )
         })}
 
-        {/* Claves (siempre visibles para las gratuitas que necesitan key) */}
+        {/* Claves */}
         <div style={{ marginTop: 6, background: '#fff5f3', border: '1px solid #ffd9d0', borderRadius: 12, padding: 14 }}>
           <p style={{ fontSize: 12, fontWeight: 700, margin: '0 0 6px', color: '#f55036' }}>Clave de Groq (gratis)</p>
           <input value={groqKey} onChange={e => setGroqKey(e.target.value)} type="password"
@@ -138,7 +171,9 @@ export function ConfigIAScr(P) {
 
         <div style={{ marginTop: 14, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 12 }}>
           <p style={{ fontSize: 12, margin: 0, color: G.text, lineHeight: 1.5 }}>
-            Ahora mismo: intenta <strong>{META[orden[0]].titulo}</strong> → luego <strong>{META[orden[1]].titulo}</strong> → luego <strong>{META[orden[2]].titulo}</strong>.
+            {ordenActivo.length
+              ? <>Ahora mismo: intenta {ordenActivo.map((id, k) => <span key={id}><strong>{META[id].titulo}</strong>{k < ordenActivo.length - 1 ? ' → ' : ''}</span>)}.</>
+              : <span style={{ color: '#b45309' }}>No hay ninguna IA activa. Activa al menos una.</span>}
           </p>
         </div>
 
@@ -150,8 +185,46 @@ export function ConfigIAScr(P) {
 
         <button onClick={guardar} disabled={guardando}
           style={{ width: '100%', marginTop: 16, padding: 14, borderRadius: 12, border: 'none', background: guardando ? '#ccc' : G.gold, color: '#fff', fontSize: 15, fontWeight: 800, cursor: guardando ? 'default' : 'pointer' }}>
-          {guardando ? 'Guardando…' : 'Guardar orden'}
+          {guardando ? 'Guardando…' : 'Guardar configuración'}
         </button>
+
+        {/* ── HISTORIAL DE USO (aquí mismo, no en otro botón) ── */}
+        <div style={{ marginTop: 26, borderTop: '2px solid ' + G.border, paddingTop: 18 }}>
+          <p style={{ fontSize: 14, fontWeight: 800, color: G.text, margin: '0 0 4px' }}>📊 Historial de uso</p>
+          <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px', lineHeight: 1.5 }}>
+            De las validaciones hechas, cuántas resolvió cada IA. Así ves si las gratis aguantan o si siempre terminas usando OpenAI.
+          </p>
+          {hist.total === 0 ? (
+            <div style={{ background: '#f8f8f8', borderRadius: 10, padding: 16, textAlign: 'center' }}>
+              <p style={{ fontSize: 12, color: G.muted, margin: 0 }}>Todavía no hay validaciones registradas. Valida productos desde el catálogo y aquí verás el reparto.</p>
+            </div>
+          ) : (
+            <>
+              {TODAS.map(id => {
+                const m = META[id]; const n = hist[id]
+                return (
+                  <div key={id} style={{ marginBottom: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: G.text }}>{m.titulo} <span style={{ fontSize: 10, color: m.color, fontWeight: 700 }}>{m.costo}</span></span>
+                      <span style={{ fontSize: 13, fontWeight: 800, color: m.color }}>{n} · {pct(n)}%</span>
+                    </div>
+                    <div style={{ height: 10, borderRadius: 6, background: '#f1f1f1', overflow: 'hidden' }}>
+                      <div style={{ width: pct(n) + '%', height: '100%', background: m.color }} />
+                    </div>
+                  </div>
+                )
+              })}
+              {hist.sinDato > 0 && <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0' }}>· {hist.sinDato} validadas antes de activar el historial (sin dato de IA).</p>}
+              <div style={{ marginTop: 14, background: gratisHist >= hist.openai ? '#f0fdf4' : '#fff7ed', border: '1px solid ' + (gratisHist >= hist.openai ? '#bbf7d0' : '#fed7aa'), borderRadius: 10, padding: 12 }}>
+                <p style={{ fontSize: 12, margin: 0, color: G.text, lineHeight: 1.5, fontWeight: 600 }}>
+                  {gratisHist >= hist.openai
+                    ? `✅ Las IAs gratis resolvieron ${gratisHist} de ${hist.total} (${pct(gratisHist)}%). Van bien, casi no necesitas OpenAI.`
+                    : `⚠️ OpenAI resolvió ${hist.openai} de ${hist.total} (${pct(hist.openai)}%). Las gratis se están quedando cortas; revisa su cupo.`}
+                </p>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
