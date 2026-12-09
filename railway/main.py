@@ -119,10 +119,12 @@ async def _img_url_a_b64(url: str):
 
 
 # ── Llama a GEMINI (gratis) para analizar una imagen + prompt. Devuelve el texto. ──
+# Reintenta solo cuando Gemini está saturado (429/503/"overloaded"/"high demand"),
+# y prueba varios modelos por si uno no está disponible. Así el usuario solo da UNA vez.
+import asyncio
+
 async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
     b64, mime = await _img_url_a_b64(foto_url)
-    model = "gemini-flash-latest"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {
         "contents": [{"parts": [
             {"text": prompt},
@@ -130,16 +132,74 @@ async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
         ]}],
         "generationConfig": {"temperature": 0, "maxOutputTokens": 500, "responseMimeType": "application/json"}
     }
+    # Modelos a intentar, en orden (si el primero está saturado, pasa al siguiente)
+    modelos = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    ultimo_msg = "Error Gemini"
     async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(url, json=payload, headers={"Content-Type": "application/json"})
-    if resp.status_code != 200:
-        try: msg = resp.json().get("error", {}).get("message", "Error Gemini")
-        except Exception: msg = resp.text
-        raise HTTPException(status_code=502, detail="Gemini: " + str(msg))
-    try:
-        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception as e:
-        raise HTTPException(status_code=502, detail="Respuesta Gemini inválida: " + str(e))
+        for model in modelos:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            # Hasta 4 intentos por modelo, con esperas crecientes (0.6s, 1.2s, 2.4s)
+            for intento in range(4):
+                try:
+                    resp = await client.post(url, json=payload, headers={"Content-Type": "application/json"})
+                except Exception as e:
+                    ultimo_msg = str(e); await asyncio.sleep(0.6 * (2 ** intento)); continue
+                if resp.status_code == 200:
+                    try:
+                        return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    except Exception as e:
+                        ultimo_msg = "Respuesta inválida: " + str(e); break
+                # Leer el mensaje de error
+                try: ultimo_msg = resp.json().get("error", {}).get("message", resp.text)
+                except Exception: ultimo_msg = resp.text
+                saturado = resp.status_code in (429, 500, 503) or "overload" in ultimo_msg.lower() or "high demand" in ultimo_msg.lower() or "try again" in ultimo_msg.lower()
+                modelo_malo = resp.status_code == 404 or "not found" in ultimo_msg.lower() or "no longer available" in ultimo_msg.lower()
+                if modelo_malo:
+                    break  # este modelo no sirve, pasar al siguiente de la lista
+                if saturado and intento < 3:
+                    await asyncio.sleep(0.6 * (2 ** intento)); continue  # esperar y reintentar
+                break  # otro error: no insistir con este modelo
+    raise HTTPException(status_code=502, detail="Gemini (tras reintentos): " + str(ultimo_msg))
+
+
+# ── Llama a GROQ (gratis, rápido y estable) para analizar imagen + prompt. ──
+# Usa el formato OpenAI (chat.completions). Reintenta si está saturado y prueba varios modelos.
+async def _groq_vision(api_key: str, prompt: str, foto_url: str):
+    modelos = ["meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct"]
+    def payload_para(model):
+        return {
+            "model": model,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": foto_url}},
+            ]}],
+            "max_completion_tokens": 500, "temperature": 0,
+            "response_format": {"type": "json_object"},
+        }
+    ultimo_msg = "Error Groq"
+    async with httpx.AsyncClient(timeout=60) as client:
+        for model in modelos:
+            for intento in range(4):
+                try:
+                    resp = await client.post("https://api.groq.com/openai/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                        json=payload_para(model))
+                except Exception as e:
+                    ultimo_msg = str(e); await asyncio.sleep(0.6 * (2 ** intento)); continue
+                if resp.status_code == 200:
+                    try:
+                        return resp.json()["choices"][0]["message"]["content"]
+                    except Exception as e:
+                        ultimo_msg = "Respuesta inválida: " + str(e); break
+                try: ultimo_msg = resp.json().get("error", {}).get("message", resp.text)
+                except Exception: ultimo_msg = resp.text
+                saturado = resp.status_code in (429, 500, 503) or "overload" in ultimo_msg.lower() or "rate" in ultimo_msg.lower()
+                modelo_malo = resp.status_code == 404 or "not found" in ultimo_msg.lower() or "decommission" in ultimo_msg.lower()
+                if modelo_malo: break
+                if saturado and intento < 3:
+                    await asyncio.sleep(0.6 * (2 ** intento)); continue
+                break
+    raise HTTPException(status_code=502, detail="Groq (tras reintentos): " + str(ultimo_msg))
 
 
 # ── Llama a OPENAI (de pago) para analizar una imagen + prompt. Devuelve el texto. ──
@@ -216,13 +276,18 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
     cantidad = body.get("cantidad") or 0
     proveedor = (body.get("proveedor") or "openai").lower()
     gemini_key = body.get("gemini_key") or ""
+    groq_key = body.get("groq_key") or ""
     if not foto_url:
         raise HTTPException(status_code=400, detail="Falta foto_url")
 
     prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
 
     # Elegir el motor según el switch de la empresa
-    if proveedor == "gemini":
+    if proveedor == "groq":
+        if not groq_key:
+            raise HTTPException(status_code=400, detail="Falta la clave de Groq (configúrala en Ajustes)")
+        contenido = await _groq_vision(groq_key, prompt, foto_url)
+    elif proveedor == "gemini":
         if not gemini_key:
             raise HTTPException(status_code=400, detail="Falta la clave de Gemini (configúrala en Ajustes)")
         contenido = await _gemini_vision(gemini_key, prompt, foto_url)
