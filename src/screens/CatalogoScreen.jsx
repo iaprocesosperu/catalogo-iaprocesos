@@ -642,6 +642,21 @@ export default function CatalogoScreen(P) {
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setTrabajando('')
   }
+  // ── Agregar TODOS los seleccionados a un grupo (elegir uno o crear nuevo) ──
+  const [pideGrupo, setPideGrupo] = useState(false)
+  const agregarSelAGrupo = async (grupoId) => {
+    if (!sel.length || !grupoId) return
+    setPideGrupo(false); setTrabajando('Agregando al grupo...')
+    try {
+      // insertar solo los que no estén ya en el grupo
+      const existentes = new Set(Object.entries(grupoMap).filter(([pid, gs]) => gs.includes(Number(grupoId))).map(([pid]) => Number(pid)))
+      const filas = sel.filter(id => !existentes.has(Number(id))).map(id => ({ grupo_id: Number(grupoId), producto_id: id }))
+      if (filas.length) await supabase.from('producto_grupo').insert(filas)
+      notify(`✅ ${filas.length} agregados al grupo "${nombreGrupo(Number(grupoId))}"`)
+      limpiarSel(); await cargarGrupos(); await loadAll()
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setTrabajando('')
+  }
   // ── VALIDAR REGISTROS: la IA revisa foto vs nombre/precio/stock de cada seleccionado ──
   const validarSel = async () => {
     if (!sel.length) return
@@ -1440,6 +1455,7 @@ export default function CatalogoScreen(P) {
             )}
             <button onClick={() => webSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#1f7ae0', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🌐 Habilitar web</button>
             <button onClick={() => webSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid #1f7ae0', background: '#fff', color: '#1f7ae0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🚫 Quitar de web</button>
+            <button onClick={() => setPideGrupo(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>🏷️ Agregar los {sel.length} a un grupo</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
           </div>
         </div>
@@ -1833,6 +1849,26 @@ export default function CatalogoScreen(P) {
             </div>
             <button onClick={cambiarCategoria} disabled={!nuevaCat} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: nuevaCat ? G.gold : '#ccc', color: '#fff', fontSize: 14, fontWeight: 700, cursor: nuevaCat ? 'pointer' : 'default' }}>Aplicar a {sel.length} producto(s)</button>
             <button onClick={() => setPideCat(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo: agregar seleccionados a un grupo */}
+      {pideGrupo && (
+        <div onClick={() => setPideGrupo(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 150, padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 360, maxHeight: '80vh', overflowY: 'auto' }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>🏷️ Agregar a grupo</h3>
+            <p style={{ fontSize: 12, color: G.muted, margin: '0 0 12px' }}>Mete los {sel.length} seleccionados en:</p>
+            <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid ' + G.border, borderRadius: 10, marginBottom: 12 }}>
+              {grupos.length === 0 && <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 12 }}>Aún no hay grupos. Crea uno abajo.</p>}
+              {grupos.map(g => (
+                <div key={g.id} onClick={() => agregarSelAGrupo(g.id)} style={{ padding: '11px 12px', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: G.text, borderBottom: '1px solid ' + G.border }}>
+                  🏷️ {g.nombre} <span style={{ fontSize: 11, color: G.muted }}>({Object.values(grupoMap).filter(a => a.includes(g.id)).length})</span>
+                </div>
+              ))}
+            </div>
+            <button onClick={async () => { const n = prompt('Nombre del nuevo grupo:'); if (n) { const g = await crearGrupo(n); if (g) agregarSelAGrupo(g.id) } }} style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px dashed ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>➕ Crear grupo nuevo y agregar aquí</button>
+            <button onClick={() => setPideGrupo(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: 'none', background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
           </div>
         </div>
       )}
