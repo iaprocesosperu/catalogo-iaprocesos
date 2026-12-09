@@ -808,6 +808,15 @@ export default function CatalogoScreen(P) {
 
       // Una caja sirve solo si es razonable (dentro de la foto y con tamaño suficiente para no salir negra)
       const cajaValida = (c) => c && c.w >= 8 && c.h >= 8 && c.x >= 0 && c.y >= 0 && (c.x + c.w) <= 101 && (c.y + c.h) <= 101
+      // ¿Las cajas de la IA son usables? (todas válidas y no todas idénticas)
+      const arr = divVariantes.map((_, i) => cajas[i])
+      const todasValidas = arr.every(cajaValida)
+      const todasIguales = arr.length > 1 && arr.every(c => c && arr[0] && c.x === arr[0].x && c.w === arr[0].w)
+      // Si la IA falló con las cajas, repartir la foto en columnas iguales (respaldo automático)
+      if (!todasValidas || todasIguales) {
+        const n = divVariantes.length
+        for (let i = 0; i < n; i++) cajas[i] = { x: (100 / n) * i, y: 0, w: 100 / n, h: 100 }
+      }
 
       const prev = []
       for (let i = 0; i < divVariantes.length; i++) {
@@ -815,7 +824,6 @@ export default function CatalogoScreen(P) {
         if (cajaValida(cajas[i])) {
           try {
             const rec = await recorteADataUrl(fotoOriginal, cajas[i])
-            // comprobar que el recorte NO salió negro/vacío antes de aceptarlo
             if (await recorteTieneContenido(rec)) { imgUrl = rec; recortada = true }
           } catch (e) { /* cae a foto completa */ }
         }

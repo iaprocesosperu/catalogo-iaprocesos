@@ -391,10 +391,17 @@ async def ubicar_variantes(request: Request, empresa_id: str = Header(default="d
     gemini_key = body.get("gemini_key") or ""
     lista = ", ".join(str(n) for n in nombres) if nombres else "cada producto distinto que veas"
     prompt = (
-        f"Mira esta foto de productos. Ubica: {lista}. "
-        "Para CADA uno, da su caja delimitadora en porcentajes 0-100 de la imagen "
-        "(x,y = esquina superior izquierda; w,h = ancho y alto). Sé generoso con el recorte para no cortar el producto. "
-        'Responde SOLO JSON: {"productos":[{"nombre":"...","x":0,"y":0,"w":0,"h":0}]}'
+        f"Mira la foto. Hay varios productos: {lista}. Dame la caja (bounding box) de CADA uno.\n"
+        "Coordenadas en PORCENTAJE del tamaño de la imagen (0 a 100):\n"
+        "- x = qué tan a la derecha EMPIEZA la caja (0=borde izquierdo, 100=borde derecho).\n"
+        "- y = qué tan abajo EMPIEZA la caja (0=arriba del todo, 100=abajo del todo).\n"
+        "- w = ancho de la caja. h = alto de la caja.\n"
+        "REGLA CLAVE: x + w nunca debe pasar de 100, ni y + h pasar de 100 (la caja cabe dentro de la foto).\n"
+        "Cada producto tiene una caja DISTINTA (no repitas las mismas coordenadas).\n"
+        "Ejemplo si hay 2 productos lado a lado: "
+        '{"productos":[{"nombre":"A","x":5,"y":10,"w":42,"h":80},{"nombre":"B","x":52,"y":10,"w":42,"h":80}]}\n'
+        "Sé generoso con el ancho/alto para no cortar el producto, pero sin salirte de la foto.\n"
+        'Responde SOLO ese JSON, nada más.'
     )
     contenido, proveedor_usado, intentos = await _vision_en_cadena(
         orden, prompt, foto_url, groq_key, gemini_key)
