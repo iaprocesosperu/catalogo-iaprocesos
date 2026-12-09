@@ -92,6 +92,8 @@ export default function RegistrarScreen(P) {
   const colsFilt = cols.filter(c => !colSrch || c.nombre.toLowerCase().includes(colSrch.toLowerCase()))
 
   useEffect(() => {
+    // En BELLEZA el nombre es libre (lo pone la varita o la dueña), NO se auto-genera.
+    if (esBelleza) return
     const cat = cats.find(c => c.id === parseInt(f.categoria_id))
     const linAct = P.lineas?.find(l => l.id === P.lid)
     const origenAct = P.oris?.find(o => o.id === parseInt(f.origen_id))
