@@ -65,6 +65,7 @@ export default function PublicCatalogPage({ onIntranet }) {
   const [verCarrito, setVerCarrito] = useState(false)
   const [cantModal, setCantModal] = useState(null)
   const [catalogoAbierto, setCatalogoAbierto] = useState(null) // producto-catálogo en el visor
+  const [fMarca, setFMarca] = useState('') // filtro por marca
 
   useEffect(() => {
     const cargar = async () => {
@@ -138,9 +139,13 @@ export default function PublicCatalogPage({ onIntranet }) {
   const totalCarrito = carrito.reduce((s, i) => s + i.cantidad, 0)
   const totalPrecio = carrito.reduce((s, i) => s + i.precio_venta * i.cantidad, 0)
 
+  // Marcas disponibles (para el filtro de la web)
+  const marcasDisp = [...new Set(prods.map(p => p.marca).filter(Boolean))].sort()
+
   const fl = prods.filter(p =>
-    !busqueda || p.nombre?.toLowerCase().includes(busqueda.toLowerCase()) ||
-    p.codigo?.toLowerCase().includes(busqueda.toLowerCase())
+    (!busqueda || p.nombre?.toLowerCase().includes(busqueda.toLowerCase()) ||
+      p.codigo?.toLowerCase().includes(busqueda.toLowerCase())) &&
+    (!fMarca || p.marca === fMarca)
   )
 
   const agregarAlCarrito = (prod, cant) => {
@@ -157,6 +162,31 @@ export default function PublicCatalogPage({ onIntranet }) {
   const agregarMarca = (item) => setCarrito(prev => [...prev, item])
   const quitarMarca = (itemId) => setCarrito(prev => prev.filter(i => i.id !== itemId))
   const marcaEnCarrito = (itemId) => carrito.some(i => i.id === itemId)
+
+  // ── Consulta del catálogo por WhatsApp ──
+  // Regla: si todo el catálogo es de UN solo tercero (origen consignante con whatsapp) → va a su whatsapp.
+  // Si es mezcla o varios → va al whatsapp de la tienda (config.whatsapp).
+  const whatsappDeConsulta = (prodCatalogo) => {
+    const og = prodCatalogo?.origenes
+    if (og?.es_consignante && og?.whatsapp) return og.whatsapp // es de un tercero con whatsapp propio
+    return config?.whatsapp || '' // la tienda
+  }
+  const consultarCatalogo = (marcas, paginasMarcadas) => {
+    const num = whatsappDeConsulta(catalogoAbierto)
+    if (!num) { alert('No hay un número de contacto configurado.'); return }
+    const lineas = marcas.map((m, i) => {
+      const pr = m.precio ? ` (aprox S/${m.precio})` : ''
+      return `${i + 1}. Pág ${m.pagina_numero}: ${m.nota}${pr}`
+    }).join('\n')
+    const texto =
+      `¡Hola! Consulto por el catálogo *${catalogoAbierto?.nombre || ''}*:\n\n` +
+      `${lineas}\n\n` +
+      `Páginas: ${paginasMarcadas.join(', ')}\n` +
+      `¿Me confirmas precios y disponibilidad? Gracias 🙏`
+    const url = `https://wa.me/51${String(num).replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`
+    window.open(url, '_blank')
+    setCatalogoAbierto(null)
+  }
 
   if (loading) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
@@ -179,7 +209,8 @@ export default function PublicCatalogPage({ onIntranet }) {
   const visorCat = catalogoAbierto ? (
     <CatalogoVisor producto={catalogoAbierto} color={C}
       onCerrar={() => setCatalogoAbierto(null)}
-      onMarcar={agregarMarca} onQuitar={quitarMarca} enCarrito={marcaEnCarrito} />
+      onMarcar={agregarMarca} onQuitar={quitarMarca} enCarrito={marcaEnCarrito}
+      onConsultar={consultarCatalogo} />
   ) : null
 
   if (verCarrito) return (

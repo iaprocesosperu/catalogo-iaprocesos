@@ -143,8 +143,38 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
   return {
     estado: observaciones.length ? 'observado' : 'ok',
     observaciones,
+    variantes: Array.isArray(data.variantes) ? data.variantes : [], // para "partir en dos"
     proveedor: data.proveedor || null,   // cuál IA resolvió (para el reporte/historial)
     intentos: data.intentos || []        // qué se intentó y qué falló
+  }
+}
+
+// ── Varita mágica: la IA lee la foto y sugiere nombre/marca/género/categoría/variantes ──
+export async function sugerirNombreIA(fotoUrl, empresaId, emp) {
+  if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
+  const orden = ordenIA(emp)
+  const resp = await fetch(RAILWAY_URL + '/sugerir-nombre', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
+    body: JSON.stringify({
+      foto_url: fotoUrl,
+      orden,
+      gemini_key: emp?.api_gemini_key || '',
+      groq_key: emp?.api_groq_key || ''
+    })
+  })
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}))
+    throw new Error(err?.detail || 'Error del servidor (' + resp.status + ')')
+  }
+  const data = await resp.json()
+  return {
+    nombre: data.nombre || '',
+    marca: data.marca || '',
+    genero: data.genero || '',
+    categoria: data.categoria || '',
+    variantes: Array.isArray(data.variantes) ? data.variantes : [],
+    proveedor: data.proveedor || null
   }
 }
 

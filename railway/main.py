@@ -90,6 +90,9 @@ E) VARIANTES SUELTAS DISTINTAS (sin caja, sin kit): si se ven varios productos S
    "Se ven N variantes distintas sueltas (aromas/colores). ¿Se venden como pack o por separado? Si es por
    separado, conviene registrar cada variante aparte con su stock."
    (Aquí hablas solo de cómo registrar las variantes; NO cuestiones el número de stock por contar la foto.)
+   ADEMÁS: en ese caso llena el campo "variantes" con cada una (nombre + un color sugerido en hex), ej:
+   [{"nombre":"Castaña","color":"#8B5A2B"},{"nombre":"Maracuyá","color":"#F2B705"}]. Si no hay variantes
+   sueltas distintas, deja "variantes" vacío [].
 
 F) NOMBRE — sé FLEXIBLE: el nombre cargado NO tiene que ser idéntico al texto impreso en la foto. Si el
    nombre es una descripción razonable de lo que se ve (ej: nombre "Shampoo Advance Techniques" y la foto
@@ -104,7 +107,7 @@ unidades en la imagen.
 Si todo está correcto, devuelve observaciones vacío.
 
 FORMATO DE RESPUESTA (JSON estricto):
-{{"productos_vistos": <numero>, "observaciones": ["...", "..."]}}
+{{"productos_vistos": <numero>, "observaciones": ["...", "..."], "variantes": []}}
 """
 
 
@@ -275,6 +278,102 @@ async def mejorar_foto(imagen: UploadFile = File(...), empresa_id: str = Header(
     return {"imagen_b64": b64, "formato": "image/png", "uso_hoy": u["count"], "restantes_hoy": LIMITE_DIARIO - u["count"]}
 
 
+# ── Helper: normaliza el orden de IAs que manda el frontend ──
+def _normalizar_orden(body):
+    orden = body.get("orden")
+    if not isinstance(orden, list) or not orden:
+        prov_unico = (body.get("proveedor") or "").lower()
+        orden = [prov_unico] if prov_unico else ["groq", "gemini", "openai"]
+    validos, vistos = [], set()
+    for p in orden:
+        p = str(p).lower().strip()
+        if p in ("groq", "gemini", "openai") and p not in vistos:
+            validos.append(p); vistos.add(p)
+    return validos or ["groq", "gemini", "openai"]
+
+
+# ── Helper: ejecuta un prompt de visión en cadena (orden + fallback) ──
+# Devuelve (contenido, proveedor_usado, intentos). Si todas fallan, levanta 502.
+async def _vision_en_cadena(orden, prompt, foto_url, groq_key, gemini_key):
+    async def _llamar(prov):
+        if prov == "groq":
+            if not groq_key:
+                raise HTTPException(status_code=400, detail="Falta la clave de Groq")
+            return await _groq_vision(groq_key, prompt, foto_url)
+        if prov == "gemini":
+            if not gemini_key:
+                raise HTTPException(status_code=400, detail="Falta la clave de Gemini")
+            return await _gemini_vision(gemini_key, prompt, foto_url)
+        return await _openai_vision(prompt, foto_url)
+
+    intentos, contenido, proveedor_usado = [], None, None
+    for prov in orden:
+        try:
+            contenido = await _llamar(prov)
+            intentos.append({"proveedor": prov, "ok": True}); proveedor_usado = prov; break
+        except HTTPException as e:
+            intentos.append({"proveedor": prov, "ok": False, "error": str(e.detail)})
+        except Exception as e:
+            intentos.append({"proveedor": prov, "ok": False, "error": str(e)})
+    if contenido is None:
+        detalle = " | ".join(f"{i['proveedor']}: {i.get('error','')}" for i in intentos)
+        raise HTTPException(status_code=502, detail="Ninguna IA pudo procesar → " + detalle)
+    return contenido, proveedor_usado, intentos
+
+
+# ── Prompt para SUGERIR NOMBRE de un producto de belleza desde su foto ──
+PROMPT_SUGERIR_NOMBRE = """Eres un asistente de catálogo de una tienda de belleza y cuidado personal en Perú.
+Te doy la FOTO de un producto. Lee lo que dice el empaque y devuelve datos para registrarlo.
+Responde SOLO con JSON válido, sin texto extra.
+
+Fíjate en el texto impreso del producto (marca, línea, tipo, contenido) y devuelve:
+- "nombre": el nombre COMPLETO y claro del producto, como para un catálogo. SIEMPRE empieza por la MARCA si se ve,
+  luego el tipo de producto y la variante/aroma (ej: "Natura Ekos Crema de manos Castaña 75g"). No inventes datos.
+- "marca": la marca si se ve (ej: "Natura", "Ésika", "Unique", "Biomilk"). Vacío si no se distingue.
+- "genero": "Hombre", "Mujer" o "Unisex" según a quién va dirigido. Si no es claro, "Unisex".
+- "categoria": UNA de estas, la que mejor encaje: "Cremas", "Maquillaje", "Perfumes", "Shampoo y cuidado", "Otros".
+- "variantes": si en la foto se ven VARIAS variantes sueltas distintas (distinto aroma/sabor/color) vendidas por
+  separado, lista cada una con su color sugerido, ej: [{"nombre":"Castaña","color":"#8B5A2B"},{"nombre":"Maracuyá","color":"#F2B705"}].
+  Si es un solo producto, devuelve lista vacía [].
+
+FORMATO (JSON estricto):
+{"nombre":"...","marca":"...","genero":"...","categoria":"...","variantes":[]}
+"""
+
+
+# ── SUGERIR NOMBRE (varita mágica) ──
+@app.post("/sugerir-nombre")
+async def sugerir_nombre(request: Request, empresa_id: str = Header(default="default")):
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="JSON inválido")
+    foto_url = body.get("foto_url")
+    if not foto_url:
+        raise HTTPException(status_code=400, detail="Falta foto_url")
+    orden = _normalizar_orden(body)
+    groq_key = body.get("groq_key") or ""
+    gemini_key = body.get("gemini_key") or ""
+    contenido, proveedor_usado, intentos = await _vision_en_cadena(
+        orden, PROMPT_SUGERIR_NOMBRE, foto_url, groq_key, gemini_key)
+    try:
+        data = json.loads(contenido)
+        variantes = data.get("variantes") or []
+        if not isinstance(variantes, list):
+            variantes = []
+        return {
+            "nombre": str(data.get("nombre") or "").strip(),
+            "marca": str(data.get("marca") or "").strip(),
+            "genero": str(data.get("genero") or "").strip(),
+            "categoria": str(data.get("categoria") or "").strip(),
+            "variantes": variantes,
+            "proveedor": proveedor_usado,
+            "intentos": intentos,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Error al leer respuesta IA ({proveedor_usado}): {str(e)}")
+
+
 # ── VALIDAR PRODUCTO (foto vs nombre/precio/stock) ──
 # Usa el proveedor que elija la empresa: 'openai' (de pago) o 'gemini' (gratis).
 # El frontend manda en el body: proveedor ('openai'|'gemini') y gemini_key (si usa gemini).
@@ -295,54 +394,10 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
         raise HTTPException(status_code=400, detail="Falta foto_url")
 
     # ── ORDEN de las IAs ──
-    # El frontend manda "orden": una lista como ["groq","gemini","openai"].
-    # El backend intenta en ese orden; si una falla, pasa a la siguiente (fallback en cadena).
-    # Si no mandan "orden", se usa el predeterminado o el proveedor único (compatibilidad hacia atrás).
-    orden = body.get("orden")
-    if not isinstance(orden, list) or not orden:
-        # compatibilidad: si viene "proveedor" suelto, úsalo como primero; si no, predeterminado
-        prov_unico = (body.get("proveedor") or "").lower()
-        orden = [prov_unico] if prov_unico else ["groq", "gemini", "openai"]
-    # limpiar: solo nombres válidos, sin repetir, en el orden dado
-    validos, vistos = [], set()
-    for p in orden:
-        p = str(p).lower().strip()
-        if p in ("groq", "gemini", "openai") and p not in vistos:
-            validos.append(p); vistos.add(p)
-    orden = validos or ["groq", "gemini", "openai"]
-
+    orden = _normalizar_orden(body)
     prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
-
-    async def _llamar(prov):
-        if prov == "groq":
-            if not groq_key:
-                raise HTTPException(status_code=400, detail="Falta la clave de Groq (configúrala en Ajustes)")
-            return await _groq_vision(groq_key, prompt, foto_url)
-        if prov == "gemini":
-            if not gemini_key:
-                raise HTTPException(status_code=400, detail="Falta la clave de Gemini (configúrala en Ajustes)")
-            return await _gemini_vision(gemini_key, prompt, foto_url)
-        return await _openai_vision(prompt, foto_url)
-
-    # Intentar en cadena, guardando qué pasó con cada una (para el reporte)
-    intentos = []           # [{proveedor, ok, error}]
-    contenido = None
-    proveedor_usado = None
-    for prov in orden:
-        try:
-            contenido = await _llamar(prov)
-            intentos.append({"proveedor": prov, "ok": True})
-            proveedor_usado = prov
-            break
-        except HTTPException as e:
-            intentos.append({"proveedor": prov, "ok": False, "error": str(e.detail)})
-        except Exception as e:
-            intentos.append({"proveedor": prov, "ok": False, "error": str(e)})
-
-    if contenido is None:
-        # Todas fallaron: devolver el detalle de cada intento para el reporte
-        detalle = " | ".join(f"{i['proveedor']}: {i.get('error','')}" for i in intentos)
-        raise HTTPException(status_code=502, detail="Ninguna IA pudo validar → " + detalle)
+    contenido, proveedor_usado, intentos = await _vision_en_cadena(
+        orden, prompt, foto_url, groq_key, gemini_key)
 
     try:
         data = json.loads(contenido)
@@ -350,9 +405,13 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
         if not isinstance(observaciones, list):
             observaciones = []
         observaciones = [str(o).strip() for o in observaciones if str(o).strip()]
+        variantes = data.get("variantes") or []
+        if not isinstance(variantes, list):
+            variantes = []
         return {
             "observaciones": observaciones,
             "productos_vistos": data.get("productos_vistos"),
+            "variantes": variantes,             # variantes detectadas (para "partir en dos")
             "proveedor": proveedor_usado,       # cuál resolvió (para el reporte)
             "intentos": intentos,               # qué se intentó y qué falló
         }

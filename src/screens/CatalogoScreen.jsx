@@ -663,8 +663,8 @@ export default function CatalogoScreen(P) {
           { fotoUrl: p.foto_url, nombre: p.nombre, precio_venta: p.precio_venta, cantidad: p.cantidad },
           eid, emp
         )
-        // Guardamos también qué IA resolvió (proveedor) para el reporte de historial
-        const payload = { estado: r.estado, observaciones: r.observaciones, proveedor: r.proveedor || null, validado_at: new Date().toISOString() }
+        // Guardamos qué IA resolvió (reporte) y las variantes detectadas (para "partir en dos")
+        const payload = { estado: r.estado, observaciones: r.observaciones, variantes: r.variantes || [], proveedor: r.proveedor || null, validado_at: new Date().toISOString() }
         await supabase.from('productos').update({ validacion_ia: payload }).eq('id', p.id)
         if (r.estado === 'observado') obsCount++
       } catch (e) {
@@ -692,6 +692,103 @@ export default function CatalogoScreen(P) {
     limpiarSel()
     await loadAll()
     if (obsCount > 0) setSoloObservados(true) // muestra directo los observados
+  }
+
+  // ── PARTIR EN DOS (variantes) ──
+  // El producto observado tiene variantes detectadas por la IA. Se vuelve UNA de ellas y se agregan las demás.
+  // Cada variante: foto de color sólido + su nombre. Stock: auto si coincide, manual si no.
+  const [dividirProd, setDividirProd] = useState(null)       // producto a dividir
+  const [divVariantes, setDivVariantes] = useState([])       // [{nombre, color, stock}]
+  const [dividiendo, setDividiendo] = useState(false)
+
+  const abrirDividir = (p) => {
+    const vars = p.validacion_ia?.variantes || []
+    if (!vars.length) { notify('Este producto no tiene variantes detectadas. Vuelve a validarlo.', 'error'); return }
+    const total = Number(p.cantidad) || 0
+    // Si el nº de variantes = stock → 1 a cada una; si no, repartir parejo (el resto va a la primera)
+    const n = vars.length
+    const base = n === total ? 1 : Math.floor(total / n)
+    const resto = total - base * n
+    setDivVariantes(vars.map((v, i) => ({
+      nombre: v.nombre || ('Variante ' + (i + 1)),
+      color: v.color || '#cccccc',
+      stock: String(base + (i === 0 ? resto : 0))
+    })))
+    setDividirProd(p)
+  }
+
+  // Genera una imagen de color sólido con el nombre de la variante (data URL → blob)
+  const imagenColorNombre = (nombre, color) => new Promise((resolve) => {
+    const c = document.createElement('canvas'); c.width = 600; c.height = 600
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = color || '#cccccc'; ctx.fillRect(0, 0, 600, 600)
+    // texto legible: blanco o negro según qué contraste mejor
+    const hex = (color || '#cccccc').replace('#', '')
+    const r = parseInt(hex.substr(0, 2), 16) || 200, g = parseInt(hex.substr(2, 2), 16) || 200, b = parseInt(hex.substr(4, 2), 16) || 200
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b)
+    ctx.fillStyle = lum > 140 ? '#222' : '#fff'
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    let fs = 56; ctx.font = `bold ${fs}px Arial, sans-serif`
+    const palabras = String(nombre || '').split(' ')
+    // ajustar a varias líneas si es largo
+    const lineas = []; let linea = ''
+    for (const w of palabras) {
+      const prueba = (linea ? linea + ' ' : '') + w
+      if (ctx.measureText(prueba).width > 520 && linea) { lineas.push(linea); linea = w } else linea = prueba
+    }
+    if (linea) lineas.push(linea)
+    const alturaTotal = lineas.length * (fs + 10)
+    let y = 300 - alturaTotal / 2 + fs / 2
+    for (const l of lineas) { ctx.fillText(l, 300, y); y += fs + 10 }
+    c.toBlob(b2 => resolve(b2), 'image/jpeg', 0.92)
+  })
+
+  const confirmarDividir = async () => {
+    if (!dividirProd) return
+    // Validar que el stock reparta bien
+    const total = Number(dividirProd.cantidad) || 0
+    const suma = divVariantes.reduce((s, v) => s + (parseInt(v.stock) || 0), 0)
+    if (suma !== total) {
+      if (!confirm(`El stock repartido (${suma}) no coincide con el total (${total}). ¿Continuar igual?`)) return
+    }
+    setDividiendo(true)
+    try {
+      // 1) El producto original se convierte en la PRIMERA variante
+      const v0 = divVariantes[0]
+      const blob0 = await imagenColorNombre(v0.nombre, v0.color)
+      const comp0 = await comprimirImagen(new File([blob0], 'v0.jpg', { type: 'image/jpeg' }), 600)
+      const url0 = await subirFoto(comp0, dividirProd.codigo + '_v0_' + Date.now())
+      const nombreBase = dividirProd.nombre
+      await supabase.from('productos').update({
+        nombre: nombreBase + ' - ' + v0.nombre,
+        cantidad: parseInt(v0.stock) || 0,
+        foto_url: url0,
+        validacion_ia: null // ya resuelto, queda sin revisar
+      }).eq('id', dividirProd.id)
+
+      // 2) Las demás variantes = productos nuevos
+      const { data: cods } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
+      const nums = (cods || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
+      let siguiente = nums.length ? Math.max(...nums) + 1 : 1
+      for (let i = 1; i < divVariantes.length; i++) {
+        const v = divVariantes[i]
+        const blob = await imagenColorNombre(v.nombre, v.color)
+        const comp = await comprimirImagen(new File([blob], 'v.jpg', { type: 'image/jpeg' }), 600)
+        const codigo = String(siguiente++).padStart(3, '0')
+        const url = await subirFoto(comp, codigo + '_' + Date.now())
+        await supabase.from('productos').insert({
+          empresa_id: eid, linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
+          origen_id: dividirProd.origen_id || null, codigo, nombre: nombreBase + ' - ' + v.nombre,
+          precio_costo: dividirProd.precio_costo || 0, precio_venta: dividirProd.precio_venta,
+          cantidad: parseInt(v.stock) || 0, color: v.nombre, foto_url: url,
+          marca: dividirProd.marca || null, mostrar_en_web: dividirProd.mostrar_en_web, activo: true
+        })
+      }
+      notify(`✅ Dividido en ${divVariantes.length} variantes`)
+      setDividirProd(null); setDivVariantes([])
+      await loadAll()
+    } catch (e) { notify('Error al dividir: ' + e.message, 'error') }
+    setDividiendo(false)
   }
 
   // Marcar/desmarcar "destacado" en bloque (para la sección destacados de la web)
@@ -987,7 +1084,8 @@ export default function CatalogoScreen(P) {
       {viewerProd && <PhotoViewerModal prod={viewerProd} emp={emp} notify={notify} loadAll={loadAll} onClose={() => setViewerProd(null)} />}
       {catAbierto && <CatalogoVisor producto={catAbierto} color={G.gold}
         onCerrar={() => setCatAbierto(null)}
-        onMarcar={agregarMarcaCarrito} onQuitar={() => {}} enCarrito={() => false} />}
+        onMarcar={agregarMarcaCarrito} onQuitar={() => {}} enCarrito={() => false}
+        modoAdmin={true} />}
 
       {/* Visor de SOLO VER fotos del carrito (foto principal, con flechas) */}
       {fotoCarrito !== null && carItems[fotoCarrito] && (() => {
@@ -1174,6 +1272,11 @@ export default function CatalogoScreen(P) {
                     {(p.validacion_ia.observaciones || []).map((o, i) => (
                       <p key={i} style={{ fontSize: 9, color: '#b91c1c', margin: i ? '2px 0 0' : 0, lineHeight: 1.25 }}>• {o}</p>
                     ))}
+                    {(p.validacion_ia.variantes || []).length > 1 && (
+                      <button onClick={(e) => { e.stopPropagation(); abrirDividir(p) }} style={{ marginTop: 5, width: '100%', padding: '5px', borderRadius: 6, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}>
+                        ✂️ Aceptar y dividir en {p.validacion_ia.variantes.length}
+                      </button>
+                    )}
                   </div>
                 )}
                 {p.validacion_ia?.estado === 'error' && (
@@ -1700,6 +1803,46 @@ export default function CatalogoScreen(P) {
           </div>
         </div>
       )}
+
+      {/* Modal: partir en variantes */}
+      {dividirProd && (() => {
+        const total = Number(dividirProd.cantidad) || 0
+        const suma = divVariantes.reduce((s, v) => s + (parseInt(v.stock) || 0), 0)
+        const autoReparto = divVariantes.length === total
+        return (
+          <div onClick={() => !dividiendo && setDividirProd(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 16 }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto' }}>
+              <div style={{ background: '#7c3aed', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderRadius: '16px 16px 0 0' }}>
+                <p style={{ color: '#fff', fontSize: 15, fontWeight: 800, margin: 0 }}>✂️ Dividir en variantes</p>
+                <button onClick={() => !dividiendo && setDividirProd(null)} style={{ background: 'rgba(255,255,255,0.25)', border: 'none', borderRadius: 8, width: 30, height: 30, color: '#fff', fontSize: 16, cursor: 'pointer' }}>✕</button>
+              </div>
+              <div style={{ padding: 16 }}>
+                <p style={{ fontSize: 12, color: G.muted, margin: '0 0 12px', lineHeight: 1.5 }}>
+                  "<strong>{dividirProd.nombre}</strong>" (stock {total}) se divide en estas variantes. Cada una tendrá una foto de su color con el nombre. Precio: S/{dividirProd.precio_venta} cada una.
+                  {autoReparto ? ' El stock se reparte 1 a cada una.' : ' Ajusta el stock de cada una.'}
+                </p>
+                {divVariantes.map((v, i) => (
+                  <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, background: '#faf7ff', border: '1px solid #e9d5ff', borderRadius: 10, padding: 8 }}>
+                    <input type="color" value={v.color} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, color: e.target.value } : x))} style={{ width: 36, height: 36, border: 'none', borderRadius: 8, cursor: 'pointer', flex: 'none', padding: 0 }} />
+                    <input value={v.nombre} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, nombre: e.target.value } : x))} placeholder="Nombre variante" style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 13, boxSizing: 'border-box' }} />
+                    <div style={{ flex: 'none', textAlign: 'center' }}>
+                      <input type="number" value={v.stock} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, stock: e.target.value } : x))} style={{ width: 54, padding: '8px 6px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 13, textAlign: 'center', boxSizing: 'border-box' }} />
+                      <p style={{ fontSize: 8, color: G.muted, margin: '1px 0 0' }}>stock</p>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: suma === total ? '#059669' : '#d97706', margin: '8px 0 0' }}>
+                  {suma === total ? `✓ Reparte bien (${suma}/${total})` : `⚠️ Repartido ${suma} · total ${total}`}
+                </div>
+                <button onClick={confirmarDividir} disabled={dividiendo} style={{ width: '100%', marginTop: 14, padding: 13, borderRadius: 10, border: 'none', background: dividiendo ? '#c4b5fd' : '#7c3aed', color: '#fff', fontSize: 14, fontWeight: 800, cursor: dividiendo ? 'default' : 'pointer' }}>
+                  {dividiendo ? '⏳ Dividiendo…' : `✂️ Crear ${divVariantes.length} variantes`}
+                </button>
+                <button onClick={() => !dividiendo && setDividirProd(null)} style={{ width: '100%', marginTop: 8, padding: 10, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Cancelar</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Overlay de progreso */}
       {trabajando && (

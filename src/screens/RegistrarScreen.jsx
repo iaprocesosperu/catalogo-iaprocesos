@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { G, iS, sS } from '../constants'
-import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes } from '../helpers'
+import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
 
 export default function RegistrarScreen(P) {
@@ -15,8 +15,9 @@ export default function RegistrarScreen(P) {
     categoria_id: ep.categoria_id || '', origen_id: ep.origen_id || '', observacion: ep.observacion || '',
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado,
-    detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false })
+    detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo,
+    marca: ep.marca || ''
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '' })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -131,6 +132,47 @@ export default function RegistrarScreen(P) {
     const prev = URL.createObjectURL(blob)
     setFotos(fs => [...fs, { id: null, url: prev, es_principal: fs.length === 0, esNueva: true, file: new File([blob], nombre || 'foto.jpg', { type: 'image/jpeg' }) }])
   }
+
+  // ── VARITA MÁGICA: la IA lee la foto y sugiere nombre/marca/género/categoría ──
+  const [varita, setVarita] = useState(false)
+  const sugerirNombre = async () => {
+    const fp = fotos.find(x => x.es_principal) || fotos[0]
+    if (!fp) { notify('Primero carga una foto', 'error'); return }
+    setVarita(true)
+    try {
+      // La IA necesita una URL http accesible. Si la foto es nueva (blob local), la subimos primero.
+      let url = fp.url
+      if (fp.esNueva && fp.file) {
+        const comp = await comprimirImagen(fp.file, 800)
+        url = await subirFoto(comp, (f.codigo || 'tmp') + '_varita_' + Date.now())
+        // guardamos la url subida en la foto para no re-subir al guardar
+        setFotos(fs => fs.map(x => x === fp ? { ...x, url, esNueva: false, file: null } : x))
+      }
+      const r = await sugerirNombreIA(url, eid, emp)
+      if (r.marca) s('marca', r.marca)
+      if (r.nombre) {
+        // La marca debe verse en el nombre: si el nombre no la incluye, se la anteponemos.
+        let nom = r.nombre
+        if (r.marca && !nom.toLowerCase().includes(r.marca.toLowerCase())) nom = r.marca + ' ' + nom
+        s('nombre', nom)
+      }
+      // Género va en atributos
+      if (r.genero) sA('genero', r.genero)
+      // Categoría macro: si existe una categoría con ese nombre, la selecciona; si no, la deja sugerida en un campo visible
+      if (r.categoria) {
+        const cat = (cats || []).find(c => c.nombre?.toLowerCase() === r.categoria.toLowerCase())
+        if (cat) s('categoria_id', String(cat.id))
+        else s('categoria_sugerida', r.categoria)
+      }
+      // Variantes detectadas (para "partir en dos" más adelante)
+      if (r.variantes?.length) setVariantesDetectadas(r.variantes)
+      notify(`✨ Sugerido con ${r.proveedor || 'IA'}. Revisa y ajusta.`)
+    } catch (e) {
+      notify('No se pudo sugerir: ' + e.message, 'error')
+    }
+    setVarita(false)
+  }
+  const [variantesDetectadas, setVariantesDetectadas] = useState([])
 
   const onCamCapture = async (b) => {
     if (cam === 'label') {
@@ -361,6 +403,7 @@ export default function RegistrarScreen(P) {
         mostrar_en_web: f.mostrar_en_web !== false, destacado: !!f.destacado,
         detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         es_catalogo: !!f.es_catalogo,
+        marca: f.marca || null,
         updated_at: new Date().toISOString()
       }
 
@@ -759,8 +802,24 @@ export default function RegistrarScreen(P) {
             </div>
           </div>
 
-          <label style={{ fontSize: 11, color: G.muted }}>Nombre (auto-generado)</label>
-          <input value={f.nombre} onChange={e => s('nombre', e.target.value)} style={iS(G)} />
+          <label style={{ fontSize: 11, color: G.muted }}>{esBelleza ? 'Nombre del producto (el que va en la web)' : 'Nombre (auto-generado)'}</label>
+          {esBelleza ? (
+            <>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'stretch' }}>
+                <input value={f.nombre} onChange={e => s('nombre', e.target.value)} placeholder="Ej: Crema de manos Ekos Castaña Natura 75g" style={{ ...iS(G), flex: 1 }} />
+                <button onClick={sugerirNombre} disabled={varita} title="Que la IA lea la foto y sugiera el nombre"
+                  style={{ padding: '0 14px', borderRadius: 8, border: 'none', background: varita ? '#c4b5fd' : '#7c3aed', color: '#fff', fontSize: 16, fontWeight: 800, cursor: varita ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
+                  {varita ? '⏳' : '✨'}
+                </button>
+              </div>
+              <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>✨ = la IA lee la foto y te sugiere el nombre. Primero carga la foto.</p>
+              {/* Marca (sugerida por la varita, editable) */}
+              <label style={{ fontSize: 11, color: G.muted, display: 'block', marginTop: 8 }}>Marca</label>
+              <input value={f.marca || ''} onChange={e => s('marca', e.target.value)} placeholder="Ej: Natura, Ésika, Unique" style={iS(G)} />
+            </>
+          ) : (
+            <input value={f.nombre} onChange={e => s('nombre', e.target.value)} style={iS(G)} />
+          )}
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
             <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Observación — opcional</label>
