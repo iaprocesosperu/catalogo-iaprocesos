@@ -182,14 +182,18 @@ export default function PlantillaP1({
     const preciosSet = new Set();
     base.forEach((p) => { const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
     const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
+    // En "Belleza y Cuidado Personal" NO se muestra el filtro COLOR (los "colores" ahí son
+    // variantes/aromas, no colores de ropa). Se detecta por el nombre de la línea seleccionada.
+    const linObj = categorias.find((l) => String(l.id) === String(lineaSel));
+    const esBelleza = /belleza|cuidado personal/i.test(linObj?.nombre || '');
     return {
       generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
       tipos: arr(tp, 12),
       tallas: arr(t, 12),
-      colores: arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
+      colores: esBelleza ? [] : arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
       precios,
     };
-  }, [articulos, lineaSel]);
+  }, [articulos, lineaSel, categorias]);
 
   // ─── Filtro final ───
   const filtrados = useMemo(() => {
