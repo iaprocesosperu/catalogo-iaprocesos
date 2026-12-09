@@ -33,6 +33,23 @@ export default function GananciasScreen(P) {
     setEditV(v)
   }
 
+  // Crear un cliente nuevo rápido (nombre + teléfono opcional) y seleccionarlo
+  const nuevoClienteRapido = async () => {
+    const nombre = prompt('Nombre del nuevo cliente:')
+    if (!nombre || !nombre.trim()) return
+    const norm = nombre.trim().toLowerCase()
+    const existe = clientes.find(c => c.nombre?.trim().toLowerCase() === norm)
+    if (existe) { setEf(f => ({ ...f, cliente_id: existe.id })); notify?.('Ese cliente ya existía, lo seleccioné'); return }
+    const tel = prompt('Teléfono (opcional):') || null
+    const cod = 'C' + String(clientes.length + 1).padStart(4, '0')
+    const { data: nc, error } = await supabase.from('clientes').insert({ empresa_id: eid, codigo: cod, nombre: nombre.trim(), telefono: tel }).select().single()
+    if (error) { notify?.('Error: ' + error.message, 'error'); return }
+    const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    if (data) setClientes(data)
+    setEf(f => ({ ...f, cliente_id: nc.id }))
+    notify?.('✅ Cliente creado y seleccionado')
+  }
+
   const guardarEdicion = async () => {
     if (!editV) return
     const nuevaCant = parseInt(ef.cantidad) || 1
@@ -194,11 +211,14 @@ export default function GananciasScreen(P) {
               style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10 }} />
 
             <label style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Cliente</label>
-            <select value={ef.cliente_id} onChange={e => setEf({ ...ef, cliente_id: e.target.value })}
-              style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 10, background: '#fff' }}>
-              <option value="">— Sin cliente —</option>
-              {clientes.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+              <select value={ef.cliente_id} onChange={e => setEf({ ...ef, cliente_id: e.target.value })}
+                style={{ flex: 1, padding: 11, borderRadius: 9, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', background: '#fff' }}>
+                <option value="">— Sin cliente —</option>
+                {clientes.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+              </select>
+              <button type="button" onClick={nuevoClienteRapido} style={{ padding: '0 14px', borderRadius: 9, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>+ Nuevo</button>
+            </div>
 
             <div style={{ display: 'flex', gap: 8 }}>
               <div style={{ flex: 1 }}>
