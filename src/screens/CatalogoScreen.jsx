@@ -701,16 +701,32 @@ export default function CatalogoScreen(P) {
   const [divVariantes, setDivVariantes] = useState([])       // [{nombre, color, stock}]
   const [dividiendo, setDividiendo] = useState(false)
 
+  // Intenta sacar nombres de variantes del TEXTO de la observación (para observaciones viejas sin variantes guardadas)
+  const variantesDesdeTexto = (p) => {
+    const txt = (p.validacion_ia?.observaciones || []).join(' ')
+    // Busca patrones tipo "Castaña y Maracuyá", "Castaña, Maracuyá" dentro de paréntesis o después de "sueltas"
+    const m = txt.match(/\(([^)]+)\)/) // lo que esté entre paréntesis (ej: "(Castaña y Maracuyá)")
+    let candidatos = []
+    if (m) candidatos = m[1].split(/,| y | e /i).map(s => s.trim()).filter(s => s && s.length > 1 && !/^\d+$/.test(s))
+    // paleta de colores por defecto para rellenar
+    const paleta = ['#8B5A2B', '#F2B705', '#C0392B', '#27AE60', '#2980B9', '#8E44AD']
+    return candidatos.slice(0, 6).map((nombre, i) => ({ nombre, color: paleta[i % paleta.length] }))
+  }
+
   const abrirDividir = (p) => {
-    const vars = p.validacion_ia?.variantes || []
-    if (!vars.length) { notify('Este producto no tiene variantes detectadas. Vuelve a validarlo.', 'error'); return }
+    // 1) variantes guardadas por la IA (ideal). 2) si no hay, sácalas del texto. 3) si tampoco, 2 vacías para llenar a mano.
+    let vars = p.validacion_ia?.variantes || []
+    if (!vars.length) vars = variantesDesdeTexto(p)
+    if (!vars.length) {
+      // No se pudo deducir: arranca con 2 variantes vacías para que la dueña ponga los nombres
+      vars = [{ nombre: '', color: '#8B5A2B' }, { nombre: '', color: '#F2B705' }]
+    }
     const total = Number(p.cantidad) || 0
-    // Si el nº de variantes = stock → 1 a cada una; si no, repartir parejo (el resto va a la primera)
     const n = vars.length
     const base = n === total ? 1 : Math.floor(total / n)
     const resto = total - base * n
     setDivVariantes(vars.map((v, i) => ({
-      nombre: v.nombre || ('Variante ' + (i + 1)),
+      nombre: v.nombre || '',
       color: v.color || '#cccccc',
       stock: String(base + (i === 0 ? resto : 0))
     })))
@@ -1272,9 +1288,11 @@ export default function CatalogoScreen(P) {
                     {(p.validacion_ia.observaciones || []).map((o, i) => (
                       <p key={i} style={{ fontSize: 9, color: '#b91c1c', margin: i ? '2px 0 0' : 0, lineHeight: 1.25 }}>• {o}</p>
                     ))}
-                    {(p.validacion_ia.variantes || []).length > 1 && (
+                    {/* Botón partir: aparece si la IA guardó variantes, o si la observación habla de variantes sueltas */}
+                    {((p.validacion_ia.variantes || []).length > 1 ||
+                      /variante|sueltas|pack|separado/i.test((p.validacion_ia.observaciones || []).join(' '))) && (
                       <button onClick={(e) => { e.stopPropagation(); abrirDividir(p) }} style={{ marginTop: 5, width: '100%', padding: '5px', borderRadius: 6, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 10, fontWeight: 800, cursor: 'pointer' }}>
-                        ✂️ Aceptar y dividir en {p.validacion_ia.variantes.length}
+                        ✂️ Aceptar y dividir
                       </button>
                     )}
                   </div>
@@ -1822,15 +1840,17 @@ export default function CatalogoScreen(P) {
                   {autoReparto ? ' El stock se reparte 1 a cada una.' : ' Ajusta el stock de cada una.'}
                 </p>
                 {divVariantes.map((v, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, background: '#faf7ff', border: '1px solid #e9d5ff', borderRadius: 10, padding: 8 }}>
-                    <input type="color" value={v.color} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, color: e.target.value } : x))} style={{ width: 36, height: 36, border: 'none', borderRadius: 8, cursor: 'pointer', flex: 'none', padding: 0 }} />
+                  <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8, background: '#faf7ff', border: '1px solid #e9d5ff', borderRadius: 10, padding: 8 }}>
+                    <input type="color" value={v.color} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, color: e.target.value } : x))} style={{ width: 34, height: 34, border: 'none', borderRadius: 8, cursor: 'pointer', flex: 'none', padding: 0 }} />
                     <input value={v.nombre} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, nombre: e.target.value } : x))} placeholder="Nombre variante" style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 13, boxSizing: 'border-box' }} />
                     <div style={{ flex: 'none', textAlign: 'center' }}>
-                      <input type="number" value={v.stock} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, stock: e.target.value } : x))} style={{ width: 54, padding: '8px 6px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 13, textAlign: 'center', boxSizing: 'border-box' }} />
+                      <input type="number" value={v.stock} onChange={e => setDivVariantes(a => a.map((x, j) => j === i ? { ...x, stock: e.target.value } : x))} style={{ width: 48, padding: '8px 4px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 13, textAlign: 'center', boxSizing: 'border-box' }} />
                       <p style={{ fontSize: 8, color: G.muted, margin: '1px 0 0' }}>stock</p>
                     </div>
+                    {divVariantes.length > 2 && <button onClick={() => setDivVariantes(a => a.filter((_, j) => j !== i))} style={{ flex: 'none', width: 28, height: 28, borderRadius: 7, border: 'none', background: '#fee2e2', color: '#b91c1c', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>✕</button>}
                   </div>
                 ))}
+                <button onClick={() => setDivVariantes(a => [...a, { nombre: '', color: '#2980B9', stock: '0' }])} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px dashed ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>➕ Agregar otra variante</button>
                 <div style={{ textAlign: 'center', fontSize: 12, fontWeight: 700, color: suma === total ? '#059669' : '#d97706', margin: '8px 0 0' }}>
                   {suma === total ? `✓ Reparte bien (${suma}/${total})` : `⚠️ Repartido ${suma} · total ${total}`}
                 </div>
