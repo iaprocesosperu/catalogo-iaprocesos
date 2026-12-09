@@ -165,7 +165,9 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
             urlSubida = await subirFoto(blob, 'cat_' + producto.id + '_p' + m.pagina_numero + '_' + Date.now())
           } catch (e) { /* si falla, va sin imagen */ }
         }
-        marcasFinal.push({ ...m, recorte_subido: urlSubida })
+        // url de la página completa (respaldo para ver dónde marcó, aunque no haya recorte)
+        const pg = paginas.find(p => p.numero === m.pagina_numero)
+        marcasFinal.push({ ...m, recorte_subido: urlSubida, pagina_url: pg?.url || null })
       }
       await onEnviar(marcasFinal, paginasMarcadas, { nombre: cliNombre.trim(), telefono: cliTel.trim() })
     } finally { setEnviando(false) }

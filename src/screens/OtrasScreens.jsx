@@ -2265,6 +2265,7 @@ export function PedidosScr(P) {
   const [pedidos, setPedidos] = useState([])
   const [cargando, setCargando] = useState(true)
   const [fotoVer, setFotoVer] = useState(null)
+  const [verPed, setVerPed] = useState(null) // {items:[{titulo, img}], idx} para navegar imágenes de un pedido de catálogo
   const [modalConfirm, setModalConfirm] = useState(null) // pedido a confirmar
   const [entregado, setEntregado] = useState(null) // true/false
   const [procesando, setProcesando] = useState(false)
@@ -2427,6 +2428,28 @@ export function PedidosScr(P) {
         </div>
       )}
 
+      {/* Visor navegable de las imágenes marcadas de un pedido de catálogo */}
+      {verPed && (() => {
+        const it = verPed.items[verPed.idx]
+        const ir = (d) => setVerPed(v => { const n = v.idx + d; return (n >= 0 && n < v.items.length) ? { ...v, idx: n } : v })
+        return (
+          <div onClick={() => setVerPed(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.92)', zIndex: 9999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 560, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ color: '#fff', fontSize: 13, fontWeight: 700 }}>{verPed.idx + 1} / {verPed.items.length}</span>
+                <button onClick={() => setVerPed(null)} style={{ background: 'rgba(255,255,255,.2)', border: 'none', borderRadius: 8, width: 34, height: 34, color: '#fff', fontSize: 18, cursor: 'pointer' }}>✕</button>
+              </div>
+              <div style={{ width: '100%', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+                <button onClick={() => ir(-1)} disabled={verPed.idx === 0} style={{ position: 'absolute', left: 0, background: 'rgba(255,255,255,.25)', border: 'none', borderRadius: 24, width: 44, height: 44, color: '#fff', fontSize: 24, cursor: verPed.idx === 0 ? 'default' : 'pointer', opacity: verPed.idx === 0 ? .3 : 1, zIndex: 2 }}>‹</button>
+                <img src={it.img} alt="" style={{ maxWidth: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: 10 }} />
+                <button onClick={() => ir(1)} disabled={verPed.idx === verPed.items.length - 1} style={{ position: 'absolute', right: 0, background: 'rgba(255,255,255,.25)', border: 'none', borderRadius: 24, width: 44, height: 44, color: '#fff', fontSize: 24, cursor: verPed.idx === verPed.items.length - 1 ? 'default' : 'pointer', opacity: verPed.idx === verPed.items.length - 1 ? .3 : 1, zIndex: 2 }}>›</button>
+              </div>
+              <p style={{ color: '#fff', fontSize: 14, fontWeight: 700, margin: '12px 0 0', textAlign: 'center' }}>{it.titulo}</p>
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Visor de producto (desde el link del pedido) */}
       {verProducto && (
         <div onClick={() => setVerProducto(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -2532,11 +2555,16 @@ export function PedidosScr(P) {
                     // Pedido con items: lista cada producto. En catálogo, el clic abre la imagen recortada.
                     p._items.map((it, i) => {
                       const esCatalogo = p.tipo_pedido === 'catalogo'
-                      const imgRecorte = esCatalogo ? (p.fotos_comprobante || [])[i] : null
+                      // Abre el visor navegable con TODAS las imágenes del pedido, empezando en la tocada
+                      const abrirImgs = () => {
+                        const imgs = (p.fotos_comprobante || [])
+                        const items = p._items.map((x, k) => ({ titulo: x.nombre, img: imgs[k] })).filter(x => x.img)
+                        if (items.length) setVerPed({ items, idx: Math.min(i, items.length - 1) })
+                      }
                       return (
                         <p key={i} style={{ fontSize: 12, fontWeight: 600, margin: '0 0 2px' }}>
                           {it.codigo && <span style={{ color: G.muted, fontWeight: 700 }}>#{it.codigo} </span>}
-                          <span onClick={() => esCatalogo ? (imgRecorte ? setFotoVer(imgRecorte) : null) : abrirProducto({ codigo: it.codigo, producto_id: it.producto_id })}
+                          <span onClick={() => esCatalogo ? abrirImgs() : abrirProducto({ codigo: it.codigo, producto_id: it.producto_id })}
                             style={{ color: G.gold, cursor: 'pointer', textDecoration: 'underline' }}>
                             {it.cantidad}x {it.nombre}
                           </span>
