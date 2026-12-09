@@ -2301,6 +2301,7 @@ export function PedidosScr(P) {
     setCargando(false)
   }
   const [fTipo, setFTipo] = useState('') // '' todos, 'catalogo', 'normal'
+  const [ocultarCancelados, setOcultarCancelados] = useState(true) // por defecto no mostrar cancelados
 
   useEffect(() => { cargarPedidos() }, [])
 
@@ -2530,9 +2531,16 @@ export function PedidosScr(P) {
           {[['', 'Todos'], ['catalogo', '📸 De catálogo'], ['normal', 'Normales']].map(([v, l]) => (
             <button key={v} onClick={() => setFTipo(v)} style={{ padding: '6px 14px', borderRadius: 20, border: '1px solid ' + (fTipo === v ? G.gold : G.border), background: fTipo === v ? G.gold : '#fff', color: fTipo === v ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{l}</button>
           ))}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: G.text, cursor: 'pointer', marginLeft: 'auto' }}>
+            <input type="checkbox" checked={ocultarCancelados} onChange={e => setOcultarCancelados(e.target.checked)} style={{ width: 16, height: 16, accentColor: G.gold, cursor: 'pointer' }} />
+            Ocultar cancelados
+          </label>
         </div>
         {(() => {
-          const lista = pedidos.filter(p => !fTipo || (fTipo === 'catalogo' ? p.tipo_pedido === 'catalogo' : p.tipo_pedido !== 'catalogo'))
+          const lista = pedidos.filter(p =>
+            (!fTipo || (fTipo === 'catalogo' ? p.tipo_pedido === 'catalogo' : p.tipo_pedido !== 'catalogo')) &&
+            (!ocultarCancelados || p.estado !== 'cancelado')
+          )
           return cargando ? <p style={{ textAlign: 'center', color: G.muted }}>⏳ Cargando...</p>
           : lista.length === 0 ? <div style={{ textAlign: 'center', padding: 40, color: G.muted }}><p style={{ fontSize: 40 }}>🛒</p><p>Sin pedidos{fTipo === 'catalogo' ? ' de catálogo' : ''}</p></div>
           : lista.map(p => (
