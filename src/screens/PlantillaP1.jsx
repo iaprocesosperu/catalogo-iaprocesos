@@ -56,7 +56,23 @@ export default function PlantillaP1({
   }[lang];
 
   const [busqueda, setBusqueda] = useState('');
-  const [lineaSel, setLineaSel] = useState('todas');
+  // Si la URL trae ?seccion=belleza (o ?linea=ID), entra directo a esa sección.
+  const lineaInicial = (() => {
+    try {
+      const p = new URLSearchParams(window.location.search)
+      const sec = (p.get('seccion') || p.get('seccion') || '').toLowerCase()
+      const lid = p.get('linea')
+      if (lid) return lid
+      if (sec) {
+        const lns = Array.isArray(lineas) ? lineas : []
+        // busca una línea cuyo nombre contenga el texto (ej: "belleza" → "Belleza y Cuidado Personal")
+        const m = lns.find(l => (l.nombre || '').toLowerCase().includes(sec))
+        if (m) return String(m.id)
+      }
+    } catch {}
+    return 'todas'
+  })()
+  const [lineaSel, setLineaSel] = useState(lineaInicial);
   const [fGenero, setFGenero] = useState('');
   const [fTipo, setFTipo] = useState('');
   const [fTalla, setFTalla] = useState('');
@@ -267,7 +283,7 @@ export default function PlantillaP1({
             {!producto.es_catalogo && precio !== undefined && precio !== null && precio !== "" && (
               <span style={{ background: secundario, color: "#74002e", padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
             )}
-            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{producto.es_catalogo ? '📖 Ver catálogo' : T.agregar}</button>
+            <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{producto.es_catalogo ? '📖 Compra por Catálogo' : T.agregar}</button>
           </div>
         </div>
       </div>
