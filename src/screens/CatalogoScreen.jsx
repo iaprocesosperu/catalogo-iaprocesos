@@ -579,7 +579,7 @@ export default function CatalogoScreen(P) {
   // Filtro final: aplica también el precio exacto elegido y, si está activo, solo los observados por IA
   const fl = flBase.filter(p =>
     (!fPrecio || Number(p.precio_venta) === Number(fPrecio)) &&
-    (!soloObservados || p.validacion_ia?.estado === 'observado')
+    (!soloObservados || p.validacion_ia?.estado === 'observado' || p.validacion_ia?.estado === 'error')
   )
 
   // ── Selección múltiple + ZIP fotos ──
@@ -646,8 +646,12 @@ export default function CatalogoScreen(P) {
     if (!sel.length) return
     const items = prods.filter(p => sel.includes(p.id) && p.foto_url)
     if (!items.length) { notify('Los seleccionados no tienen foto para validar', 'error'); return }
-    setValProgreso({ hecho: 0, total: items.length, obs: 0 })
-    let obsCount = 0
+    // Si selecciona muchos, mete una pausa entre llamadas para no topar el límite gratuito (Groq: 7000 tokens/min).
+    // Con 1-2 productos no espera; de 3 a más, espera ~25s entre cada uno para que nunca choque.
+    const pausaMs = items.length >= 3 ? 25000 : 0
+    const sleep = ms => new Promise(res => setTimeout(res, ms))
+    setValProgreso({ hecho: 0, total: items.length, obs: 0, err: 0 })
+    let obsCount = 0, errCount = 0
     for (let i = 0; i < items.length; i++) {
       const p = items[i]
       try {
@@ -659,15 +663,20 @@ export default function CatalogoScreen(P) {
         await supabase.from('productos').update({ validacion_ia: payload }).eq('id', p.id)
         if (r.estado === 'observado') obsCount++
       } catch (e) {
-        // Si falla una, la marca como error pero sigue con las demás
+        // No es una observación real: es un error técnico (p.ej. límite de la IA).
+        // Se guarda con estado 'error' para que salga en NARANJA con "inténtalo de nuevo",
+        // distinto del rojo de una observación de verdad. No cuenta como observado.
         await supabase.from('productos').update({
-          validacion_ia: { estado: 'observado', observaciones: ['No se pudo validar: ' + e.message], validado_at: new Date().toISOString() }
+          validacion_ia: { estado: 'error', observaciones: [String(e.message || e)], validado_at: new Date().toISOString() }
         }).eq('id', p.id)
-        obsCount++
+        errCount++
       }
-      setValProgreso({ hecho: i + 1, total: items.length, obs: obsCount })
+      setValProgreso({ hecho: i + 1, total: items.length, obs: obsCount, err: errCount })
+      // Espera entre productos (menos en el último) para no saturar la IA gratuita
+      if (pausaMs && i < items.length - 1) await sleep(pausaMs)
     }
-    notify(`✅ ${items.length} validados · ${obsCount} con observaciones`)
+    const msgErr = errCount ? ` · ${errCount} no se pudieron validar (reintenta)` : ''
+    notify(`✅ ${items.length} procesados · ${obsCount} con observaciones${msgErr}`)
     setValProgreso(null)
     limpiarSel()
     await loadAll()
@@ -1131,6 +1140,7 @@ export default function CatalogoScreen(P) {
                 {modoSel && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, width: 26, height: 26, borderRadius: 13, background: sel.includes(p.id) ? G.gold : 'rgba(255,255,255,0.85)', border: '2px solid ' + (sel.includes(p.id) ? G.gold : '#fff'), display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 800 }}>{sel.includes(p.id) ? '✓' : ''}</div>}
                 {p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#374151', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>👁️‍🗨️ Oculto</div>}
                 {p.validacion_ia?.estado === 'observado' && !p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#dc2626', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>⚠️ Observado</div>}
+                {p.validacion_ia?.estado === 'error' && !p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#f59e0b', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>⏳ Sin validar</div>}
                 {p.validacion_ia?.estado === 'ok' && !p.oculto && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: '#059669', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>✓ Validado</div>}
                 {(grupoMap[p.id] || []).length > 0 && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: G.gold, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>🏷️ {(grupoMap[p.id] || []).length === 1 ? nombreGrupo(grupoMap[p.id][0]).slice(0, 10) : (grupoMap[p.id] || []).length + ' grupos'}</div>}
                 {p.foto_url
@@ -1152,6 +1162,12 @@ export default function CatalogoScreen(P) {
                     {(p.validacion_ia.observaciones || []).map((o, i) => (
                       <p key={i} style={{ fontSize: 9, color: '#b91c1c', margin: i ? '2px 0 0' : 0, lineHeight: 1.25 }}>• {o}</p>
                     ))}
+                  </div>
+                )}
+                {p.validacion_ia?.estado === 'error' && (
+                  <div style={{ marginTop: 4, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '4px 6px' }}>
+                    <p style={{ fontSize: 9, color: '#b45309', margin: 0, lineHeight: 1.25, fontWeight: 700 }}>⏳ No se pudo validar · inténtalo de nuevo</p>
+                    <p style={{ fontSize: 8, color: '#92400e', margin: '2px 0 0', lineHeight: 1.2, opacity: 0.8 }}>La IA estaba ocupada o llegó al límite. Vuelve a validarlo en un momento.</p>
                   </div>
                 )}
                 {vista === 'pequeno' ? (
@@ -1193,7 +1209,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => destacarSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>☆ Quitar destacado</button>
             <button onClick={() => ocultarSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#374151', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️‍🗨️ Ocultar</button>
             <button onClick={() => ocultarSel(false)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.ok, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>👁️ Mostrar</button>
-            <button onClick={validarSel} disabled={!!valProgreso} style={{ padding: 11, borderRadius: 10, border: 'none', background: valProgreso ? '#9ca3af' : '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: valProgreso ? 'default' : 'pointer', gridColumn: '1 / -1' }}>{valProgreso ? `🔍 Validando ${valProgreso.hecho}/${valProgreso.total}…` : '🔍 Validar registros'}</button>
+            <button onClick={validarSel} disabled={!!valProgreso} style={{ padding: 11, borderRadius: 10, border: 'none', background: valProgreso ? '#9ca3af' : '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: valProgreso ? 'default' : 'pointer', gridColumn: '1 / -1' }}>{valProgreso ? `🔍 Validando ${valProgreso.hecho}/${valProgreso.total}${valProgreso.total >= 3 ? ' · pausa entre cada uno…' : '…'}` : '🔍 Validar registros'}</button>
             <button onClick={() => webSel(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: '#1f7ae0', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🌐 Habilitar web</button>
             <button onClick={() => webSel(false)} style={{ padding: 11, borderRadius: 10, border: '1px solid #1f7ae0', background: '#fff', color: '#1f7ae0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🚫 Quitar de web</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
