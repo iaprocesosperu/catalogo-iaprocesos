@@ -40,7 +40,7 @@ export default function PlantillaP1({
       color: 'COLOR', precio: 'PRECIO', limpiar: '✕ Limpiar filtros', nResultados: (n) => `${n} producto${n !== 1 ? 's' : ''}`,
       sinResultados: 'No hay productos con ese filtro.', navegar: (i, t) => `${i} de ${t} · usa ‹ › para navegar`,
       horarios: '🕒 Horarios de atención', contacto: '📞 Contáctanos',
-      benef: [['🚚', 'Tienda física en Caraz', 'Visítanos y encuentra más variedad'], ['🏷️', 'Precios accesibles', 'Para tu hogar y tu familia'], ['🤝', 'Se reciben consignaciones', '']],
+      benef: [['🚚', 'Tienda física en Caraz', 'Visítanos y encuentra más variedad'], ['🏷️', 'Precios accesibles', 'Para tu hogar y tu familia'], ['📦', 'Hacemos envíos a todo el Perú', '']],
       slogan: 'Variedad, calidad y buenos precios', contactanos: 'Contáctanos', masDe: (v) => `Más de S/${v}`,
     },
     en: {
@@ -597,7 +597,8 @@ export default function PlantillaP1({
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {generoDe(prodModal) && <span style={pill()}>👤 {generoDe(prodModal)}</span>}
                   {tallaDe(prodModal) && <span style={pill()}>📏 Talla {tallaDe(prodModal)}</span>}
-                  {prodModal.color && <span style={pill()}>🎨 {prodModal.color}</span>}
+                  {/* En Belleza y Cuidado Personal NO se muestra el color (es una variante, no un color de ropa) */}
+                  {prodModal.color && !/belleza|cuidado personal/i.test(prodModal.lineas?.nombre || '') && <span style={pill()}>🎨 {prodModal.color}</span>}
                   {prodModal.categorias?.nombre && <span style={pill()}>{prodModal.categorias.nombre}</span>}
                 </div>
                 {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
