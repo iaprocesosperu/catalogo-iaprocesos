@@ -79,6 +79,7 @@ export default function PlantillaP1({
   const [fColor, setFColor] = useState('');
   const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
+  const [fotoFull, setFotoFull] = useState(null); // url de la foto abierta a PANTALLA COMPLETA (zoom libre)
   // ── Zoom táctil (pellizco + arrastre) de la foto en el popup ──
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0, moving: false });
   const zoomRef = useRef(null);
@@ -581,10 +582,12 @@ export default function PlantillaP1({
               <div className="lc-modal-img">
                 <div className="lc-zoom" ref={zoomRef}>
                   {imagenProducto(prodModal)
-                    ? <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
-                        style={{ transform: `scale(${zoom.s}) translate(${zoom.x}px, ${zoom.y}px)`, transition: zoom.moving ? 'none' : 'transform .15s ease', touchAction: 'none', cursor: zoom.s > 1 ? 'grab' : 'zoom-in' }}
-                        onDoubleClick={() => setZoom(z => z.s > 1 ? { s: 1, x: 0, y: 0, moving: false } : { s: 2.4, x: 0, y: 0, moving: false })}
-                        onTouchStart={onZoomTouchStart} onTouchMove={onZoomTouchMove} onTouchEnd={onZoomTouchEnd} />
+                    ? <>
+                        <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
+                          onClick={() => { setZoom({ s: 1, x: 0, y: 0, moving: false }); setFotoFull(imagenProducto(prodModal)); }}
+                          style={{ cursor: 'zoom-in' }} />
+                        <span style={{ position: 'absolute', bottom: 10, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 14, pointerEvents: 'none' }}>🔍 Toca para ampliar</span>
+                      </>
                     : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
                 </div>
                 {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
@@ -614,6 +617,23 @@ export default function PlantillaP1({
           </div>
         );
       })()}
+
+      {/* Visor de foto a PANTALLA COMPLETA — zoom libre con los dedos (pinch) y doble toque */}
+      {fotoFull && (
+        <div
+          onClick={() => { setFotoFull(null); resetZoom(); }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', touchAction: 'none' }}>
+          <button onClick={(e) => { e.stopPropagation(); setFotoFull(null); resetZoom(); }}
+            style={{ position: 'absolute', top: 14, right: 14, zIndex: 3, width: 44, height: 44, borderRadius: 22, border: 'none', background: 'rgba(255,255,255,.2)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>✕</button>
+          <span style={{ position: 'absolute', top: 18, left: 16, zIndex: 3, color: 'rgba(255,255,255,.7)', fontSize: 12, fontWeight: 600, pointerEvents: 'none' }}>Pellizca para zoom · doble toque · arrastra</span>
+          <img
+            src={fotoFull} alt="" draggable={false}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => { e.stopPropagation(); setZoom(z => z.s > 1 ? { s: 1, x: 0, y: 0, moving: false } : { s: 2.6, x: 0, y: 0, moving: false }); }}
+            onTouchStart={onZoomTouchStart} onTouchMove={onZoomTouchMove} onTouchEnd={onZoomTouchEnd}
+            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', transform: `scale(${zoom.s}) translate(${zoom.x}px, ${zoom.y}px)`, transition: zoom.moving ? 'none' : 'transform .15s ease', transformOrigin: 'center', touchAction: 'none', cursor: zoom.s > 1 ? 'grab' : 'zoom-in', userSelect: 'none' }} />
+        </div>
+      )}
     </div>
   );
 
