@@ -4345,6 +4345,23 @@ export function ProgramadorScr(P) {
     notify('Configuración guardada')
   }
 
+  // ── Ejecutar ahora: marca que toca publicar YA (sin esperar al horario) ──
+  const [ejecutando, setEjecutando] = useState(false)
+  const ejecutarAhora = async () => {
+    const incluidas = pubs.filter(p => p.prog_incluida).length
+    if (!incluidas) { notify('No hay publicaciones marcadas para el programador. Ve a "Activas" e incluye alguna.', 'error'); return }
+    if (!confirm('¿Publicar ahora? Se preparará la próxima publicación para salir de inmediato (sin esperar el horario).')) return
+    setEjecutando(true)
+    try {
+      const { data: ex } = await supabase.from('prog_config').select('id').eq('empresa_id', eid).maybeSingle()
+      const payload = { ejecutar_ahora: new Date().toISOString() }
+      if (ex) await supabase.from('prog_config').update(payload).eq('id', ex.id)
+      else await supabase.from('prog_config').insert({ empresa_id: eid, ...payload, horarios: cfg.horarios, activo: cfg.activo })
+      notify('✅ Marcado para publicar ya. Abre el chat con Claude y escribe "publica ahora".')
+    } catch (e) { notify('Error: ' + e.message, 'error') }
+    setEjecutando(false)
+  }
+
   // ── Publicaciones activas (incluir/excluir del programador) ──
   const toggleIncluir = async (pub) => {
     await supabase.from('publicaciones').update({ prog_incluida: !pub.prog_incluida }).eq('id', pub.id)
@@ -4417,6 +4434,7 @@ export function ProgramadorScr(P) {
             <label style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, color: G.text, fontWeight: 600, marginBottom: 12 }}>
               <input type="checkbox" checked={cfg.activo} onChange={e => setCfg(c => ({ ...c, activo: e.target.checked }))} /> Programador encendido
             </label>
+            <button onClick={ejecutarAhora} disabled={ejecutando} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: ejecutando ? '#9ca3af' : '#16a34a', color: '#fff', fontSize: 14, fontWeight: 800, cursor: ejecutando ? 'default' : 'pointer', marginBottom: 8 }}>{ejecutando ? '⏳...' : '▶️ Ejecutar ahora (publicar ya)'}</button>
             <button onClick={guardarCfg} style={{ width: '100%', padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>Guardar configuración</button>
           </div>}
 
