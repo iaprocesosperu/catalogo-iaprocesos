@@ -4357,7 +4357,7 @@ export function ProgramadorScr(P) {
       const payload = { ejecutar_ahora: new Date().toISOString() }
       if (ex) await supabase.from('prog_config').update(payload).eq('id', ex.id)
       else await supabase.from('prog_config').insert({ empresa_id: eid, ...payload, horarios: cfg.horarios, activo: cfg.activo })
-      notify('✅ Marcado para publicar ya. Abre el chat con Claude y escribe "publica ahora".')
+      notify('✅ Marcado para publicar ya. Abre el chat con Claude y escribe "publica ahora". Se publicará primero en tu página de La Casita y luego se compartirá en los grupos.')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setEjecutando(false)
   }
