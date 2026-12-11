@@ -4107,7 +4107,10 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
       if (!items) return
       const files = []
       for (const it of items) { if (it.type && it.type.startsWith('image/')) { const file = it.getAsFile(); if (file) files.push(file) } }
-      if (files.length) { e.preventDefault(); subirMediaManual(files) }
+      if (!files.length) return
+      e.preventDefault()
+      if (pegarEnMarcoRef.current) { subirMarcoRef.current(files[0]) }  // pega el MARCO
+      else { subirMediaManual(files) }                                  // pega las FOTOS
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
@@ -4151,16 +4154,20 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   const [caja, setCaja] = useState(null)                  // {x,y,w,h} en 0..1 del recuadro
   const [dibujo, setDibujo] = useState(null)              // mientras arrastra
   const [subiendoMarco, setSubiendoMarco] = useState(false)
+  const pegarEnMarcoRef = useRef(false)                   // si true, el Ctrl+V pega el MARCO (no las fotos)
+  const subirMarcoRef = useRef(null)
 
   const subirMarco = async (file) => {
     if (!file) return
     setSubiendoMarco(true)
     try {
       const url = await subirFoto(file, 'marco_' + Date.now())
-      setMarcoUrl(url); setCaja(null)
+      // Recuadro sugerido en el centro (se puede reajustar arrastrando). Así el botón ya funciona.
+      setMarcoUrl(url); setCaja({ x: 0.08, y: 0.26, w: 0.84, h: 0.5 })
     } catch (e) { notify('Error al subir el marco', 'error') }
     setSubiendoMarco(false)
   }
+  subirMarcoRef.current = subirMarco
   const relM = (e) => {
     const r = cajaRef.current.getBoundingClientRect()
     const cx = (e.touches ? e.touches[0].clientX : e.clientX)
@@ -4347,16 +4354,18 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
 
             {/* ── Usar un MARCO / PLANTILLA propio ── */}
             {mediaManual.filter(m => m.tipo === 'imagen').length >= 1 && (
-              <div style={{ marginTop: 8, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: 10 }}>
+              <div onMouseEnter={() => { pegarEnMarcoRef.current = true }} onMouseLeave={() => { pegarEnMarcoRef.current = false }}
+                style={{ marginTop: 8, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: 10 }}>
                 <p style={{ fontSize: 12, fontWeight: 700, color: '#c2410c', margin: '0 0 6px' }}>🖼️ Usar mi marco/plantilla</p>
-                <p style={{ fontSize: 11, color: G.muted, margin: '0 0 8px' }}>Sube tu marco (diseñado en Canva, etc.), marca con el dedo el recuadro donde van las fotos, y se pegan solas dentro.</p>
+                <p style={{ fontSize: 11, color: G.muted, margin: '0 0 8px' }}>Sube o pega tu marco (diseñado en Canva, etc.), marca con el dedo el recuadro donde van las fotos, y se pegan solas dentro.</p>
                 <input ref={marcoRef} type="file" accept="image/*" onChange={e => { subirMarco(e.target.files?.[0]); e.target.value = '' }} style={{ display: 'none' }} />
                 <button type="button" onClick={() => marcoRef.current?.click()} disabled={subiendoMarco} style={{ width: '100%', padding: 10, borderRadius: 9, border: '1px dashed #fb923c', background: '#fff', color: '#c2410c', fontSize: 13, fontWeight: 700, cursor: subiendoMarco ? 'default' : 'pointer' }}>
                   {subiendoMarco ? '⏳ Subiendo marco…' : (marcoUrl ? '🔄 Cambiar marco' : '📤 Subir marco/plantilla')}
                 </button>
+                <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0', textAlign: 'center' }}>💡 Con el mouse aquí, también puedes <strong>pegar el marco con Ctrl+V</strong></p>
                 {marcoUrl && <div style={{ marginTop: 10 }}>
                   <p style={{ fontSize: 11, color: '#c2410c', fontWeight: 600, margin: '0 0 4px' }}>
-                    {caja ? '✓ Recuadro marcado. Puedes rehacerlo arrastrando otra vez.' : '👆 Arrastra sobre el marco para marcar el recuadro de las fotos'}
+                    {caja ? '✓ Recuadro verde listo (puedes ajustarlo arrastrando sobre el marco). Ya puedes rellenar.' : '👆 Arrastra sobre el marco para marcar el recuadro de las fotos'}
                   </p>
                   <div ref={cajaRef} onMouseDown={onMarcoDown} onMouseMove={onMarcoMove} onMouseUp={onMarcoUp} onMouseLeave={onMarcoUp}
                     onTouchStart={onMarcoDown} onTouchMove={onMarcoMove} onTouchEnd={onMarcoUp}
