@@ -28,6 +28,8 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
   const [enviando, setEnviando] = useState(false)
   // Filtro "solo mis páginas marcadas"
   const [soloMisPaginas, setSoloMisPaginas] = useState(false)
+  // Tags/marcas del catálogo con su página (navegación rápida)
+  const [tags, setTags] = useState([])   // [{nombre, pagina}]
   // Dibujo de rectángulo para recortar
   const [dibujando, setDibujando] = useState(null) // {x0,y0,x1,y1} en 0..1
   const [recortando, setRecortando] = useState(false)
@@ -38,6 +40,17 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
       const { data } = await supabase.from('catalogo_paginas')
         .select('*').eq('producto_id', producto.id).order('numero', { ascending: true })
       setPaginas(data || [])
+      // Tags con página asignada en este catálogo (2 consultas simples, sin depender del join)
+      try {
+        const { data: tp } = await supabase.from('catalogo_tag_pagina')
+          .select('tag_id, pagina').eq('producto_id', producto.id).not('pagina', 'is', null)
+        if (tp && tp.length) {
+          const ids = [...new Set(tp.map(r => r.tag_id))]
+          const { data: ts } = await supabase.from('catalogo_tags').select('id, nombre').in('id', ids)
+          const nombreDe = {}; (ts || []).forEach(t => { nombreDe[t.id] = t.nombre })
+          setTags(tp.map(r => ({ nombre: nombreDe[r.tag_id] || '', pagina: r.pagina })).filter(t => t.nombre).sort((a, b) => a.pagina - b.pagina))
+        } else setTags([])
+      } catch (e) { setTags([]) }
       setCargando(false)
     })()
   }, [producto.id])
@@ -219,6 +232,19 @@ export default function CatalogoVisor({ producto, onCerrar, onMarcar, onQuitar, 
           </button>
         )}
       </div>
+
+      {/* Barra de TAGS / MARCAS — salto rápido a la página */}
+      {tags.length > 0 && (
+        <div style={{ background: '#2a2a2a', padding: '8px 12px', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ color: '#c4b5fd', fontSize: 12, fontWeight: 700 }}>🏷️ Marcas:</span>
+          {tags.map((t, i) => (
+            <button key={i} onClick={() => irAPagina(t.pagina)} title={'Ir a la página ' + t.pagina}
+              style={{ padding: '5px 12px', borderRadius: 14, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              {t.nombre} <span style={{ opacity: .7 }}>· p{t.pagina}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Lista de ofertas */}
       {verOfertas && (
