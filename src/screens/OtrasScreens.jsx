@@ -3785,7 +3785,7 @@ export function PublicacionesScr(P) {
     await cargar(); notify('Publicación eliminada')
   }
 
-  if (edit) return <PublicacionEditor P={P} grupos={grupos} grupoMap={grupoMap} categorias={categorias} todosProds={todosProds} pub={edit} onClose={() => { setEdit(null); cargar() }} />
+  if (edit) return <PublicacionEditor P={P} grupos={grupos} grupoMap={grupoMap} categorias={categorias} todosProds={todosProds} terceros={terceros} pub={edit} onClose={() => { setEdit(null); cargar() }} />
   if (preview) return <PublicacionPreview pub={preview} productos={productosDe(preview)} empresa={P.emp} onClose={() => setPreview(null)} />
 
   return (
@@ -3815,11 +3815,13 @@ export function PublicacionesScr(P) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 5, background: pub.tipo === 'reel' ? '#EDE9FE' : '#E0F2FE', color: pub.tipo === 'reel' ? '#6D28D9' : '#0369A1' }}>{pub.tipo === 'reel' ? '🎬 Reel' : '🖼️ Normal'}</span>
+                        <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 5, background: pub.tipo === 'reel' ? '#EDE9FE' : pub.tipo === 'manual' ? '#FEF3C7' : '#E0F2FE', color: pub.tipo === 'reel' ? '#6D28D9' : pub.tipo === 'manual' ? '#92400E' : '#0369A1' }}>{pub.tipo === 'reel' ? '🎬 Reel' : pub.tipo === 'manual' ? '✍️ Manual' : '🖼️ Normal'}</span>
                         <p style={{ fontSize: 14, fontWeight: 800, margin: 0, color: G.text }}>{pub.titulo}</p>
                       </div>
                       <p style={{ fontSize: 11, color: G.muted, margin: '4px 0 0' }}>
-                        {nFuentes} fuente{nFuentes !== 1 ? 's' : ''} • {nProds} producto{nProds !== 1 ? 's' : ''}
+                        {pub.tipo === 'manual'
+                          ? `${(pub.media_manual || []).length} archivo${(pub.media_manual || []).length !== 1 ? 's' : ''}`
+                          : `${nFuentes} fuente${nFuentes !== 1 ? 's' : ''} • ${nProds} producto${nProds !== 1 ? 's' : ''}`}
                         {pub.tercero_id != null && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#EDE9FE', color: '#6D28D9' }}>
                           {(terceros.find(t => t.id === pub.tercero_id)?.nombre) || 'Tercero'}
                         </span>}
@@ -3880,6 +3882,25 @@ function FBPost({ empresa, texto, hashtags, children, w = 320 }) {
       <div style={{ display: 'flex', justifyContent: 'space-around', padding: '8px 0', borderTop: '1px solid #eceef0', color: '#65676b', fontSize: 13, fontWeight: 600 }}>
         <span>👍 Me gusta</span><span>💬 Comentar</span><span>↪️ Compartir</span>
       </div>
+    </div>
+  )
+}
+
+/* ─── Contenido de post MANUAL: imágenes/videos subidos por el usuario ─── */
+function ManualContent({ media = [], w = 320 }) {
+  const [i, setI] = useState(0)
+  if (!media.length) return <div style={{ width: w, height: w, background: '#f0f2f5', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8a8d91', fontSize: 13 }}>Sube imágenes o video</div>
+  const m = media[Math.min(i, media.length - 1)]
+  return (
+    <div style={{ width: w, position: 'relative', background: '#000' }}>
+      {m.tipo === 'video'
+        ? <video src={m.url} controls style={{ width: '100%', maxHeight: w * 1.3, display: 'block', objectFit: 'contain', background: '#000' }} />
+        : <img src={m.url} alt="" style={{ width: '100%', maxHeight: w * 1.3, display: 'block', objectFit: 'contain', background: '#000' }} />}
+      {media.length > 1 && <>
+        <button onClick={() => setI(x => Math.max(0, x - 1))} disabled={i === 0} style={{ position: 'absolute', left: 6, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: 16, border: 'none', background: 'rgba(0,0,0,.5)', color: '#fff', fontSize: 16, cursor: i === 0 ? 'default' : 'pointer', opacity: i === 0 ? 0.3 : 1 }}>‹</button>
+        <button onClick={() => setI(x => Math.min(media.length - 1, x + 1))} disabled={i >= media.length - 1} style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: 16, border: 'none', background: 'rgba(0,0,0,.5)', color: '#fff', fontSize: 16, cursor: i >= media.length - 1 ? 'default' : 'pointer', opacity: i >= media.length - 1 ? 0.3 : 1 }}>›</button>
+        <span style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 10 }}>{i + 1}/{media.length}</span>
+      </>}
     </div>
   )
 }
@@ -3963,7 +3984,7 @@ function NormalContent({ productos, formato, w = 320, opts = { codigo: true, pre
 }
 
 /* ─── Editor con preview estilo Facebook en vivo ─── */
-function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, onClose }) {
+function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, onClose, terceros = [] }) {
   const { eid, emp, tit, notify } = P
   const esNueva = !pub.id
   const [f, setF] = useState({
@@ -3977,10 +3998,32 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   const [catsSel, setCatsSel] = useState((pub.categorias_ids || []).map(x => Number(x)))
   const [excluidos, setExcluidos] = useState((pub.excluidos || []).map(Number))
   const [ordenManual, setOrdenManual] = useState((pub.publicacion_items || []).sort((a, b) => a.posicion - b.posicion).map(it => it.producto_id))
+  const [mediaManual, setMediaManual] = useState(pub.media_manual || [])  // [{url, tipo:'imagen'|'video'}]
+  const [subiendoMedia, setSubiendoMedia] = useState(false)
+  const [terceroId, setTerceroId] = useState(pub.tercero_id ?? null)      // "Pertenece a" (solo dueña)
   const [guardando, setGuardando] = useState(false)
   const [genIni, setGenIni] = useState(false)
   const [genFin, setGenFin] = useState(false)
+  const mediaRef = useRef(null)
   const s = (k, v) => setF(o => ({ ...o, [k]: v }))
+
+  // Subir imágenes/videos del post manual
+  const subirMediaManual = async (files) => {
+    if (!files || !files.length) return
+    setSubiendoMedia(true)
+    const nuevos = []
+    for (const file of files) {
+      const esVideo = /^video\//.test(file.type)
+      try {
+        const url = await subirFoto(file, 'postmanual_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7))
+        nuevos.push({ url, tipo: esVideo ? 'video' : 'imagen' })
+      } catch (e) { /* sigue con los demás */ }
+    }
+    setMediaManual(prev => [...prev, ...nuevos])
+    setSubiendoMedia(false)
+    notify(nuevos.length + ' archivo(s) subido(s)')
+  }
+  const quitarMedia = (i) => setMediaManual(prev => prev.filter((_, idx) => idx !== i))
 
   const toggleGrupo = (gid) => setGruposSel(gs => gs.includes(gid) ? gs.filter(x => x !== gid) : [...gs, gid])
   const toggleCat = (cid) => setCatsSel(cs => cs.includes(cid) ? cs.filter(x => x !== cid) : [...cs, cid])
@@ -4034,22 +4077,29 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
 
   const guardar = async () => {
     if (!f.titulo.trim()) { notify('Ponle un título', 'error'); return }
-    if (gruposSel.length === 0 && catsSel.length === 0) { notify('Elige al menos un grupo o categoría', 'error'); return }
+    const esManual = f.tipo === 'manual'
+    if (esManual) {
+      if (mediaManual.length === 0) { notify('Sube al menos una imagen o video', 'error'); return }
+    } else {
+      if (gruposSel.length === 0 && catsSel.length === 0) { notify('Elige al menos un grupo o categoría', 'error'); return }
+    }
     setGuardando(true)
     const data = {
       empresa_id: eid, titulo: f.titulo.trim(), tipo: f.tipo, texto: f.texto, hashtags: f.hashtags,
-      orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: catsSel.map(String), excluidos,
+      orden_modo: f.orden_modo, formato_normal: f.formato_normal, categorias_ids: esManual ? [] : catsSel.map(String), excluidos,
       mostrar_codigo: f.mostrar_codigo, mostrar_precio: f.mostrar_precio, mostrar_nombre: f.mostrar_nombre,
       inicio_tipo: f.tipo === 'reel' ? f.inicio_tipo : 'ninguno', inicio_url: f.inicio_url || null, inicio_aprobado: f.inicio_aprobado,
-      cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado
+      cierre_tipo: f.tipo === 'reel' ? f.cierre_tipo : 'ninguno', cierre_url: f.cierre_url || null, cierre_aprobado: f.cierre_aprobado,
+      media_manual: esManual ? mediaManual : [],
+      tercero_id: terceroId
     }
     let pubId = pub.id
     if (esNueva) { const { data: nuevo, error } = await supabase.from('publicaciones').insert(data).select().single(); if (error) { notify('Error al guardar', 'error'); setGuardando(false); return } pubId = nuevo.id }
     else { await supabase.from('publicaciones').update(data).eq('id', pub.id) }
     await supabase.from('publicacion_grupos').delete().eq('publicacion_id', pubId)
-    if (gruposSel.length) await supabase.from('publicacion_grupos').insert(gruposSel.map((g, i) => ({ publicacion_id: pubId, grupo_id: g, orden: i })))
+    if (!esManual && gruposSel.length) await supabase.from('publicacion_grupos').insert(gruposSel.map((g, i) => ({ publicacion_id: pubId, grupo_id: g, orden: i })))
     await supabase.from('publicacion_items').delete().eq('publicacion_id', pubId)
-    if (f.orden_modo === 'manual' && ordenManual.length) await supabase.from('publicacion_items').insert(ordenManual.map((pid, i) => ({ publicacion_id: pubId, producto_id: pid, posicion: i })))
+    if (!esManual && f.orden_modo === 'manual' && ordenManual.length) await supabase.from('publicacion_items').insert(ordenManual.map((pid, i) => ({ publicacion_id: pubId, producto_id: pid, posicion: i })))
     setGuardando(false); notify(esNueva ? 'Publicación creada' : 'Guardada'); onClose()
   }
 
@@ -4085,12 +4135,20 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Título interno</label>
           <input value={f.titulo} onChange={e => s('titulo', e.target.value)} placeholder="Ej. Reel Vestidos Diciembre" style={iS(G)} />
 
+          {/* Pertenece a (tercero) — solo la dueña */}
+          <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Pertenece a</label>
+          <select value={terceroId ?? ''} onChange={e => setTerceroId(e.target.value ? Number(e.target.value) : null)} style={{ ...iS(G), cursor: 'pointer' }}>
+            <option value="">La Casita (yo)</option>
+            {terceros.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+          </select>
+
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Tipo</label>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-            {[['reel', '🎬 Reel'], ['normal', '🖼️ Normal']].map(([v, t]) => (
+            {[['reel', '🎬 Reel'], ['normal', '🖼️ Normal'], ['manual', '✍️ Manual']].map(([v, t]) => (
               <button key={v} onClick={() => s('tipo', v)} style={{ flex: 1, padding: 11, borderRadius: 9, border: '1px solid ' + (f.tipo === v ? G.gold : G.border), background: f.tipo === v ? G.gold : '#fff', color: f.tipo === v ? '#fff' : G.text, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{t}</button>
             ))}
           </div>
+          {f.tipo === 'manual' && <p style={{ fontSize: 11, color: G.muted, margin: '-4px 0 10px' }}>Subes tus propias imágenes y/o video + texto, como un post normal de Facebook, pero este entra al Programador.</p>}
 
           {f.tipo === 'normal' && <>
             <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Formato del post</label>
@@ -4101,6 +4159,28 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             </div>
           </>}
 
+          {/* ── MODO MANUAL: subir imágenes/videos ── */}
+          {f.tipo === 'manual' && <div style={{ marginBottom: 12 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Imágenes y/o video ({mediaManual.length})</label>
+            <input ref={mediaRef} type="file" accept="image/*,video/*" multiple onChange={e => { subirMediaManual(Array.from(e.target.files || [])); e.target.value = '' }} style={{ display: 'none' }} />
+            <button type="button" onClick={() => mediaRef.current?.click()} disabled={subiendoMedia} style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px dashed ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: subiendoMedia ? 'default' : 'pointer', marginTop: 4 }}>
+              {subiendoMedia ? '⏳ Subiendo…' : '📎 Agregar imágenes o video'}
+            </button>
+            {mediaManual.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 8 }}>
+              {mediaManual.map((m, i) => (
+                <div key={i} style={{ position: 'relative', aspectRatio: '1', borderRadius: 7, overflow: 'hidden', border: '1px solid ' + G.border }}>
+                  {m.tipo === 'video'
+                    ? <video src={m.url} style={{ width: '100%', height: '100%', objectFit: 'cover' }} muted />
+                    : <img src={m.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                  {m.tipo === 'video' && <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: 9, padding: '1px 5px', borderRadius: 4 }}>🎬</span>}
+                  <button type="button" onClick={() => quitarMedia(i)} style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 11, cursor: 'pointer', lineHeight: 1 }}>×</button>
+                </div>
+              ))}
+            </div>}
+          </div>}
+
+          {/* Grupos/categorías/productos — NO en modo manual */}
+          {f.tipo !== 'manual' && <>
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Grupos de productos ({gruposSel.length})</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
             {grupos.length === 0 ? <p style={{ fontSize: 11, color: G.muted }}>No hay grupos.</p>
@@ -4169,6 +4249,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             {bloquePortada('inicio', '🟢 Inicio del reel', genIni)}
             {bloquePortada('cierre', '🔴 Cierre del reel', genFin)}
           </>}
+          </>}
 
           <label style={{ fontSize: 12, fontWeight: 700, color: G.text }}>Texto del post</label>
           <textarea value={f.texto} onChange={e => s('texto', e.target.value)} placeholder="¡Llegó ropa importada al mejor costo!..." rows={3} style={{ ...iS(G), resize: 'vertical' }} />
@@ -4183,9 +4264,11 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
         <div style={{ flex: '0 0 auto', position: 'sticky', top: 16 }}>
           <p style={{ fontSize: 12, fontWeight: 800, color: G.goldDk, margin: '0 0 8px', textAlign: 'center' }}>Así se verá en Facebook</p>
           <FBPost empresa={emp} texto={f.texto} hashtags={f.hashtags}>
-            {f.tipo === 'reel'
-              ? <ReelPhone slides={slidesReel} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />
-              : <NormalContent productos={prodsOrdenados} formato={f.formato_normal} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />}
+            {f.tipo === 'manual'
+              ? <ManualContent media={mediaManual} w={320} />
+              : f.tipo === 'reel'
+                ? <ReelPhone slides={slidesReel} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />
+                : <NormalContent productos={prodsOrdenados} formato={f.formato_normal} w={320} opts={{ codigo: f.mostrar_codigo, precio: f.mostrar_precio, nombre: f.mostrar_nombre }} />}
           </FBPost>
         </div>
       </div>
@@ -4303,12 +4386,15 @@ function PublicacionPreview({ pub, productos, empresa, onClose }) {
       <Hdr tit={pub.titulo} sec="👁️ Visualizar" onBack={onClose} />
       <div style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <FBPost empresa={empresa} texto={pub.texto} hashtags={pub.hashtags} w={340}>
-          {esReel
-            ? <ReelPhone slides={slidesReel} w={340} opts={opts} />
-            : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={opts} />}
+          {pub.tipo === 'manual'
+            ? <ManualContent media={pub.media_manual || []} w={340} />
+            : esReel
+              ? <ReelPhone slides={slidesReel} w={340} opts={opts} />
+              : <NormalContent productos={productos} formato={pub.formato_normal || 'carrusel'} w={340} opts={opts} />}
         </FBPost>
-        <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar láminas del post (carrusel)')}</button>
+        {pub.tipo !== 'manual' && <button onClick={generar} disabled={generando} style={{ width: '100%', maxWidth: 340, padding: 13, borderRadius: 10, border: 'none', background: generando ? '#ccc' : G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: generando ? 'default' : 'pointer', marginTop: 14 }}>{generando ? 'Generando…' : (esReel ? '⬇️ Generar láminas del reel' : '⬇️ Generar láminas del post (carrusel)')}</button>}
         {esReel && <p style={{ fontSize: 11, color: G.muted, marginTop: 8, maxWidth: 340, textAlign: 'center' }}>Se descargan las láminas en orden (inicio, productos, cierre). Las unes en video con música desde la app de FB/IG.</p>}
+        {pub.tipo === 'manual' && <p style={{ fontSize: 11, color: G.muted, marginTop: 10, maxWidth: 340, textAlign: 'center' }}>Este post se publica tal cual (tus imágenes/video + texto) y entra al Programador.</p>}
       </div>
     </div>
   )
