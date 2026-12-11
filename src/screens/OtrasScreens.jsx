@@ -4365,6 +4365,7 @@ export function ProgramadorScr(P) {
   const [loading, setLoading] = useState(true)
   const [nuevoGrupo, setNuevoGrupo] = useState({ nombre: '', url: '' })
   const [miTerceroId, setMiTerceroId] = useState(null)  // id del tercero logueado (si es consignataria)
+  const [tercerosMap, setTercerosMap] = useState({})    // { tercero_id: nombre } para etiquetar grupos
 
   // Extrae el identificador del grupo de una URL de Facebook (id numérico o slug).
   const grupoKey = (url) => {
@@ -4375,11 +4376,13 @@ export function ProgramadorScr(P) {
 
   const cargar = async () => {
     setLoading(true)
+    // Terceros de la empresa → para etiquetar de quién es cada grupo
+    const { data: ts } = await supabase.from('terceros').select('id,nombre,origen_id').eq('empresa_id', eid)
+    const tmap = {}; (ts || []).forEach(t => { tmap[t.id] = t.nombre }); setTercerosMap(tmap)
     // Si es consignataria, ubicar su fila en terceros (por su origen de login)
     let terceroId = null
     if (esTercero && consign?.id) {
-      const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle()
-      terceroId = t?.id || null
+      terceroId = (ts || []).find(t => t.origen_id === consign.id)?.id || null
       setMiTerceroId(terceroId)
     }
     const { data: c } = await supabase.from('prog_config').select('*').eq('empresa_id', eid).maybeSingle()
@@ -4555,15 +4558,22 @@ export function ProgramadorScr(P) {
             {grupos.length === 0 ? <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 10 }}>Sin grupos aún.</p>
               : grupos.map(g => {
                 const editable = puedeEditarGrupo(g)
-                const mio = g.tercero_id != null
+                const esDeTercero = g.tercero_id != null
+                // De quién es: La Casita (NULL) o el nombre del tercero
+                const dueñoNom = esDeTercero ? (tercerosMap[g.tercero_id] || 'Tercero') : 'La Casita'
+                // Color de la etiqueta: morada para tercero, dorada para La Casita
+                const etqBg = esDeTercero ? '#EDE9FE' : G.goldLt
+                const etqCol = esDeTercero ? '#6D28D9' : G.goldDk
                 return (
                 <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginBottom: 8, opacity: g.activo !== false ? 1 : 0.5 }}>
                   <input type="checkbox" checked={g.activo !== false} disabled={!editable} onChange={() => toggleGrupoActivo(g)} />
                   <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 14, fontWeight: 700, margin: 0, color: G.text, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <p style={{ fontSize: 14, fontWeight: 700, margin: 0, color: G.text, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       {g.nombre}
                       {!editable && <span title="Grupo de la tienda (solo lectura)" style={{ fontSize: 11 }}>🔒</span>}
-                      {mio && <span style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#EDE9FE', color: '#6D28D9' }}>{esTercero ? 'MÍO' : 'TERCERO'}</span>}
+                      <span style={{ fontSize: 9, fontWeight: 800, padding: '2px 7px', borderRadius: 4, background: etqBg, color: etqCol }}>
+                        {esTercero && esDeTercero && g.tercero_id === miTerceroId ? 'MÍO' : dueñoNom}
+                      </span>
                     </p>
                     {g.url && <p style={{ fontSize: 10, color: G.muted, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{g.url}</p>}
                   </div>
