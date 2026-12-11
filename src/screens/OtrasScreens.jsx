@@ -4099,6 +4099,20 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   }
   const quitarMedia = (i) => setMediaManual(prev => prev.filter((_, idx) => idx !== i))
 
+  // Pegar imágenes con Ctrl+V (desde el portapapeles) en el post Manual
+  useEffect(() => {
+    if (f.tipo !== 'manual') return
+    const onPaste = (e) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      const files = []
+      for (const it of items) { if (it.type && it.type.startsWith('image/')) { const file = it.getAsFile(); if (file) files.push(file) } }
+      if (files.length) { e.preventDefault(); subirMediaManual(files) }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [f.tipo])
+
   // Collage con las imágenes subidas (sin IA, gratis) → vista previa para aprobar
   const [conTexto, setConTexto] = useState(true)  // aviso con banda+WhatsApp, o collage limpio
   const hacerCollage = async () => {
@@ -4316,6 +4330,7 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             <button type="button" onClick={() => mediaRef.current?.click()} disabled={subiendoMedia} style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px dashed ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: subiendoMedia ? 'default' : 'pointer', marginTop: 4 }}>
               {subiendoMedia ? '⏳ Subiendo…' : '📎 Agregar imágenes o video'}
             </button>
+            <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0', textAlign: 'center' }}>💡 También puedes <strong>pegar</strong> una imagen con <strong>Ctrl+V</strong></p>
 
             {/* Opción de unir imágenes en un aviso (sin IA, gratis) */}
             {mediaManual.filter(m => m.tipo === 'imagen').length >= 2 && (
