@@ -3705,30 +3705,51 @@ function dataURLtoBlob(dataurl) {
 }
 
 export function PublicacionesScr(P) {
-  const { eid, tit, prods, allProds, setScr, notify } = P
+  const { eid, tit, prods, allProds, setScr, notify, consign } = P
   const todosProds = allProds || prods || []
+  const esTercero = !!consign                       // entró una consignataria (solo Visualizar)
 
   const [pubs, setPubs] = useState([])
   const [grupos, setGrupos] = useState([])          // [{id,nombre}]
   const [grupoMap, setGrupoMap] = useState({})      // { producto_id:[grupo_id,...] }
   const [categorias, setCategorias] = useState([])  // [{id,nombre}]
+  const [terceros, setTerceros] = useState([])      // [{id,nombre}] para el selector "Pertenece a"
+  const [miTerceroId, setMiTerceroId] = useState(null)
   const [loading, setLoading] = useState(true)
   const [edit, setEdit] = useState(null)
   const [preview, setPreview] = useState(null)
 
   const cargar = async () => {
     setLoading(true)
+    // Terceros de la empresa (para el selector "Pertenece a")
+    const { data: ts } = await supabase.from('terceros').select('id,nombre,origen_id').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    setTerceros(ts || [])
+    // Si es consignataria, ubicar su tercero por su origen de login
+    let terceroId = null
+    if (esTercero && consign?.id) {
+      terceroId = (ts || []).find(t => t.origen_id === consign.id)?.id || null
+      setMiTerceroId(terceroId)
+    }
     const { data: gs } = await supabase.from('grupos_revision').select('id,nombre').eq('empresa_id', eid).order('nombre')
     setGrupos(gs || [])
     const { data: pg } = await supabase.from('producto_grupo').select('grupo_id,producto_id')
     const m = {}; (pg || []).forEach(r => { (m[r.producto_id] = m[r.producto_id] || []).push(r.grupo_id) }); setGrupoMap(m)
     const { data: cs } = await supabase.from('categorias').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre')
     setCategorias(cs || [])
-    const { data: ps } = await supabase.from('publicaciones').select('*, publicacion_grupos(grupo_id,orden), publicacion_items(producto_id,posicion)').eq('empresa_id', eid).order('created_at', { ascending: false })
+    // Publicaciones: dueña ve todas; tercero solo las marcadas como suyas
+    let qp = supabase.from('publicaciones').select('*, publicacion_grupos(grupo_id,orden), publicacion_items(producto_id,posicion)').eq('empresa_id', eid)
+    if (esTercero) qp = qp.eq('tercero_id', terceroId)
+    const { data: ps } = await qp.order('created_at', { ascending: false })
     setPubs(ps || [])
     setLoading(false)
   }
   useEffect(() => { if (eid) cargar() }, [eid])
+
+  // Dueña marca a qué tercero pertenece una publicación (NULL = La Casita)
+  const marcarTercero = async (pub, terceroId) => {
+    await supabase.from('publicaciones').update({ tercero_id: terceroId }).eq('id', pub.id)
+    await cargar(); notify(terceroId ? 'Marcada como de tercero' : 'Marcada como de la tienda')
+  }
 
   // Resuelve los productos de una publicación (grupos + categorías) y los ordena
   const productosDe = (pub) => {
@@ -3771,10 +3792,14 @@ export function PublicacionesScr(P) {
     <div>
       <Hdr tit={tit} sec="📣 Publicaciones" onBack={() => setScr('submenu')} />
       <div style={{ padding: 16 }}>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-          <button onClick={() => setEdit({})} style={{ flex: 1, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>+ Nueva publicación</button>
-          <button onClick={() => setScr('programador')} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏰ Programador</button>
-        </div>
+        {esTercero
+          ? <div style={{ background: G.goldLt, border: '1px solid ' + G.gold, borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>
+              <p style={{ fontSize: 12, color: G.goldDk, margin: 0, fontWeight: 600 }}>👁️ Estás viendo tus publicaciones (solo lectura). Las crea y administra la tienda.</p>
+            </div>
+          : <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+              <button onClick={() => setEdit({})} style={{ flex: 1, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>+ Nueva publicación</button>
+              <button onClick={() => setScr('programador')} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏰ Programador</button>
+            </div>}
         {loading ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13 }}>Cargando…</p>
           : pubs.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Aún no hay publicaciones. Crea la primera.</p>
             : pubs.map(pub => {
@@ -3789,14 +3814,31 @@ export function PublicacionesScr(P) {
                         <span style={{ fontSize: 11, fontWeight: 800, padding: '2px 8px', borderRadius: 5, background: pub.tipo === 'reel' ? '#EDE9FE' : '#E0F2FE', color: pub.tipo === 'reel' ? '#6D28D9' : '#0369A1' }}>{pub.tipo === 'reel' ? '🎬 Reel' : '🖼️ Normal'}</span>
                         <p style={{ fontSize: 14, fontWeight: 800, margin: 0, color: G.text }}>{pub.titulo}</p>
                       </div>
-                      <p style={{ fontSize: 11, color: G.muted, margin: '4px 0 0' }}>{nFuentes} fuente{nFuentes !== 1 ? 's' : ''} • {nProds} producto{nProds !== 1 ? 's' : ''}</p>
+                      <p style={{ fontSize: 11, color: G.muted, margin: '4px 0 0' }}>
+                        {nFuentes} fuente{nFuentes !== 1 ? 's' : ''} • {nProds} producto{nProds !== 1 ? 's' : ''}
+                        {pub.tercero_id != null && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#EDE9FE', color: '#6D28D9' }}>
+                          {(terceros.find(t => t.id === pub.tercero_id)?.nombre) || 'Tercero'}
+                        </span>}
+                      </p>
                     </div>
-                    <button onClick={() => toggleEstado(pub)} style={{ padding: '5px 10px', borderRadius: 20, border: 'none', background: activa ? '#059669' : '#E5E7EB', color: activa ? '#fff' : '#6B7280', fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>{activa ? '● Activa' : '○ Inactiva'}</button>
+                    {!esTercero && <button onClick={() => toggleEstado(pub)} style={{ padding: '5px 10px', borderRadius: 20, border: 'none', background: activa ? '#059669' : '#E5E7EB', color: activa ? '#fff' : '#6B7280', fontSize: 11, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>{activa ? '● Activa' : '○ Inactiva'}</button>}
+                    {esTercero && <span style={{ padding: '5px 10px', borderRadius: 20, background: activa ? '#059669' : '#E5E7EB', color: activa ? '#fff' : '#6B7280', fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' }}>{activa ? '● Activa' : '○ Inactiva'}</span>}
                   </div>
+
+                  {/* Selector "Pertenece a" — solo la dueña */}
+                  {!esTercero && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                    <span style={{ fontSize: 11, color: G.muted, fontWeight: 600 }}>Pertenece a:</span>
+                    <select value={pub.tercero_id ?? ''} onChange={e => marcarTercero(pub, e.target.value ? Number(e.target.value) : null)}
+                      style={{ flex: 1, padding: '6px 8px', borderRadius: 7, border: '1px solid ' + G.border, fontSize: 12, color: G.text, background: '#fff' }}>
+                      <option value="">La Casita (yo)</option>
+                      {terceros.map(t => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                    </select>
+                  </div>}
+
                   <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                     <button onClick={() => setPreview(pub)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>👁️ Visualizar</button>
-                    <button onClick={() => setEdit(pub)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar</button>
-                    <button onClick={() => eliminar(pub)} style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>
+                    {!esTercero && <button onClick={() => setEdit(pub)} style={{ flex: 1, padding: 9, borderRadius: 8, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar</button>}
+                    {!esTercero && <button onClick={() => eliminar(pub)} style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>}
                   </div>
                 </div>
               )
@@ -4308,7 +4350,8 @@ export function elegirProxima(pubs, grupos, registro) {
 }
 
 export function ProgramadorScr(P) {
-  const { eid, tit, setScr, notify } = P
+  const { eid, tit, setScr, notify, consign } = P
+  const esTercero = !!consign                    // entró una consignataria (ej. Yoselin)
   const [tab, setTab] = useState('horarios')     // horarios | activas | grupos | registro
   const [cfg, setCfg] = useState({ fb_pagina: '', fb_pagina_nom: '', horarios: [], activo: true })
   const [pubs, setPubs] = useState([])           // publicaciones activas
@@ -4316,13 +4359,32 @@ export function ProgramadorScr(P) {
   const [registro, setRegistro] = useState([])
   const [loading, setLoading] = useState(true)
   const [nuevoGrupo, setNuevoGrupo] = useState({ nombre: '', url: '' })
+  const [miTerceroId, setMiTerceroId] = useState(null)  // id del tercero logueado (si es consignataria)
+
+  // Extrae el identificador del grupo de una URL de Facebook (id numérico o slug).
+  const grupoKey = (url) => {
+    if (!url) return null
+    const m = String(url).replace(/^.*groups\//, '').split('/')[0].split('?')[0].trim().toLowerCase()
+    return m || null
+  }
 
   const cargar = async () => {
     setLoading(true)
+    // Si es consignataria, ubicar su fila en terceros (por su origen de login)
+    let terceroId = null
+    if (esTercero && consign?.id) {
+      const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle()
+      terceroId = t?.id || null
+      setMiTerceroId(terceroId)
+    }
     const { data: c } = await supabase.from('prog_config').select('*').eq('empresa_id', eid).maybeSingle()
     if (c) setCfg({ fb_pagina: c.fb_pagina || '', fb_pagina_nom: c.fb_pagina_nom || '', horarios: c.horarios || [], activo: c.activo !== false })
-    const { data: ps } = await supabase.from('publicaciones').select('id,titulo,tipo,estado,prog_incluida,prog_fecha_exclusiva').eq('empresa_id', eid).eq('estado', 'activa').order('created_at', { ascending: false })
+    // Publicaciones: dueña ve todas las activas; tercero solo las suyas
+    let qp = supabase.from('publicaciones').select('id,titulo,tipo,estado,prog_incluida,prog_fecha_exclusiva,tercero_id').eq('empresa_id', eid).eq('estado', 'activa')
+    if (esTercero) qp = qp.eq('tercero_id', terceroId)
+    const { data: ps } = await qp.order('created_at', { ascending: false })
     setPubs(ps || [])
+    // Grupos: todos (dueña) o todos también para el tercero (ve los de la dueña + los suyos)
     const { data: gs } = await supabase.from('prog_grupos').select('*').eq('empresa_id', eid).order('prioridad', { ascending: false })
     setGrupos(gs || [])
     const { data: rg } = await supabase.from('prog_registro').select('*').eq('empresa_id', eid).order('publicado_at', { ascending: false }).limit(50)
@@ -4369,13 +4431,37 @@ export function ProgramadorScr(P) {
   }
 
   // ── Grupos ──
+  // ¿Puede esta persona editar/borrar este grupo? La dueña todo; el tercero solo los suyos.
+  const puedeEditarGrupo = (g) => esTercero ? (g.tercero_id === miTerceroId && miTerceroId != null) : true
+
   const addGrupo = async () => {
     if (!nuevoGrupo.nombre.trim()) { notify('Nombre del grupo obligatorio', 'error'); return }
-    await supabase.from('prog_grupos').insert({ empresa_id: eid, nombre: nuevoGrupo.nombre.trim(), url: nuevoGrupo.url || null, prioridad: grupos.length })
+    const key = grupoKey(nuevoGrupo.url)
+    // No repetir: si ya existe un grupo con el mismo identificador en la empresa, bloquear.
+    if (key && grupos.some(g => (g.fb_group_key || grupoKey(g.url)) === key)) {
+      notify('Ese grupo ya está registrado en el sistema.', 'error'); return
+    }
+    const fila = {
+      empresa_id: eid,
+      nombre: nuevoGrupo.nombre.trim(),
+      url: nuevoGrupo.url || null,
+      fb_group_key: key,
+      prioridad: grupos.length,
+      tercero_id: esTercero ? miTerceroId : null   // NULL = de la dueña
+    }
+    const { error } = await supabase.from('prog_grupos').insert(fila)
+    if (error) { notify(error.code === '23505' ? 'Ese grupo ya está registrado en el sistema.' : 'Error al agregar', 'error'); return }
     setNuevoGrupo({ nombre: '', url: '' }); await cargar(); notify('Grupo agregado')
   }
-  const delGrupo = async (g) => { if (!confirm('¿Quitar el grupo ' + g.nombre + '?')) return; await supabase.from('prog_grupos').delete().eq('id', g.id); await cargar() }
-  const toggleGrupoActivo = async (g) => { await supabase.from('prog_grupos').update({ activo: !g.activo }).eq('id', g.id); await cargar() }
+  const delGrupo = async (g) => {
+    if (!puedeEditarGrupo(g)) { notify('Este grupo es de la tienda; no lo puedes quitar.', 'error'); return }
+    if (!confirm('¿Quitar el grupo ' + g.nombre + '?')) return
+    await supabase.from('prog_grupos').delete().eq('id', g.id); await cargar()
+  }
+  const toggleGrupoActivo = async (g) => {
+    if (!puedeEditarGrupo(g)) { notify('Este grupo es de la tienda; no lo puedes modificar.', 'error'); return }
+    await supabase.from('prog_grupos').update({ activo: !g.activo }).eq('id', g.id); await cargar()
+  }
 
   // ── Vista previa del algoritmo (qué saldría ahora) ──
   const pubsIncluidas = pubs.filter(p => p.prog_incluida !== false)
@@ -4451,23 +4537,35 @@ export function ProgramadorScr(P) {
           </div>}
 
           {tab === 'grupos' && <div>
-            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>Grupos de Facebook donde se republicará (rotando).</p>
+            <p style={{ fontSize: 11, color: G.muted, margin: '0 0 10px' }}>
+              {esTercero
+                ? 'Puedes agregar tus propios grupos. Los grupos de la tienda se ven pero no se editan 🔒. No se puede repetir un grupo.'
+                : 'Grupos de Facebook donde se republicará (rotando). No se puede repetir un grupo.'}
+            </p>
             <div style={{ background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 12 }}>
               <input value={nuevoGrupo.nombre} onChange={e => setNuevoGrupo(n => ({ ...n, nombre: e.target.value }))} placeholder="Nombre del grupo (ej. Caraz Anuncios)" style={iS(G)} />
-              <input value={nuevoGrupo.url} onChange={e => setNuevoGrupo(n => ({ ...n, url: e.target.value }))} placeholder="URL del grupo (opcional)" style={iS(G)} />
-              <button onClick={addGrupo} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ Agregar grupo</button>
+              <input value={nuevoGrupo.url} onChange={e => setNuevoGrupo(n => ({ ...n, url: e.target.value }))} placeholder="URL del grupo (facebook.com/groups/...)" style={iS(G)} />
+              <button onClick={addGrupo} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+ Agregar {esTercero ? 'mi grupo' : 'grupo'}</button>
             </div>
             {grupos.length === 0 ? <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', padding: 10 }}>Sin grupos aún.</p>
-              : grupos.map(g => (
+              : grupos.map(g => {
+                const editable = puedeEditarGrupo(g)
+                const mio = g.tercero_id != null
+                return (
                 <div key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 12, marginBottom: 8, opacity: g.activo !== false ? 1 : 0.5 }}>
-                  <input type="checkbox" checked={g.activo !== false} onChange={() => toggleGrupoActivo(g)} />
+                  <input type="checkbox" checked={g.activo !== false} disabled={!editable} onChange={() => toggleGrupoActivo(g)} />
                   <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 14, fontWeight: 700, margin: 0, color: G.text }}>{g.nombre}</p>
+                    <p style={{ fontSize: 14, fontWeight: 700, margin: 0, color: G.text, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {g.nombre}
+                      {!editable && <span title="Grupo de la tienda (solo lectura)" style={{ fontSize: 11 }}>🔒</span>}
+                      {mio && <span style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#EDE9FE', color: '#6D28D9' }}>{esTercero ? 'MÍO' : 'TERCERO'}</span>}
+                    </p>
                     {g.url && <p style={{ fontSize: 10, color: G.muted, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 300 }}>{g.url}</p>}
                   </div>
-                  <button onClick={() => delGrupo(g)} style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>
+                  {editable && <button onClick={() => delGrupo(g)} style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>🗑️</button>}
                 </div>
-              ))}
+                )
+              })}
           </div>}
 
           {tab === 'registro' && <div>
