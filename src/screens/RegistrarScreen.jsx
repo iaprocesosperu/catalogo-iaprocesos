@@ -45,6 +45,12 @@ export default function RegistrarScreen(P) {
   const [paginasCat, setPaginasCat] = useState([])     // [{numero, blob, url}] páginas nuevas a subir
   const [paginasExist, setPaginasExist] = useState([]) // páginas ya guardadas (modo editar)
   const pdfRef = useRef(null)
+  // ── Tags / Marcas del catálogo ──
+  const [tagsMaestros, setTagsMaestros] = useState([])   // [{id,nombre}] maestros del tercero/dueña
+  const [tagPaginas, setTagPaginas] = useState({})       // { tag_id: pagina } para ESTE catálogo
+  const [nuevoTag, setNuevoTag] = useState('')
+  const [miTercIdReg, setMiTercIdReg] = useState(null)   // tercero_id del usuario (si consignataria)
+  const [pdfCambiado, setPdfCambiado] = useState(false)  // marca si se subió un PDF nuevo (para resetear páginas de tags)
 
   // Detalle web + link: se muestran para la línea Belleza (sea dueña o consignante)
   const lineaActual = P.lineas?.find(l => l.id === P.lid)
@@ -71,10 +77,50 @@ export default function RegistrarScreen(P) {
         const { data: pags } = await supabase.from('catalogo_paginas')
           .select('*').eq('producto_id', ep.id).order('numero', { ascending: true })
         if (pags?.length) setPaginasExist(pags)
+        // Páginas asignadas a tags en ESTE catálogo
+        const { data: tp } = await supabase.from('catalogo_tag_pagina').select('tag_id,pagina').eq('producto_id', ep.id)
+        const map = {}; (tp || []).forEach(r => { map[r.tag_id] = r.pagina }); setTagPaginas(map)
       }
     }
     cargar()
   }, [])
+
+  // Cargar tags-maestros del dueño (tercero o La Casita)
+  useEffect(() => {
+    const cargarTags = async () => {
+      let tid = null
+      if (consign?.id) {
+        const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle()
+        tid = t?.id || null
+      }
+      setMiTercIdReg(tid)
+      let q = supabase.from('catalogo_tags').select('id,nombre').eq('empresa_id', eid).eq('activo', true)
+      q = tid ? q.eq('tercero_id', tid) : q.is('tercero_id', null)
+      const { data } = await q.order('nombre')
+      setTagsMaestros(data || [])
+    }
+    if (eid) cargarTags()
+  }, [eid, consign])
+
+  // Crear un tag-maestro nuevo (permanente)
+  const crearTag = async () => {
+    const nom = nuevoTag.trim()
+    if (!nom) return
+    if (tagsMaestros.some(t => t.nombre.toLowerCase() === nom.toLowerCase())) { notify('Ese tag ya existe', 'error'); setNuevoTag(''); return }
+    const { data, error } = await supabase.from('catalogo_tags')
+      .insert({ empresa_id: eid, tercero_id: miTercIdReg, nombre: nom }).select().single()
+    if (error) { notify(error.code === '23505' ? 'Ese tag ya existe' : 'Error al crear tag', 'error'); return }
+    setTagsMaestros(prev => [...prev, { id: data.id, nombre: data.nombre }].sort((a, b) => a.nombre.localeCompare(b.nombre)))
+    setNuevoTag(''); notify('Tag creado')
+  }
+  // Eliminar tag-maestro (y todas sus páginas por cascade)
+  const eliminarTag = async (tag) => {
+    if (!confirm('¿Eliminar el tag "' + tag.nombre + '"? Se quita de todos los catálogos.')) return
+    await supabase.from('catalogo_tags').delete().eq('id', tag.id)
+    setTagsMaestros(prev => prev.filter(t => t.id !== tag.id))
+    setTagPaginas(prev => { const n = { ...prev }; delete n[tag.id]; return n })
+  }
+  const setPaginaTag = (tagId, val) => setTagPaginas(prev => ({ ...prev, [tagId]: val === '' ? '' : Number(val) }))
 
   const calcAutoCode = async () => {
     const { data } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
@@ -242,7 +288,14 @@ export default function RegistrarScreen(P) {
       const blobs = await pdfAImagenes(file, (p) => setPdfProgreso(p))
       const nuevas = blobs.map((blob, i) => ({ numero: paginasExist.length + i + 1, blob, url: URL.createObjectURL(blob) }))
       setPaginasCat(prev => [...prev, ...nuevas])
-      notify(`✅ ${blobs.length} páginas procesadas`)
+      // Si el catálogo ya tenía páginas (cambio de campaña) → al guardar se resetean las páginas de los tags
+      if (paginasExist.length > 0 && Object.keys(tagPaginas).length > 0) {
+        setPdfCambiado(true)
+        setTagPaginas({})  // vaciar en pantalla; los nombres de tags se conservan
+        notify(`✅ ${blobs.length} páginas procesadas. Las páginas de los tags se vaciaron (los nombres se conservan). Reasígnalas.`)
+      } else {
+        notify(`✅ ${blobs.length} páginas procesadas`)
+      }
     } catch (err) {
       notify('Error al procesar PDF: ' + err.message, 'error')
     }
@@ -471,6 +524,23 @@ export default function RegistrarScreen(P) {
               empresa_id: eid, producto_id: prodId, numero: pag.numero, url
             })
           } catch (e) { /* si falla una página, sigue con las demás */ }
+        }
+      }
+
+      // CATÁLOGO: tags/marcas por página
+      if (f.es_catalogo && prodId) {
+        // Reset de páginas si se subió un PDF nuevo (los tags-maestros NO se tocan)
+        if (pdfCambiado) {
+          await supabase.from('catalogo_tag_pagina').delete().eq('producto_id', prodId)
+        }
+        // Guardar (upsert) la página asignada a cada tag en ESTE catálogo
+        for (const [tagId, pag] of Object.entries(tagPaginas)) {
+          if (pag === '' || pag == null) {
+            await supabase.from('catalogo_tag_pagina').delete().eq('producto_id', prodId).eq('tag_id', Number(tagId))
+          } else {
+            await supabase.from('catalogo_tag_pagina')
+              .upsert({ tag_id: Number(tagId), producto_id: prodId, pagina: Number(pag) }, { onConflict: 'tag_id,producto_id' })
+          }
         }
       }
 
@@ -918,6 +988,30 @@ export default function RegistrarScreen(P) {
                   {paginasCat.length > 0 && <p style={{ fontSize: 10, color: '#7c3aed', margin: '6px 0 0' }}>Las páginas nuevas se guardan al presionar Guardar.</p>}
                 </div>
               )}
+
+              {/* ── TAGS / MARCAS del catálogo con su página ── */}
+              <div style={{ marginTop: 14, borderTop: '1px dashed ' + G.border, paddingTop: 12 }}>
+                <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 4px', color: G.text }}>🏷️ Marcas / Tags del catálogo</p>
+                <p style={{ fontSize: 11, color: G.muted, margin: '0 0 8px' }}>Crea marcas (ej. Perfumes, Maquillaje) y pon en qué página están. Los nombres se guardan y se reutilizan; al subir otro PDF solo se vacían las páginas.</p>
+                {pdfCambiado && <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 8, padding: '7px 10px', marginBottom: 8 }}>
+                  <p style={{ fontSize: 11, color: '#92400E', margin: 0, fontWeight: 600 }}>⚠️ Subiste un PDF nuevo: las páginas se vaciaron. Reasigna la página de cada marca.</p>
+                </div>}
+                {/* crear tag */}
+                <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+                  <input value={nuevoTag} onChange={e => setNuevoTag(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); crearTag() } }} placeholder="Nueva marca (ej. Perfumes)" style={{ ...iS(G), marginBottom: 0 }} />
+                  <button type="button" onClick={crearTag} style={{ padding: '0 14px', borderRadius: 8, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>+ Crear</button>
+                </div>
+                {/* lista de tags con su página */}
+                {tagsMaestros.length === 0 ? <p style={{ fontSize: 12, color: G.muted, textAlign: 'center', padding: 8 }}>Aún no hay marcas. Crea la primera.</p>
+                  : tagsMaestros.map(tag => (
+                    <div key={tag.id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 8, padding: '8px 10px', marginBottom: 6 }}>
+                      <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: '#6D28D9' }}>{tag.nombre}</span>
+                      <span style={{ fontSize: 11, color: G.muted }}>Pág.</span>
+                      <input type="number" min="1" value={tagPaginas[tag.id] ?? ''} onChange={e => setPaginaTag(tag.id, e.target.value)} placeholder="—" style={{ width: 60, padding: '6px 8px', borderRadius: 6, border: '1px solid ' + G.border, fontSize: 13, textAlign: 'center' }} />
+                      <button type="button" onClick={() => eliminarTag(tag)} title="Eliminar marca" style={{ width: 28, height: 28, borderRadius: 6, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#DC2626', fontSize: 12, cursor: 'pointer' }}>🗑️</button>
+                    </div>
+                  ))}
+              </div>
             </div>}
           </div>}
         </Crd>
@@ -936,3 +1030,5 @@ export default function RegistrarScreen(P) {
     </div>
   )
 }
+
+// build: tags catalogo v1 - 2026-12-11
