@@ -4135,14 +4135,22 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     } catch (e) { notify('No se pudo unir las imágenes: ' + e.message, 'error') }
     setHaciendoCollage(false)
   }
-  // Aceptar el collage: lo sube y lo agrega como una imagen más (al inicio)
-  const aceptarCollage = async () => {
+  // Aceptar el collage: lo sube y lo agrega. reemplazar=true quita las fotos sueltas que se combinaron.
+  const aceptarCollage = async (reemplazar) => {
     if (!collageTmp) return
     setSubiendoMedia(true)
     try {
       const url = await subirFoto(collageTmp.blob, 'collage_' + Date.now())
-      setMediaManual(prev => [{ url, tipo: 'imagen', esCollage: true }, ...prev])
-      notify('Imagen agregada')
+      setMediaManual(prev => {
+        const nueva = { url, tipo: 'imagen', esCollage: true }
+        if (reemplazar) {
+          // Deja solo: videos + collages previos + la nueva. Quita las fotos sueltas.
+          const conservar = prev.filter(m => m.tipo === 'video' || m.esCollage)
+          return [nueva, ...conservar]
+        }
+        return [nueva, ...prev]
+      })
+      notify(reemplazar ? 'Listo: quedó solo la imagen combinada' : 'Imagen agregada')
     } catch (e) { notify('Error al subir la imagen', 'error') }
     setCollageTmp(null); setSubiendoMedia(false)
   }
@@ -4384,12 +4392,14 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             {collageTmp && (
               <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', zIndex: 9999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                 <p style={{ color: '#fff', fontSize: 15, fontWeight: 700, margin: '0 0 12px' }}>Vista previa — así quedaría la imagen unida</p>
-                <img src={collageTmp.url} alt="aviso" style={{ maxWidth: 'min(90vw, 420px)', maxHeight: '60vh', borderRadius: 12, boxShadow: '0 8px 30px rgba(0,0,0,.4)' }} />
-                <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-                  <button type="button" onClick={() => setCollageTmp(null)} style={{ padding: '11px 20px', borderRadius: 10, border: '1px solid #fff', background: 'transparent', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Descartar</button>
-                  <button type="button" onClick={() => { setCollageTmp(null); marcoUrl && caja ? usarPlantilla() : hacerCollage() }} style={{ padding: '11px 20px', borderRadius: 10, border: 'none', background: '#555', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>🔄 Rehacer</button>
-                  <button type="button" onClick={aceptarCollage} disabled={subiendoMedia} style={{ padding: '11px 20px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{subiendoMedia ? 'Guardando…' : '✓ Usar esta imagen'}</button>
+                <img src={collageTmp.url} alt="aviso" style={{ maxWidth: 'min(90vw, 420px)', maxHeight: '55vh', borderRadius: 12, boxShadow: '0 8px 30px rgba(0,0,0,.4)' }} />
+                <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <button type="button" onClick={() => setCollageTmp(null)} style={{ padding: '11px 18px', borderRadius: 10, border: '1px solid #fff', background: 'transparent', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Descartar</button>
+                  <button type="button" onClick={() => { setCollageTmp(null); marcoUrl && caja ? usarPlantilla() : hacerCollage() }} style={{ padding: '11px 18px', borderRadius: 10, border: 'none', background: '#555', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>🔄 Rehacer</button>
+                  <button type="button" onClick={() => aceptarCollage(false)} disabled={subiendoMedia} style={{ padding: '11px 18px', borderRadius: 10, border: 'none', background: '#0369A1', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>+ Agregar (mantener fotos)</button>
+                  <button type="button" onClick={() => aceptarCollage(true)} disabled={subiendoMedia} style={{ padding: '11px 18px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{subiendoMedia ? 'Guardando…' : '✓ Dejar solo esta'}</button>
                 </div>
+                <p style={{ color: '#ddd', fontSize: 12, marginTop: 10, maxWidth: 420, textAlign: 'center' }}>«Dejar solo esta» quita las fotos sueltas que ya están dentro de la imagen combinada.</p>
               </div>
             )}
             {mediaManual.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 8 }}>
