@@ -3797,12 +3797,12 @@ export function PublicacionesScr(P) {
               <div style={{ background: G.goldLt, border: '1px solid ' + G.gold, borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
                 <p style={{ fontSize: 12, color: G.goldDk, margin: 0, fontWeight: 600 }}>👁️ Estás viendo tus publicaciones (solo lectura). Las crea y administra la tienda.</p>
               </div>
-              <button onClick={() => { P.setProgTab && P.setProgTab('grupos'); setScr('programador') }} style={{ width: '100%', padding: 13, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', marginBottom: 14 }}>👥 Mis grupos de Facebook</button>
+              <button onClick={() => setScr('grupos')} style={{ width: '100%', padding: 13, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', marginBottom: 14 }}>👥 Mis grupos de Facebook</button>
             </div>
           : <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
               <button onClick={() => setEdit({})} style={{ flex: 1, minWidth: 160, padding: 13, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>+ Nueva publicación</button>
-              <button onClick={() => { P.setProgTab && P.setProgTab('grupos'); setScr('programador') }} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>👥 Grupos</button>
-              <button onClick={() => { P.setProgTab && P.setProgTab('horarios'); setScr('programador') }} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏰ Programador</button>
+              <button onClick={() => setScr('grupos')} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>👥 Grupos</button>
+              <button onClick={() => setScr('programador')} style={{ padding: '13px 16px', borderRadius: 10, border: '1px solid ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap' }}>⏰ Programador</button>
             </div>}
         {loading ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13 }}>Cargando…</p>
           : pubs.length === 0 ? <p style={{ textAlign: 'center', color: G.muted, fontSize: 13, padding: 20 }}>Aún no hay publicaciones. Crea la primera.</p>
@@ -4354,9 +4354,10 @@ export function elegirProxima(pubs, grupos, registro) {
 }
 
 export function ProgramadorScr(P) {
-  const { eid, tit, setScr, notify, consign, tabInicial } = P
+  const { eid, tit, setScr, notify, consign, tabInicial, soloGrupos } = P
   const esTercero = !!consign                    // entró una consignataria (ej. Yoselin)
-  const [tab, setTab] = useState(esTercero ? 'grupos' : (tabInicial || 'horarios'))     // horarios | activas | grupos | registro
+  const sg = soloGrupos || esTercero             // modo "solo mantenimiento de grupos" (sin horarios/activas/historial)
+  const [tab, setTab] = useState(sg ? 'grupos' : (tabInicial || 'horarios'))     // horarios | activas | grupos | registro
   const [cfg, setCfg] = useState({ fb_pagina: '', fb_pagina_nom: '', horarios: [], activo: true })
   const [pubs, setPubs] = useState([])           // publicaciones activas
   const [grupos, setGrupos] = useState([])       // grupos FB
@@ -4481,18 +4482,18 @@ export function ProgramadorScr(P) {
 
   return (
     <div>
-      <Hdr tit={tit} sec={esTercero ? '👥 Mis grupos' : '⏰ Programador'} onBack={() => setScr('publicaciones')} />
+      <Hdr tit={tit} sec={sg ? (esTercero ? '👥 Mis grupos' : '👥 Grupos de Facebook') : '⏰ Programador'} onBack={() => setScr('publicaciones')} />
       <div style={{ padding: 16, maxWidth: 640, margin: '0 auto' }}>
 
-        {/* estado + próxima — solo la dueña */}
-        {!esTercero && <div style={{ background: proxima ? G.goldLt : '#FEF2F2', border: '1px solid ' + (proxima ? G.gold : '#FCA5A5'), borderRadius: 10, padding: 12, marginBottom: 14 }}>
+        {/* estado + próxima — solo el Programador completo (dueña) */}
+        {!sg && <div style={{ background: proxima ? G.goldLt : '#FEF2F2', border: '1px solid ' + (proxima ? G.gold : '#FCA5A5'), borderRadius: 10, padding: 12, marginBottom: 14 }}>
           {proxima
             ? <p style={{ fontSize: 13, color: G.goldDk, margin: 0 }}><b>Próxima publicación:</b> «{proxima.publicacion.titulo}» → grupo «{proxima.grupo.nombre}»</p>
             : <p style={{ fontSize: 13, color: '#DC2626', margin: 0 }}>Falta configurar: necesitas al menos 1 publicación activa incluida y 1 grupo.</p>}
         </div>}
 
-        {/* tabs — el tercero solo ve Grupos */}
-        {!esTercero && <div style={{ display: 'flex', gap: 4, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 4, marginBottom: 14 }}>
+        {/* tabs — ocultas en modo solo grupos */}
+        {!sg && <div style={{ display: 'flex', gap: 4, background: '#fff', border: '1px solid ' + G.border, borderRadius: 10, padding: 4, marginBottom: 14 }}>
           {btnTab('horarios', '🕐 Horarios')}
           {btnTab('activas', '📣 Activas')}
           {btnTab('grupos', '👥 Grupos')}
@@ -4591,6 +4592,11 @@ export function ProgramadorScr(P) {
       </div>
     </div>
   )
+}
+
+// Mantenimiento de grupos SOLO (sin horarios/activas/historial del programador)
+export function GruposScr(P) {
+  return <ProgramadorScr {...P} soloGrupos={true} />
 }
 
 // Programador v1 - 2026-12-08 (ProgramadorScr incluido)

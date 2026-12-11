@@ -7,7 +7,7 @@ import RegistrarScreen from './screens/RegistrarScreen'
 import BuscarScreen from './screens/BuscarScreen'
 import VentaScreen from './screens/VentaScreen'
 import GananciasScreen from './screens/GananciasScreen'
-import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr, ConfigIAScr } from './screens/OtrasScreens'
+import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr, GruposScr, ConfigIAScr } from './screens/OtrasScreens'
 import PublicProductPage from './screens/PublicProductPage'
 import PublicCatalogPage from './screens/PublicCatalogPage'
 import PaginaWebScr from './screens/PaginaWebScr'
@@ -229,6 +229,7 @@ export default function App() {
           {scr === 'promos'      && <PromoCreatorScr {...P} />}
           {scr === 'publicaciones' && <PublicacionesScr {...P} />}
           {scr === 'programador' && <ProgramadorScr {...P} />}
+          {scr === 'grupos' && <GruposScr {...P} />}
           {scr === 'configIA' && <ConfigIAScr {...P} />}
           {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
         </div>
@@ -269,6 +270,7 @@ export default function App() {
       {scr === 'promos'      && <PromoCreatorScr {...P} />}
       {scr === 'publicaciones' && <PublicacionesScr {...P} />}
       {scr === 'programador' && <ProgramadorScr {...P} />}
+      {scr === 'grupos' && <GruposScr {...P} />}
           {scr === 'configIA' && <ConfigIAScr {...P} />}
       {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
       {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} consign={consign} />}
