@@ -5,10 +5,11 @@ import { startVoice } from '../helpers'
 export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
   // Menú reducido para consignantes (solo lo suyo)
   const appItems = consign ? [
-    { id: 'catalogo',  i: '📦', l: 'Mis productos' },
-    { id: 'registrar', i: '➕', l: 'Registrar' },
-    { id: 'pedidos',   i: '🛒', l: 'Mis pedidos' },
-    { id: 'ganancias', i: '💰', l: 'Mis ganancias' }
+    { id: 'catalogo',      i: '📦', l: 'Mis productos' },
+    { id: 'registrar',     i: '➕', l: 'Registrar' },
+    { id: 'publicaciones', i: '📣', l: 'Mis publicaciones' },
+    { id: 'pedidos',       i: '🛒', l: 'Mis pedidos' },
+    { id: 'ganancias',     i: '💰', l: 'Mis ganancias' }
   ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
