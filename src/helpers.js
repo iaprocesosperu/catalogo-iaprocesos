@@ -107,19 +107,42 @@ export async function mejorarFotoConIA(fileOrBlob, empresaId) {
 export const ORDEN_IA_DEFAULT = ['groq', 'gemini', 'openai']
 
 export function ordenIA(emp) {
+  // Si hay ia_config (lo nuevo), el orden sale de ahí (solo los que analizan)
+  let cfg = emp?.ia_config
+  if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) } catch { cfg = null } }
+  if (Array.isArray(cfg) && cfg.length) {
+    const val = []
+    for (const c of cfg) { const x = String(c.proveedor).toLowerCase(); if (['groq', 'gemini', 'cloudflare', 'openai'].includes(x) && c.analiza !== false && !val.includes(x)) val.push(x) }
+    if (val.length) return val
+  }
+  // Fallback a orden_ia (lo viejo)
   let o = emp?.orden_ia
   if (typeof o === 'string') { try { o = JSON.parse(o) } catch { o = null } }
   if (!Array.isArray(o) || !o.length) return [...ORDEN_IA_DEFAULT]
-  // Dejar solo nombres válidos, sin repetir, y completar con los que falten
   const val = []
-  for (const p of o) { const x = String(p).toLowerCase(); if (['groq', 'gemini', 'openai'].includes(x) && !val.includes(x)) val.push(x) }
+  for (const p of o) { const x = String(p).toLowerCase(); if (['groq', 'gemini', 'cloudflare', 'openai'].includes(x) && !val.includes(x)) val.push(x) }
   for (const p of ORDEN_IA_DEFAULT) if (!val.includes(p)) val.push(p)
   return val
 }
 
+// Arma el bloque común que se manda al backend: orden, modelos por proveedor y claves.
+export function configIA(emp) {
+  let cfg = emp?.ia_config
+  if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) } catch { cfg = null } }
+  const modelos = {}
+  if (Array.isArray(cfg)) for (const c of cfg) { if (c?.proveedor && c?.modelo) modelos[String(c.proveedor).toLowerCase()] = String(c.modelo) }
+  return {
+    orden: ordenIA(emp),
+    modelos,                                  // { groq:"...", gemini:"...", cloudflare:"...", openai:"..." }
+    gemini_key: emp?.api_gemini_key || '',
+    groq_key: emp?.api_groq_key || '',
+    cf_account_id: emp?.cf_account_id || '',
+    cf_api_token: emp?.cf_api_token || '',
+  }
+}
+
 export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantidad }, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
-  const orden = ordenIA(emp) // en qué orden intentar las IAs
   const resp = await fetch(RAILWAY_URL + '/validar-producto', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
@@ -128,9 +151,7 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
       nombre: nombre || '',
       precio_venta: Number(precio_venta) || 0,
       cantidad: Number(cantidad) || 0,
-      orden,                                      // ← el orden que eligió la empresa
-      gemini_key: emp?.api_gemini_key || '',      // mandamos ambas keys; el backend usa la que toque
-      groq_key: emp?.api_groq_key || ''
+      ...configIA(emp)                            // orden + modelos + claves (incl. Cloudflare)
     })
   })
   if (!resp.ok) {
@@ -152,13 +173,11 @@ export async function validarProductoIA({ fotoUrl, nombre, precio_venta, cantida
 // ── Ubicar variantes en la foto (para recortar al partir) ──
 export async function ubicarVariantesIA(fotoUrl, nombres, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado')
-  const orden = ordenIA(emp)
   const resp = await fetch(RAILWAY_URL + '/ubicar-variantes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
     body: JSON.stringify({
-      foto_url: fotoUrl, nombres: nombres || [], orden,
-      gemini_key: emp?.api_gemini_key || '', groq_key: emp?.api_groq_key || ''
+      foto_url: fotoUrl, nombres: nombres || [], ...configIA(emp)
     })
   })
   if (!resp.ok) { const e = await resp.json().catch(() => ({})); throw new Error(e?.detail || 'Error ' + resp.status) }
@@ -187,18 +206,183 @@ export function recortarImagen(url, caja) {
   })
 }
 
+// ── Collage bonito con código (canvas), sin IA, gratis ──
+// Carga una imagen con permiso CORS (evita canvas "sucio"/negro)
+function _cargarImgCors(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(); img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('no se pudo cargar'))
+    img.src = url + (url.includes('?') ? '&' : '?') + 'cors=' + Date.now()
+  })
+}
+// Dibuja la imagen DENTRO de la celda, llenándola y recortando lo que sobra (cover), con esquinas redondeadas
+function _drawCover(ctx, img, x, y, w, h, r = 18) {
+  const ir = img.naturalWidth / img.naturalHeight, cr = w / h
+  let sw, sh, sx, sy
+  if (ir > cr) { sh = img.naturalHeight; sw = sh * cr; sx = (img.naturalWidth - sw) / 2; sy = 0 }
+  else { sw = img.naturalWidth; sh = sw / cr; sx = 0; sy = (img.naturalHeight - sh) / 2 }
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+  ctx.clip()
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h)
+  ctx.restore()
+}
+// Layouts por cantidad: devuelve celdas {x,y,w,h} en 0..1 (dentro del área útil)
+function _layout(n) {
+  const L = {
+    1: [[0, 0, 1, 1]],
+    2: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]],
+    3: [[0, 0, 0.62, 1], [0.62, 0, 0.38, 0.5], [0.62, 0.5, 0.38, 0.5]],
+    4: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
+    5: [[0, 0, 0.6, 0.6], [0.6, 0, 0.4, 0.6], [0, 0.6, 0.333, 0.4], [0.333, 0.6, 0.334, 0.4], [0.667, 0.6, 0.333, 0.4]],
+    6: [[0, 0, 0.333, 0.5], [0.333, 0, 0.334, 0.5], [0.667, 0, 0.333, 0.5], [0, 0.5, 0.333, 0.5], [0.333, 0.5, 0.334, 0.5], [0.667, 0.5, 0.333, 0.5]]
+  }
+  return L[Math.min(Math.max(n, 1), 6)] || L[6]
+}
+// Genera el collage/aviso. urls: array de imágenes. Devuelve un Blob JPEG 1080x1080.
+// opts: { titulo, subtitulo, pie } → si hay título/pie, dibuja banda superior y pie bonitos (modo aviso)
+export async function generarCollage(urls, opts = {}) {
+  const S = 1080                                   // lienzo cuadrado para FB/IG
+  const margen = opts.margen ?? 26                 // margen exterior
+  const gap = opts.gap ?? 14                       // separación entre fotos
+  const fondo = opts.fondo || '#f6efe6'            // crema suave (estilo marca)
+  const col1 = opts.color1 || '#7b2cbf'            // morado marca
+  const col2 = opts.color2 || '#c9186e'            // rosa marca
+  const titulo = (opts.titulo || '').trim()
+  const subtitulo = (opts.subtitulo || '').trim()
+  const pie = (opts.pie || '').trim()
+  const subpie = (opts.subpie || '').trim()
+  const usables = urls.slice(0, 6)
+  const imgs = []
+  for (const u of usables) { try { imgs.push(await _cargarImgCors(u)) } catch (e) { /* salta la que falle */ } }
+  if (!imgs.length) throw new Error('no hay imágenes válidas')
+  const celdas = _layout(imgs.length)
+
+  const c = document.createElement('canvas'); c.width = S; c.height = S
+  const ctx = c.getContext('2d')
+  // fondo con un degradado muy suave para que no sea plano
+  const g = ctx.createLinearGradient(0, 0, S, S)
+  g.addColorStop(0, fondo); g.addColorStop(1, '#efe4d6')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S)
+
+  // Banda superior (si hay título) y zona de pie (si hay pie)
+  const topH = titulo ? 150 : margen
+  const botH = pie ? 118 : margen
+  if (titulo) {
+    const gb = ctx.createLinearGradient(0, 0, S, 0)
+    gb.addColorStop(0, col1); gb.addColorStop(1, col2)
+    ctx.fillStyle = gb; ctx.fillRect(0, 0, S, topH)
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'
+    ctx.font = 'bold 54px Poppins, Arial, sans-serif'
+    ctx.fillText(titulo, S / 2, subtitulo ? 70 : 92)
+    if (subtitulo) { ctx.font = '500 30px Poppins, Arial, sans-serif'; ctx.fillText(subtitulo, S / 2, 116) }
+  }
+
+  // Área de las fotos (entre banda y pie)
+  const topArea = topH + (titulo ? 30 : 0)
+  const botArea = S - botH - (pie ? 10 : 0)
+  const areaX = margen, areaW = S - margen * 2
+  const areaY = topArea, areaH = botArea - topArea
+  imgs.forEach((img, i) => {
+    const [cx, cy, cw, ch] = celdas[i]
+    const x = areaX + cx * areaW + gap / 2
+    const y = areaY + cy * areaH + gap / 2
+    const w = cw * areaW - gap
+    const h = ch * areaH - gap
+    ctx.save()
+    ctx.shadowColor = 'rgba(0,0,0,0.14)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5
+    ctx.fillStyle = '#fff'
+    const r = 18
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fill()
+    ctx.restore()
+    _drawCover(ctx, img, x, y, w, h, 18)
+  })
+
+  // Pie (WhatsApp / contacto)
+  if (pie) {
+    ctx.textAlign = 'center'
+    ctx.fillStyle = col1; ctx.font = 'bold 40px Poppins, Arial, sans-serif'
+    ctx.fillText(pie, S / 2, S - (subpie ? 56 : 44))
+    if (subpie) { ctx.fillStyle = '#8a6d52'; ctx.font = '500 26px Poppins, Arial, sans-serif'; ctx.fillText(subpie, S / 2, S - 22) }
+  }
+
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob null')), 'image/jpeg', 0.92))
+}
+
+// ── Componer: marco/plantilla + fotos pegadas en el recuadro marcado ──
+// marcoUrl: la plantilla (imagen). fotos: array de URLs. caja: {x,y,w,h} en 0..1 (recuadro del centro).
+// Devuelve Blob JPEG del tamaño del marco.
+export async function componerConPlantilla(marcoUrl, fotos, caja, opts = {}) {
+  const marco = await _cargarImgCors(marcoUrl)
+  const usables = (fotos || []).slice(0, 4)
+  const imgs = []
+  for (const u of usables) { try { imgs.push(await _cargarImgCors(u)) } catch (e) { /* salta */ } }
+  if (!imgs.length) throw new Error('no hay fotos válidas')
+
+  const W = marco.naturalWidth, H = marco.naturalHeight
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const ctx = c.getContext('2d')
+  // 1) fondo = la plantilla completa (bordes decorados + centro)
+  ctx.drawImage(marco, 0, 0, W, H)
+
+  // 2) zona donde van las fotos (en píxeles)
+  const zx = caja.x * W, zy = caja.y * H, zw = caja.w * W, zh = caja.h * H
+  const gap = Math.round(zw * 0.02)
+  const rot = opts.rotar !== false  // ligera rotación tipo "foto pegada"
+
+  // celdas según cantidad (dentro de la zona)
+  const n = imgs.length
+  const cells = (() => {
+    if (n === 1) return [[0, 0, 1, 1]]
+    if (n === 2) return [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]]
+    if (n === 3) return [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]
+    return [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]
+  })()
+
+  function cover(img, x, y, w, h, r) {
+    const iw = img.naturalWidth, ih = img.naturalHeight, ir = iw / ih, cr = w / h
+    let sw, sh, sx, sy
+    if (ir > cr) { sh = ih; sw = sh * cr; sx = (iw - sw) / 2; sy = 0 }
+    else { sw = iw; sh = sw / cr; sx = 0; sy = (ih - sh) / 2 }
+    ctx.save(); ctx.beginPath()
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+    ctx.clip(); ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h); ctx.restore()
+  }
+
+  imgs.forEach((img, i) => {
+    const [cx, cy, cw, ch] = cells[i]
+    const x = zx + cx * zw + gap / 2
+    const y = zy + cy * zh + gap / 2
+    const w = cw * zw - gap
+    const h = ch * zh - gap
+    const ang = rot ? (i % 2 === 0 ? -0.025 : 0.025) : 0
+    ctx.save()
+    ctx.translate(x + w / 2, y + h / 2); ctx.rotate(ang)
+    // marco blanco con sombra (foto pegada)
+    ctx.shadowColor = 'rgba(100,20,60,0.3)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6
+    ctx.fillStyle = '#fff'
+    const pad = Math.round(w * 0.018), bw = w + pad * 2, bh = h + pad * 2
+    ctx.fillRect(-bw / 2, -bh / 2, bw, bh)
+    ctx.shadowColor = 'transparent'
+    cover(img, -w / 2, -h / 2, w, h, 6)
+    ctx.restore()
+  })
+
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob null')), 'image/jpeg', 0.92))
+}
+
 // ── Varita mágica: la IA lee la foto y sugiere nombre/marca/género/categoría/variantes ──
 export async function sugerirNombreIA(fotoUrl, empresaId, emp) {
   if (!RAILWAY_URL) throw new Error('Backend no configurado. Agrega VITE_RAILWAY_URL en .env')
-  const orden = ordenIA(emp)
   const resp = await fetch(RAILWAY_URL + '/sugerir-nombre', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'empresa-id': String(empresaId || 'default') },
     body: JSON.stringify({
       foto_url: fotoUrl,
-      orden,
-      gemini_key: emp?.api_gemini_key || '',
-      groq_key: emp?.api_groq_key || ''
+      ...configIA(emp)
     })
   })
   if (!resp.ok) {

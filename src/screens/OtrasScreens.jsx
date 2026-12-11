@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import * as XLSX from 'xlsx'
 import { supabase, subirFoto } from '../supabase'
 import { G, iS } from '../constants'
-import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid } from '../helpers'
+import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, componerConPlantilla } from '../helpers'
 import { Hdr, Crd, VoiceBtn } from '../components/index'
 
 /* ═══ SUBMENÚ ═══ */
@@ -47,28 +47,60 @@ export function SubMenu(P) {
 /* ═══ CONFIGURACIÓN DE IA (switch OpenAI / Gemini) ═══ */
 export function ConfigIAScr(P) {
   const { tit, setScr, emp, eid, notify, loadAll, allProds, prods } = P
-  // Metadatos de cada IA
+  // Metadatos de cada IA. modeloDef = modelo por defecto que el usuario puede cambiar.
   const META = {
-    groq:   { titulo: 'Groq',          desc: 'Gratis, muy rápido (límite 200 mil tokens/día).', costo: 'Gratis ✓', color: '#f55036' },
-    gemini: { titulo: 'Google Gemini', desc: 'Gratis también, a veces se satura.',               costo: 'Gratis ✓', color: '#4285f4' },
-    openai: { titulo: 'OpenAI (GPT)',  desc: 'Potente y preciso. Consume de tu cuenta de pago.',  costo: 'De pago 💳', color: '#10a37f' },
+    groq:       { titulo: 'Groq',          desc: 'Gratis, muy rápido (límite de tokens/día).',        costo: 'Gratis ✓', color: '#f55036', modeloDef: 'qwen/qwen3.8-27b',                     puedeGenerar: false },
+    gemini:     { titulo: 'Google Gemini', desc: 'Gratis también, a veces se satura.',                costo: 'Gratis ✓', color: '#4285f4', modeloDef: 'gemini-flash-latest',                   puedeGenerar: false },
+    cloudflare: { titulo: 'Cloudflare',    desc: 'Gratis (cupo diario chico). Analiza Y genera imágenes.', costo: 'Gratis ✓', color: '#f6821f', modeloDef: '@cf/meta/llama-3.2-11b-vision-instruct', puedeGenerar: true },
+    openai:     { titulo: 'OpenAI (GPT)',  desc: 'Potente y preciso. Consume de tu cuenta de pago.',  costo: 'De pago 💳', color: '#10a37f', modeloDef: 'gpt-4o-mini',                          puedeGenerar: true },
   }
-  const TODAS = ['groq', 'gemini', 'openai']
-  // orden_ia guardado = SOLO las activas, en orden. Las que no están = desactivadas.
-  const guardadoInicial = (() => {
+  const TODAS = ['groq', 'gemini', 'cloudflare', 'openai']
+
+  // Config guardada por proveedor: ia_config = [{proveedor, modelo, analiza, genera}] (en orden).
+  // Si está vacía, se arma desde orden_ia (lo viejo) para no perder nada.
+  const cfgInicial = (() => {
+    let cfg = emp?.ia_config
+    if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg) } catch { cfg = null } }
+    if (Array.isArray(cfg) && cfg.length) {
+      return cfg.filter(c => META[c.proveedor]).map(c => ({
+        proveedor: c.proveedor,
+        modelo: c.modelo || META[c.proveedor].modeloDef,
+        analiza: c.analiza !== false,
+        genera: c.genera === true,
+      }))
+    }
+    // Fallback a orden_ia (lo viejo)
     let o = emp?.orden_ia
     if (typeof o === 'string') { try { o = JSON.parse(o) } catch { o = null } }
-    const val = []
-    if (Array.isArray(o)) for (const p of o) { const x = String(p).toLowerCase(); if (META[x] && !val.includes(x)) val.push(x) }
-    return val.length ? val : [...TODAS] // si nunca se guardó, todas activas en orden predeterminado
+    const act = []
+    if (Array.isArray(o)) for (const p of o) { const x = String(p).toLowerCase(); if (META[x] && !act.find(a => a.proveedor === x)) act.push({ proveedor: x, modelo: META[x].modeloDef, analiza: true, genera: false }) }
+    return act.length ? act : ['groq', 'gemini', 'openai'].map(p => ({ proveedor: p, modelo: META[p].modeloDef, analiza: true, genera: false }))
   })()
-  // "orden" muestra TODAS (para poder ordenarlas); "activos" dice cuáles están encendidas.
-  const ordenInicial = [...guardadoInicial, ...TODAS.filter(p => !guardadoInicial.includes(p))]
+
+  // "orden" muestra TODAS; "activos" = las que están encendidas (las que están en cfgInicial)
+  const activasIniciales = cfgInicial.map(c => c.proveedor)
+  const ordenInicial = [...activasIniciales, ...TODAS.filter(p => !activasIniciales.includes(p))]
   const [orden, setOrden] = useState(ordenInicial)
-  const [activos, setActivos] = useState(() => new Set(guardadoInicial))
+  const [activos, setActivos] = useState(() => new Set(activasIniciales))
+  // modelos/capacidades por proveedor (para TODAS, aunque estén apagadas)
+  const [cfgProv, setCfgProv] = useState(() => {
+    const m = {}
+    TODAS.forEach(p => {
+      const g = cfgInicial.find(c => c.proveedor === p)
+      m[p] = {
+        modelo: g?.modelo || META[p].modeloDef,
+        analiza: g ? g.analiza !== false : true,
+        genera: g ? g.genera === true : false,
+      }
+    })
+    return m
+  })
   const [geminiKey, setGeminiKey] = useState(emp?.api_gemini_key || '')
   const [groqKey, setGroqKey] = useState(emp?.api_groq_key || '')
+  const [cfAccount, setCfAccount] = useState(emp?.cf_account_id || '')
+  const [cfToken, setCfToken] = useState(emp?.cf_api_token || '')
   const [guardando, setGuardando] = useState(false)
+  const setCampo = (prov, k, v) => setCfgProv(c => ({ ...c, [prov]: { ...c[prov], [k]: v } }))
 
   const subir = (i) => { if (i === 0) return; setOrden(o => { const a = [...o];[a[i - 1], a[i]] = [a[i], a[i - 1]]; return a }) }
   const bajar = (i) => { setOrden(o => { if (i >= o.length - 1) return o; const a = [...o];[a[i + 1], a[i]] = [a[i], a[i + 1]]; return a }) }
@@ -81,11 +113,21 @@ export function ConfigIAScr(P) {
     if (!ordenActivo.length) { notify('Deja al menos una IA activa', 'error'); return }
     setGuardando(true)
     try {
+      // ia_config = SOLO las activas, en orden, con su modelo y capacidades
+      const ia_config = ordenActivo.map(p => ({
+        proveedor: p,
+        modelo: (cfgProv[p].modelo || META[p].modeloDef).trim(),
+        analiza: cfgProv[p].analiza !== false,
+        genera: cfgProv[p].genera === true,
+      }))
       await supabase.from('empresas').update({
-        orden_ia: ordenActivo,            // ← solo las activas, en orden
+        ia_config,                        // ← nueva config completa (modelo + capacidades)
+        orden_ia: ordenActivo,            // ← compatibilidad (solo activas, en orden)
         proveedor_ia: ordenActivo[0],     // la primera activa (compatibilidad)
         api_gemini_key: geminiKey || null,
-        api_groq_key: groqKey || null
+        api_groq_key: groqKey || null,
+        cf_account_id: cfAccount || null,
+        cf_api_token: cfToken || null,
       }).eq('id', eid)
       notify('✅ Configuración de IA guardada')
       await loadAll?.()
@@ -95,11 +137,12 @@ export function ConfigIAScr(P) {
 
   const faltaGroq = activos.has('groq') && !groqKey.trim()
   const faltaGemini = activos.has('gemini') && !geminiKey.trim()
+  const faltaCf = activos.has('cloudflare') && (!cfAccount.trim() || !cfToken.trim())
 
   // ── HISTORIAL DE USO: qué IA resolvió cada validación (se calcula de los productos) ──
   const hist = (() => {
     const base = allProds || prods || []
-    const r = { groq: 0, gemini: 0, openai: 0, sinDato: 0, total: 0 }
+    const r = { groq: 0, gemini: 0, cloudflare: 0, openai: 0, sinDato: 0, total: 0 }
     base.forEach(p => {
       const v = p.validacion_ia
       if (!v || (v.estado !== 'ok' && v.estado !== 'observado')) return
@@ -129,7 +172,8 @@ export function ConfigIAScr(P) {
           const on = activos.has(id)
           const pos = posActiva(id)
           return (
-            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 10, border: '2px solid ' + (on ? m.color : G.border), background: on ? m.color + '10' : '#f8f8f8', borderRadius: 14, padding: '12px 14px', marginBottom: 10, opacity: on ? 1 : 0.6 }}>
+            <div key={id} style={{ border: '2px solid ' + (on ? m.color : G.border), background: on ? m.color + '10' : '#f8f8f8', borderRadius: 14, marginBottom: 10, opacity: on ? 1 : 0.6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px' }}>
               <div style={{ width: 30, height: 30, borderRadius: 15, background: on ? m.color : '#bbb', color: '#fff', fontSize: 14, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{on ? pos : '—'}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontWeight: 800, fontSize: 15 }}>{m.titulo} <span style={{ fontSize: 10, fontWeight: 700, color: m.color, background: m.color + '18', padding: '2px 8px', borderRadius: 8, marginLeft: 4 }}>{m.costo}</span></p>
@@ -144,6 +188,22 @@ export function ConfigIAScr(P) {
                 <button onClick={() => subir(i)} disabled={i === 0 || !on} style={{ width: 32, height: 24, borderRadius: 7, border: '1px solid ' + G.border, background: (i === 0 || !on) ? '#f3f3f3' : '#fff', color: (i === 0 || !on) ? '#ccc' : G.text, fontSize: 13, fontWeight: 800, cursor: (i === 0 || !on) ? 'default' : 'pointer' }}>▲</button>
                 <button onClick={() => bajar(i)} disabled={i === orden.length - 1 || !on} style={{ width: 32, height: 24, borderRadius: 7, border: '1px solid ' + G.border, background: (i === orden.length - 1 || !on) ? '#f3f3f3' : '#fff', color: (i === orden.length - 1 || !on) ? '#ccc' : G.text, fontSize: 13, fontWeight: 800, cursor: (i === orden.length - 1 || !on) ? 'default' : 'pointer' }}>▼</button>
               </div>
+              </div>
+              {/* Modelo editable + capacidades (solo si está activa) */}
+              {on && <div style={{ padding: '0 14px 12px' }}>
+                <label style={{ fontSize: 10, fontWeight: 700, color: G.muted, display: 'block', marginBottom: 3 }}>Modelo exacto (si sale error, cámbialo aquí)</label>
+                <input value={cfgProv[id].modelo} onChange={e => setCampo(id, 'modelo', e.target.value)} placeholder={m.modeloDef}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 7, border: '1px solid ' + m.color + '66', fontSize: 12, fontFamily: 'monospace', boxSizing: 'border-box', background: '#fff' }} />
+                <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
+                  <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: G.text, fontWeight: 600 }}>
+                    <input type="checkbox" checked={cfgProv[id].analiza} onChange={e => setCampo(id, 'analiza', e.target.checked)} /> 🔍 Analizar imagen
+                  </label>
+                  <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, cursor: m.puedeGenerar ? 'pointer' : 'not-allowed', color: m.puedeGenerar ? G.text : '#bbb', fontWeight: 600 }}>
+                    <input type="checkbox" checked={cfgProv[id].genera} disabled={!m.puedeGenerar} onChange={e => setCampo(id, 'genera', e.target.checked)} /> 🎨 Generar imagen
+                  </label>
+                </div>
+                {!m.puedeGenerar && <p style={{ fontSize: 10, color: G.muted, margin: '4px 0 0' }}>Este proveedor no genera imágenes, solo analiza.</p>}
+              </div>}
             </div>
           )
         })}
@@ -169,6 +229,18 @@ export function ConfigIAScr(P) {
           </p>
         </div>
 
+        {/* Claves de Cloudflare (2 datos) */}
+        <div style={{ marginTop: 10, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 12, padding: 14 }}>
+          <p style={{ fontSize: 12, fontWeight: 700, margin: '0 0 6px', color: '#f6821f' }}>Cloudflare (gratis — analiza y genera)</p>
+          <input value={cfAccount} onChange={e => setCfAccount(e.target.value)} placeholder="Account ID de Cloudflare"
+            style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #fed7aa', fontSize: 13, boxSizing: 'border-box', marginBottom: 8 }} />
+          <input value={cfToken} onChange={e => setCfToken(e.target.value)} type="password" placeholder="API Token de Cloudflare"
+            style={{ width: '100%', padding: 11, borderRadius: 9, border: '1px solid #fed7aa', fontSize: 13, boxSizing: 'border-box' }} />
+          <p style={{ fontSize: 11, color: G.muted, margin: '8px 0 0', lineHeight: 1.5 }}>
+            Cuenta gratis en <strong>dash.cloudflare.com</strong> (sin tarjeta). El Account ID y el Token se sacan en la sección <strong>AI → Workers AI</strong>. Cupo diario chico.
+          </p>
+        </div>
+
         <div style={{ marginTop: 14, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: 12 }}>
           <p style={{ fontSize: 12, margin: 0, color: G.text, lineHeight: 1.5 }}>
             {ordenActivo.length
@@ -177,9 +249,9 @@ export function ConfigIAScr(P) {
           </p>
         </div>
 
-        {(faltaGroq || faltaGemini) && (
+        {(faltaGroq || faltaGemini || faltaCf) && (
           <p style={{ fontSize: 11, color: '#b45309', margin: '10px 0 0', fontWeight: 600 }}>
-            ⚠️ {faltaGroq ? 'Falta la clave de Groq. ' : ''}{faltaGemini ? 'Falta la clave de Gemini. ' : ''}Esa IA se saltará hasta que pegues su clave.
+            ⚠️ {faltaGroq ? 'Falta la clave de Groq. ' : ''}{faltaGemini ? 'Falta la clave de Gemini. ' : ''}{faltaCf ? 'Faltan datos de Cloudflare (Account ID y Token). ' : ''}Esa IA se saltará hasta que completes su clave.
           </p>
         )}
 
@@ -4000,6 +4072,8 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
   const [ordenManual, setOrdenManual] = useState((pub.publicacion_items || []).sort((a, b) => a.posicion - b.posicion).map(it => it.producto_id))
   const [mediaManual, setMediaManual] = useState(pub.media_manual || [])  // [{url, tipo:'imagen'|'video'}]
   const [subiendoMedia, setSubiendoMedia] = useState(false)
+  const [collageTmp, setCollageTmp] = useState(null)   // {url, blob} vista previa antes de aceptar
+  const [haciendoCollage, setHaciendoCollage] = useState(false)
   const [terceroId, setTerceroId] = useState(pub.tercero_id ?? null)      // "Pertenece a" (solo dueña)
   const [guardando, setGuardando] = useState(false)
   const [genIni, setGenIni] = useState(false)
@@ -4024,6 +4098,82 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
     notify(nuevos.length + ' archivo(s) subido(s)')
   }
   const quitarMedia = (i) => setMediaManual(prev => prev.filter((_, idx) => idx !== i))
+
+  // Collage con las imágenes subidas (sin IA, gratis) → vista previa para aprobar
+  const [conTexto, setConTexto] = useState(true)  // aviso con banda+WhatsApp, o collage limpio
+  const hacerCollage = async () => {
+    const imgs = mediaManual.filter(m => m.tipo === 'imagen').map(m => m.url)
+    if (imgs.length < 2) { notify('Sube al menos 2 imágenes para unir', 'error'); return }
+    setHaciendoCollage(true)
+    try {
+      const wsp = emp?.whatsapp || emp?.telefono || ''
+      const opts = conTexto ? {
+        titulo: (f.titulo || emp?.nombre || 'La Casita del Ahorro').toUpperCase().slice(0, 34),
+        subtitulo: '',
+        pie: wsp ? ('Pide por WhatsApp 📲 ' + wsp) : '',
+        subpie: emp?.nombre ? (emp.nombre + (emp?.direccion ? ' · ' + emp.direccion : '')) : '',
+      } : {}
+      const blob = await generarCollage(imgs, opts)
+      setCollageTmp({ url: URL.createObjectURL(blob), blob })
+    } catch (e) { notify('No se pudo unir las imágenes: ' + e.message, 'error') }
+    setHaciendoCollage(false)
+  }
+  // Aceptar el collage: lo sube y lo agrega como una imagen más (al inicio)
+  const aceptarCollage = async () => {
+    if (!collageTmp) return
+    setSubiendoMedia(true)
+    try {
+      const url = await subirFoto(collageTmp.blob, 'collage_' + Date.now())
+      setMediaManual(prev => [{ url, tipo: 'imagen', esCollage: true }, ...prev])
+      notify('Imagen agregada')
+    } catch (e) { notify('Error al subir la imagen', 'error') }
+    setCollageTmp(null); setSubiendoMedia(false)
+  }
+
+  // ── PLANTILLA / MARCO: subir marco, marcar recuadro, pegar fotos dentro ──
+  const marcoRef = useRef(null)
+  const cajaRef = useRef(null)
+  const [marcoUrl, setMarcoUrl] = useState(null)          // URL del marco subido
+  const [caja, setCaja] = useState(null)                  // {x,y,w,h} en 0..1 del recuadro
+  const [dibujo, setDibujo] = useState(null)              // mientras arrastra
+  const [subiendoMarco, setSubiendoMarco] = useState(false)
+
+  const subirMarco = async (file) => {
+    if (!file) return
+    setSubiendoMarco(true)
+    try {
+      const url = await subirFoto(file, 'marco_' + Date.now())
+      setMarcoUrl(url); setCaja(null)
+    } catch (e) { notify('Error al subir el marco', 'error') }
+    setSubiendoMarco(false)
+  }
+  const relM = (e) => {
+    const r = cajaRef.current.getBoundingClientRect()
+    const cx = (e.touches ? e.touches[0].clientX : e.clientX)
+    const cy = (e.touches ? e.touches[0].clientY : e.clientY)
+    return { x: Math.max(0, Math.min(1, (cx - r.left) / r.width)), y: Math.max(0, Math.min(1, (cy - r.top) / r.height)) }
+  }
+  const onMarcoDown = (e) => { const p = relM(e); setDibujo({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }) }
+  const onMarcoMove = (e) => { if (!dibujo) return; const p = relM(e); setDibujo(d => ({ ...d, x1: p.x, y1: p.y })) }
+  const onMarcoUp = () => {
+    if (!dibujo) return
+    const x = Math.min(dibujo.x0, dibujo.x1), y = Math.min(dibujo.y0, dibujo.y1)
+    const w = Math.abs(dibujo.x1 - dibujo.x0), h = Math.abs(dibujo.y1 - dibujo.y0)
+    if (w > 0.05 && h > 0.05) setCaja({ x, y, w, h })
+    setDibujo(null)
+  }
+  const usarPlantilla = async () => {
+    const imgs = mediaManual.filter(m => m.tipo === 'imagen').map(m => m.url)
+    if (!marcoUrl) { notify('Sube primero el marco/plantilla', 'error'); return }
+    if (!caja) { notify('Marca el recuadro donde van las fotos (arrastra sobre el marco)', 'error'); return }
+    if (!imgs.length) { notify('Sube al menos 1 foto', 'error'); return }
+    setHaciendoCollage(true)
+    try {
+      const blob = await componerConPlantilla(marcoUrl, imgs, caja)
+      setCollageTmp({ url: URL.createObjectURL(blob), blob })
+    } catch (e) { notify('No se pudo componer: ' + e.message, 'error') }
+    setHaciendoCollage(false)
+  }
 
   const toggleGrupo = (gid) => setGruposSel(gs => gs.includes(gid) ? gs.filter(x => x !== gid) : [...gs, gid])
   const toggleCat = (cid) => setCatsSel(cs => cs.includes(cid) ? cs.filter(x => x !== cid) : [...cs, cid])
@@ -4166,6 +4316,58 @@ function PublicacionEditor({ P, grupos, grupoMap, categorias, todosProds, pub, o
             <button type="button" onClick={() => mediaRef.current?.click()} disabled={subiendoMedia} style={{ width: '100%', padding: 12, borderRadius: 10, border: '1px dashed ' + G.gold, background: G.goldLt, color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: subiendoMedia ? 'default' : 'pointer', marginTop: 4 }}>
               {subiendoMedia ? '⏳ Subiendo…' : '📎 Agregar imágenes o video'}
             </button>
+
+            {/* Opción de unir imágenes en un aviso (sin IA, gratis) */}
+            {mediaManual.filter(m => m.tipo === 'imagen').length >= 2 && (
+              <div style={{ marginTop: 8, background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: 10, padding: 10 }}>
+                <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 7, color: '#6D28D9', fontWeight: 600, marginBottom: 8, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={conTexto} onChange={e => setConTexto(e.target.checked)} />
+                  Ponerle banda con el título y mi WhatsApp (aviso completo)
+                </label>
+                <button type="button" onClick={hacerCollage} disabled={haciendoCollage} style={{ width: '100%', padding: 11, borderRadius: 9, border: 'none', background: '#7c3aed', color: '#fff', fontSize: 13, fontWeight: 700, cursor: haciendoCollage ? 'default' : 'pointer' }}>
+                  {haciendoCollage ? '🎨 Uniendo imágenes…' : '🎨 Unir todas las imágenes en una sola (con preview)'}
+                </button>
+              </div>
+            )}
+
+            {/* ── Usar un MARCO / PLANTILLA propio ── */}
+            {mediaManual.filter(m => m.tipo === 'imagen').length >= 1 && (
+              <div style={{ marginTop: 8, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, padding: 10 }}>
+                <p style={{ fontSize: 12, fontWeight: 700, color: '#c2410c', margin: '0 0 6px' }}>🖼️ Usar mi marco/plantilla</p>
+                <p style={{ fontSize: 11, color: G.muted, margin: '0 0 8px' }}>Sube tu marco (diseñado en Canva, etc.), marca con el dedo el recuadro donde van las fotos, y se pegan solas dentro.</p>
+                <input ref={marcoRef} type="file" accept="image/*" onChange={e => { subirMarco(e.target.files?.[0]); e.target.value = '' }} style={{ display: 'none' }} />
+                <button type="button" onClick={() => marcoRef.current?.click()} disabled={subiendoMarco} style={{ width: '100%', padding: 10, borderRadius: 9, border: '1px dashed #fb923c', background: '#fff', color: '#c2410c', fontSize: 13, fontWeight: 700, cursor: subiendoMarco ? 'default' : 'pointer' }}>
+                  {subiendoMarco ? '⏳ Subiendo marco…' : (marcoUrl ? '🔄 Cambiar marco' : '📤 Subir marco/plantilla')}
+                </button>
+                {marcoUrl && <div style={{ marginTop: 10 }}>
+                  <p style={{ fontSize: 11, color: '#c2410c', fontWeight: 600, margin: '0 0 4px' }}>
+                    {caja ? '✓ Recuadro marcado. Puedes rehacerlo arrastrando otra vez.' : '👆 Arrastra sobre el marco para marcar el recuadro de las fotos'}
+                  </p>
+                  <div ref={cajaRef} onMouseDown={onMarcoDown} onMouseMove={onMarcoMove} onMouseUp={onMarcoUp} onMouseLeave={onMarcoUp}
+                    onTouchStart={onMarcoDown} onTouchMove={onMarcoMove} onTouchEnd={onMarcoUp}
+                    style={{ position: 'relative', width: '100%', maxWidth: 300, margin: '0 auto', borderRadius: 8, overflow: 'hidden', cursor: 'crosshair', touchAction: 'none', userSelect: 'none' }}>
+                    <img src={marcoUrl} alt="marco" draggable={false} style={{ width: '100%', display: 'block', pointerEvents: 'none' }} />
+                    {(() => { const b = dibujo ? { x: Math.min(dibujo.x0, dibujo.x1), y: Math.min(dibujo.y0, dibujo.y1), w: Math.abs(dibujo.x1 - dibujo.x0), h: Math.abs(dibujo.y1 - dibujo.y0) } : caja; return b && <div style={{ position: 'absolute', left: b.x * 100 + '%', top: b.y * 100 + '%', width: b.w * 100 + '%', height: b.h * 100 + '%', border: '2px dashed #16a34a', background: 'rgba(22,163,74,0.18)', pointerEvents: 'none' }} /> })()}
+                  </div>
+                  <button type="button" onClick={usarPlantilla} disabled={haciendoCollage || !caja} style={{ width: '100%', marginTop: 8, padding: 11, borderRadius: 9, border: 'none', background: !caja ? '#d6a07a' : '#ea580c', color: '#fff', fontSize: 13, fontWeight: 700, cursor: (haciendoCollage || !caja) ? 'default' : 'pointer' }}>
+                    {haciendoCollage ? '🖼️ Componiendo…' : '🖼️ Rellenar marco con mis fotos (con preview)'}
+                  </button>
+                </div>}
+              </div>
+            )}
+
+            {/* Vista previa del collage para aprobar */}
+            {collageTmp && (
+              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)', zIndex: 9999, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+                <p style={{ color: '#fff', fontSize: 15, fontWeight: 700, margin: '0 0 12px' }}>Vista previa — así quedaría la imagen unida</p>
+                <img src={collageTmp.url} alt="aviso" style={{ maxWidth: 'min(90vw, 420px)', maxHeight: '60vh', borderRadius: 12, boxShadow: '0 8px 30px rgba(0,0,0,.4)' }} />
+                <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+                  <button type="button" onClick={() => setCollageTmp(null)} style={{ padding: '11px 20px', borderRadius: 10, border: '1px solid #fff', background: 'transparent', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Descartar</button>
+                  <button type="button" onClick={() => { setCollageTmp(null); marcoUrl && caja ? usarPlantilla() : hacerCollage() }} style={{ padding: '11px 20px', borderRadius: 10, border: 'none', background: '#555', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>🔄 Rehacer</button>
+                  <button type="button" onClick={aceptarCollage} disabled={subiendoMedia} style={{ padding: '11px 20px', borderRadius: 10, border: 'none', background: '#16a34a', color: '#fff', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{subiendoMedia ? 'Guardando…' : '✓ Usar esta imagen'}</button>
+                </div>
+              </div>
+            )}
             {mediaManual.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 8 }}>
               {mediaManual.map((m, i) => (
                 <div key={i} style={{ position: 'relative', aspectRatio: '1', borderRadius: 7, overflow: 'hidden', border: '1px solid ' + G.border }}>

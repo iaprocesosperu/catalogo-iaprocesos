@@ -141,7 +141,7 @@ async def _img_url_a_b64(url: str):
 # y prueba varios modelos por si uno no está disponible. Así el usuario solo da UNA vez.
 import asyncio
 
-async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
+async def _gemini_vision(api_key: str, prompt: str, foto_url: str, modelo: str = ""):
     b64, mime = await _img_url_a_b64(foto_url)
     payload = {
         "contents": [{"parts": [
@@ -150,8 +150,9 @@ async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
         ]}],
         "generationConfig": {"temperature": 0, "maxOutputTokens": 500, "responseMimeType": "application/json"}
     }
-    # Modelos a intentar, en orden (si el primero está saturado, pasa al siguiente)
-    modelos = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    # El modelo elegido por el usuario va primero; luego respaldos por si está saturado/no existe
+    respaldos = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+    modelos = ([modelo] if modelo else []) + [m for m in respaldos if m != modelo]
     ultimo_msg = "Error Gemini"
     async with httpx.AsyncClient(timeout=60) as client:
         for model in modelos:
@@ -182,8 +183,8 @@ async def _gemini_vision(api_key: str, prompt: str, foto_url: str):
 
 # ── Llama a GROQ (gratis, rápido y estable) para analizar imagen + prompt. ──
 # Usa el formato OpenAI (chat.completions). Reintenta si está saturado y prueba varios modelos.
-async def _groq_vision(api_key: str, prompt: str, foto_url: str):
-    modelos = ["qwen/qwen3.8-27b"]
+async def _groq_vision(api_key: str, prompt: str, foto_url: str, modelo: str = ""):
+    modelos = [modelo] if modelo else ["qwen/qwen3.8-27b"]
     def payload_para(model):
         return {
             "model": model,
@@ -211,21 +212,26 @@ async def _groq_vision(api_key: str, prompt: str, foto_url: str):
                         ultimo_msg = "Respuesta inválida: " + str(e); break
                 try: ultimo_msg = resp.json().get("error", {}).get("message", resp.text)
                 except Exception: ultimo_msg = resp.text
-                saturado = resp.status_code in (429, 500, 503) or "overload" in ultimo_msg.lower() or "rate" in ultimo_msg.lower()
-                modelo_malo = resp.status_code == 404 or "not found" in ultimo_msg.lower() or "decommission" in ultimo_msg.lower()
+                msg_low = ultimo_msg.lower()
+                # Límite DIARIO (tokens per day / TPD): no sirve esperar (son horas). Rendirse YA para saltar a la siguiente IA.
+                limite_diario = "per day" in msg_low or "tpd" in msg_low or "day (tpd)" in msg_low
+                if limite_diario:
+                    break
+                saturado = resp.status_code in (429, 500, 503) or "overload" in msg_low or "rate" in msg_low
+                modelo_malo = resp.status_code == 404 or "not found" in msg_low or "decommission" in msg_low
                 if modelo_malo: break
                 if saturado and intento < 5:
                     await asyncio.sleep(0.7 * (2 ** min(intento, 4))); continue
                 break
-    raise HTTPException(status_code=502, detail="Groq (tras reintentos): " + str(ultimo_msg))
+    raise HTTPException(status_code=502, detail="Groq: " + str(ultimo_msg))
 
 
 # ── Llama a OPENAI (de pago) para analizar una imagen + prompt. Devuelve el texto. ──
-async def _openai_vision(prompt: str, foto_url: str):
+async def _openai_vision(prompt: str, foto_url: str, modelo: str = ""):
     if not OPENAI_API_KEY:
         raise HTTPException(status_code=500, detail="API key de OpenAI no configurada")
     payload = {
-        "model": "gpt-4o-mini",
+        "model": modelo or "gpt-4o-mini",
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
             {"type": "image_url", "image_url": {"url": foto_url}},
@@ -241,6 +247,34 @@ async def _openai_vision(prompt: str, foto_url: str):
         except Exception: msg = resp.text
         raise HTTPException(status_code=502, detail="OpenAI: " + str(msg))
     return resp.json()["choices"][0]["message"]["content"]
+
+
+# ── Llama a CLOUDFLARE Workers AI (gratis, cupo diario) para analizar imagen + prompt. ──
+async def _cloudflare_vision(account_id: str, api_token: str, prompt: str, foto_url: str, modelo: str = ""):
+    if not account_id or not api_token:
+        raise HTTPException(status_code=400, detail="Faltan datos de Cloudflare (Account ID y Token)")
+    model = modelo or "@cf/meta/llama-3.2-11b-vision-instruct"
+    # Cloudflare recibe la imagen como bytes (array de enteros) o en el mensaje; usamos messages con image_url
+    b64, mime = await _img_url_a_b64(foto_url)
+    data_uri = f"data:{mime};base64,{b64}"
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    payload = {
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": prompt + "\n\nResponde SOLO en JSON válido."},
+            {"type": "image_url", "image_url": {"url": data_uri}},
+        ]}],
+        "max_tokens": 500,
+    }
+    async with httpx.AsyncClient(timeout=90) as client:
+        resp = await client.post(url, headers={"Authorization": f"Bearer {api_token}", "Content-Type": "application/json"}, json=payload)
+    if resp.status_code != 200:
+        try: msg = resp.json().get("errors", [{}])[0].get("message", resp.text)
+        except Exception: msg = resp.text
+        raise HTTPException(status_code=502, detail="Cloudflare: " + str(msg))
+    try:
+        return resp.json()["result"]["response"]
+    except Exception as e:
+        raise HTTPException(status_code=502, detail="Cloudflare respuesta inválida: " + str(e))
 
 
 @app.get("/")
@@ -287,24 +321,40 @@ def _normalizar_orden(body):
     validos, vistos = [], set()
     for p in orden:
         p = str(p).lower().strip()
-        if p in ("groq", "gemini", "openai") and p not in vistos:
+        if p in ("groq", "gemini", "cloudflare", "openai") and p not in vistos:
             validos.append(p); vistos.add(p)
     return validos or ["groq", "gemini", "openai"]
 
 
+# ── Helper: extrae modelos y claves de Cloudflare del body ──
+def _cfg_de(body):
+    m = body.get("modelos") if isinstance(body.get("modelos"), dict) else {}
+    return {
+        "modelos": m,
+        "cf_account_id": body.get("cf_account_id") or "",
+        "cf_api_token": body.get("cf_api_token") or "",
+    }
+
+
 # ── Helper: ejecuta un prompt de visión en cadena (orden + fallback) ──
 # Devuelve (contenido, proveedor_usado, intentos). Si todas fallan, levanta 502.
-async def _vision_en_cadena(orden, prompt, foto_url, groq_key, gemini_key):
+async def _vision_en_cadena(orden, prompt, foto_url, groq_key, gemini_key, cfg=None):
+    cfg = cfg or {}
+    modelos = cfg.get("modelos") or {}
+    cf_account = cfg.get("cf_account_id") or ""
+    cf_token = cfg.get("cf_api_token") or ""
     async def _llamar(prov):
         if prov == "groq":
             if not groq_key:
                 raise HTTPException(status_code=400, detail="Falta la clave de Groq")
-            return await _groq_vision(groq_key, prompt, foto_url)
+            return await _groq_vision(groq_key, prompt, foto_url, modelos.get("groq", ""))
         if prov == "gemini":
             if not gemini_key:
                 raise HTTPException(status_code=400, detail="Falta la clave de Gemini")
-            return await _gemini_vision(gemini_key, prompt, foto_url)
-        return await _openai_vision(prompt, foto_url)
+            return await _gemini_vision(gemini_key, prompt, foto_url, modelos.get("gemini", ""))
+        if prov == "cloudflare":
+            return await _cloudflare_vision(cf_account, cf_token, prompt, foto_url, modelos.get("cloudflare", ""))
+        return await _openai_vision(prompt, foto_url, modelos.get("openai", ""))
 
     intentos, contenido, proveedor_usado = [], None, None
     for prov in orden:
@@ -355,7 +405,7 @@ async def sugerir_nombre(request: Request, empresa_id: str = Header(default="def
     groq_key = body.get("groq_key") or ""
     gemini_key = body.get("gemini_key") or ""
     contenido, proveedor_usado, intentos = await _vision_en_cadena(
-        orden, PROMPT_SUGERIR_NOMBRE, foto_url, groq_key, gemini_key)
+        orden, PROMPT_SUGERIR_NOMBRE, foto_url, groq_key, gemini_key, _cfg_de(body))
     try:
         data = json.loads(contenido)
         variantes = data.get("variantes") or []
@@ -404,7 +454,7 @@ async def ubicar_variantes(request: Request, empresa_id: str = Header(default="d
         'Responde SOLO ese JSON, nada más.'
     )
     contenido, proveedor_usado, intentos = await _vision_en_cadena(
-        orden, prompt, foto_url, groq_key, gemini_key)
+        orden, prompt, foto_url, groq_key, gemini_key, _cfg_de(body))
     try:
         data = json.loads(contenido)
         prods = data.get("productos") or []
@@ -451,7 +501,7 @@ async def validar_producto(request: Request, empresa_id: str = Header(default="d
     orden = _normalizar_orden(body)
     prompt = PROMPT_VALIDACION.format(nombre=nombre, precio=precio, cantidad=cantidad)
     contenido, proveedor_usado, intentos = await _vision_en_cadena(
-        orden, prompt, foto_url, groq_key, gemini_key)
+        orden, prompt, foto_url, groq_key, gemini_key, _cfg_de(body))
 
     try:
         data = json.loads(contenido)
