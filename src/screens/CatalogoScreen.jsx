@@ -604,6 +604,7 @@ export default function CatalogoScreen(P) {
   const [modoNav, setModoNav] = useState(false)
   const [navIdx, setNavIdx] = useState(null) // índice en fl del producto en el visor
   const [sel, setSel] = useState([]) // ids seleccionados
+  const [showAcciones, setShowAcciones] = useState(false) // panel de acciones masivas plegable
   const [trabajando, setTrabajando] = useState('')
   const [pideTipo, setPideTipo] = useState(false)
   const fileZipRef = useRef(null)
@@ -613,7 +614,7 @@ export default function CatalogoScreen(P) {
 
   const toggleSel = (id) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const selTodos = () => setSel(fl.map(p => p.id))
-  const limpiarSel = () => setSel([])
+  const limpiarSel = () => { setSel([]); setShowAcciones(false) }
 
   // ── Drag-select (pintar al arrastrar, solo desktop en modo selección) ──
   const [arrastrando, setArrastrando] = useState(false)
@@ -1454,11 +1455,17 @@ export default function CatalogoScreen(P) {
           (venga del modo selección o de haber marcado dentro del visor y pulsar Volver) */}
       {sel.length > 0 && !navProd && (
         <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid ' + G.border, padding: 12, boxShadow: '0 -2px 12px rgba(0,0,0,0.12)', zIndex: 50 }}>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, margin: '0 0 8px' }}>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: G.text }}>{sel.length} seleccionados</p>
-            <button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar selección</button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, margin: showAcciones ? '0 0 8px' : 0, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: G.text }}>{sel.length} seleccionados</p>
+              <button onClick={limpiarSel} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar</button>
+            </div>
+            <button onClick={() => setShowAcciones(v => !v)} style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>
+              {showAcciones ? '▼ Cerrar acciones' : '⚙️ Acciones ▲'}
+            </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {showAcciones && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, maxHeight: '60vh', overflowY: 'auto', marginTop: 4 }}>
             <button onClick={() => { setNuevoPrecio(''); setPidePrecio(true) }} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>💲 Cambiar precio de venta</button>
             <button onClick={() => { setNuevaCat(''); setCatSrch(''); setPideCat(true) }} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🏷️ Cambiar categoría</button>
             <button onClick={() => setPideTalla(true)} style={{ padding: 11, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>📏 Cambiar talla</button>
@@ -1485,6 +1492,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => setPideGrupo(true)} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer', gridColumn: '1 / -1' }}>🏷️ Agregar los {sel.length} a un grupo</button>
             <button onClick={eliminarSel} style={{ padding: 11, borderRadius: 10, border: 'none', background: G.err, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', gridColumn: '1 / -1' }}>🗑️ Eliminar</button>
           </div>
+          )}
         </div>
       )}
 
