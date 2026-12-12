@@ -96,13 +96,15 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
       { header: 'Producto', key: 'nombre', width: 36 },
       { header: 'Origen', key: 'origen', width: 20 },
       { header: 'Costo c/u', key: 'costo', width: 12 },
+      { header: 'Precio Venta c/u', key: 'pventa', width: 15 },
+      { header: 'Ganancia c/u', key: 'ganancia', width: 13 },
       { header: 'Cantidad', key: 'cant', width: 10 },
       { header: 'Total a pagar', key: 'subtotal', width: 14 },
       { header: 'Fecha venta', key: 'fecha', width: 14 },
     ]
 
     // Título del proveedor
-    ws.mergeCells('A1:I1')
+    ws.mergeCells('A1:K1')
     const t = ws.getCell('A1')
     t.value = 'Pago a proveedor: ' + prov
     t.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }
@@ -112,7 +114,7 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
 
     // Cabecera de columnas (fila 2)
     const hdr = ws.getRow(2)
-    const heads = ['Foto', 'Venta #', 'Código', 'Producto', 'Origen', 'Costo c/u', 'Cantidad', 'Total a pagar', 'Fecha venta']
+    const heads = ['Foto', 'Venta #', 'Código', 'Producto', 'Origen', 'Costo c/u', 'Precio Venta c/u', 'Ganancia c/u', 'Cantidad', 'Total a pagar', 'Fecha venta']
     heads.forEach((h, i) => {
       const c = hdr.getCell(i + 1)
       c.value = h
@@ -124,7 +126,11 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
     let fila = 3
     let totalProv = 0
     for (const v of items) {
-      const sub = (v.precio_costo || 0) * (v.cantidad || 0)
+      const costo = Number(v.precio_costo || 0)
+      // El precio al que realmente se vendió (precio_venta_real); si no, el de lista.
+      const pventa = Number(v.precio_venta_real ?? v.precio_venta ?? 0)
+      const ganancia = pventa - costo
+      const sub = costo * (v.cantidad || 0)
       totalProv += sub
       const row = ws.getRow(fila)
       row.height = 60
@@ -132,21 +138,27 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
       row.getCell(3).value = v.codigo_producto || ''
       row.getCell(4).value = v.nombre_producto || ''
       row.getCell(5).value = v.origenes?.nombre || ''
-      row.getCell(6).value = Number(v.precio_costo || 0)
+      row.getCell(6).value = costo
       row.getCell(6).numFmt = '"S/"#,##0.00'
-      row.getCell(7).value = v.cantidad || 0
-      row.getCell(8).value = sub
+      row.getCell(7).value = pventa
+      row.getCell(7).numFmt = '"S/"#,##0.00'
+      row.getCell(8).value = ganancia
       row.getCell(8).numFmt = '"S/"#,##0.00'
-      row.getCell(9).value = v.created_at ? new Date(v.created_at).toLocaleDateString('es-PE') : ''
-      ;[2, 3, 4, 5, 6, 7, 8, 9].forEach(ci => { row.getCell(ci).alignment = { vertical: 'middle', wrapText: true } })
+      // Ganancia negativa en rojo (vendido por debajo del costo)
+      if (ganancia < 0) row.getCell(8).font = { color: { argb: 'FFC00000' } }
+      row.getCell(9).value = v.cantidad || 0
+      row.getCell(10).value = sub
+      row.getCell(10).numFmt = '"S/"#,##0.00'
+      row.getCell(11).value = v.created_at ? new Date(v.created_at).toLocaleDateString('es-PE') : ''
+      ;[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach(ci => { row.getCell(ci).alignment = { vertical: 'middle', wrapText: true } })
       // Resaltar en amarillo las de costo 0 (probablemente mal configuradas: revisar)
-      if ((v.precio_costo || 0) <= 0) {
-        ;[2, 3, 4, 5, 6, 7, 8, 9].forEach(ci => {
+      if (costo <= 0) {
+        ;[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach(ci => {
           row.getCell(ci).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }
         })
         row.getCell(6).value = 0
         row.getCell(6).numFmt = '"S/"#,##0.00'
-        row.getCell(9).value = (row.getCell(9).value || '') + '  ⚠ revisar costo'
+        row.getCell(11).value = (row.getCell(11).value || '') + '  ⚠ revisar costo'
       }
 
       // Incrustar la foto en la columna A
@@ -165,12 +177,12 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
 
     // Total del proveedor
     const rt = ws.getRow(fila + 1)
-    rt.getCell(7).value = 'TOTAL A PAGAR:'
-    rt.getCell(7).font = { bold: true }
-    rt.getCell(7).alignment = { horizontal: 'right' }
-    rt.getCell(8).value = totalProv
-    rt.getCell(8).numFmt = '"S/"#,##0.00'
-    rt.getCell(8).font = { bold: true, size: 13, color: { argb: 'FFC00000' } }
+    rt.getCell(9).value = 'TOTAL A PAGAR:'
+    rt.getCell(9).font = { bold: true }
+    rt.getCell(9).alignment = { horizontal: 'right' }
+    rt.getCell(10).value = totalProv
+    rt.getCell(10).numFmt = '"S/"#,##0.00'
+    rt.getCell(10).font = { bold: true, size: 13, color: { argb: 'FFC00000' } }
   }
 
   // Descargar
