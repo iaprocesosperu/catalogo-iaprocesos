@@ -181,17 +181,24 @@ export default function App() {
     // La dueña ve todos (sin filtro). Catálogo de clientes propio por tercero.
     let qCli = supabase.from('clientes').select('*').eq('empresa_id', id).eq('activo', true)
     if (tid) qCli = qCli.eq('tercero_id', tid)
+    // Catálogos de apoyo: el tercero ve solo los suyos; la dueña ve todos.
+    let qCol = supabase.from('colores').select('*').eq('empresa_id', id).eq('activo', true)
+    if (tid) qCol = qCol.eq('tercero_id', tid)
+    let qLt = supabase.from('listas_tallas').select('*').eq('activo', true)
+    if (tid) qLt = qLt.eq('tercero_id', tid)
+    let qSec = supabase.from('secciones').select('*').eq('empresa_id', id).eq('activo', true)
+    if (tid) qSec = qSec.eq('tercero_id', tid)
 
     const [ln, ct, or, co, pr, cl, ve, lt, sc, pd] = await Promise.all([
       qLin.order('nombre'),
       qCat.order('nombre'),
       qOri.order('nombre'),
-      supabase.from('colores').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
+      qCol.order('nombre'),
       qProd.order('created_at', { ascending: false }),
       qCli.order('nombre'),
       qVent.order('created_at', { ascending: false }),
-      supabase.from('listas_tallas').select('*').eq('activo', true).order('nombre'),
-      supabase.from('secciones').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
+      qLt.order('nombre'),
+      qSec.order('nombre'),
       qPed.order('created_at', { ascending: false })
     ])
     setLineas(ln.data || []); setCats(ct.data || []); setOris(or.data || []); setCols(co.data || [])

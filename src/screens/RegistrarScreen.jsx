@@ -327,7 +327,7 @@ export default function RegistrarScreen(P) {
 
   const crearColRapido = async () => {
     if (!newColName.trim()) return
-    const { error } = await supabase.from('colores').insert({ empresa_id: eid, nombre: newColName.trim() })
+    const { error } = await supabase.from('colores').insert({ empresa_id: eid, nombre: newColName.trim(), tercero_id: miTercIdReg })
     if (error) { notify('Error: ' + error.message, 'error'); return }
     await loadAll(); s('color', newColName.trim()); setColSrch(''); setShowNewCol(false); setNewColName(''); notify('Color creado')
   }

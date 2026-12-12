@@ -450,7 +450,7 @@ export default function CatalogoScreen(P) {
   const [vrFoto, setVrFoto] = useState(null) // {blob, preview}
   const vrGalRef = useRef(null)
   const vrCamRef = useRef(null)
-  useEffect(() => { if (vrOpen && !vrProv.length) { (async () => { const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setVrProv(data) })() } }, [vrOpen])
+  useEffect(() => { if (vrOpen && !vrProv.length) { (async () => { let q = supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true); if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id); const { data } = await q.order('nombre'); if (data) setVrProv(data) })() } }, [vrOpen])
 
   const ventaRapidaAlCarrito = async () => {
     if (!vr.nombre.trim()) { notify('Nombre obligatorio', 'error'); return }
