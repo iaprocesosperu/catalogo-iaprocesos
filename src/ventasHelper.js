@@ -62,10 +62,19 @@ export function estaDisponible(p) {
 
 // Saldo que una venta aún debe (lectura). Retrocompatible con
 // ventas viejas que no tienen saldo_pendiente guardado.
+// BLINDAJE: el saldo nunca puede ser mayor que el total de la venta,
+// ni negativo. Así, aunque un dato viejo quedara descuadrado (p.ej. un
+// "por cobrar" de 220 en una venta cuyo total es 110), lo que se muestra
+// y se cobra queda topado al total real. Evita el bug que viste en la
+// venta 76 editada con una versión antigua.
 export function saldoDeuda(v) {
   if (v == null) return 0
-  if (v.saldo_pendiente != null) return Number(v.saldo_pendiente)
-  return v.metodo_pago === MEDIO_FIADO ? Number(v.total || 0) : 0
+  const total = Number(v.total || 0)
+  let s
+  if (v.saldo_pendiente != null) s = Number(v.saldo_pendiente)
+  else s = v.metodo_pago === MEDIO_FIADO ? total : 0
+  if (!(s > 0)) return 0           // negativo o NaN → 0
+  return Math.min(s, total)        // nunca más que el total
 }
 
 // ────────────────────────────────────────────────────────────

@@ -1714,7 +1714,14 @@ export function HistorialScr(P) {
 
   // Saldo que una venta aún debe. Retrocompatible: ventas viejas "Por Pagar"
   // sin saldo_pendiente definido deben su total completo.
-  const saldoDeuda = (v) => (v.saldo_pendiente != null) ? Number(v.saldo_pendiente) : (v.metodo_pago === 'Por Pagar' ? v.total : 0)
+  // BLINDAJE: el saldo nunca mayor que el total ni negativo (evita el "por
+  // cobrar" descuadrado que se vio en la venta 76 editada con versión vieja).
+  const saldoDeuda = (v) => {
+    const total = Number(v.total || 0)
+    let s = (v.saldo_pendiente != null) ? Number(v.saldo_pendiente) : (v.metodo_pago === 'Por Pagar' ? total : 0)
+    if (!(s > 0)) return 0
+    return Math.min(s, total)
+  }
 
   const fl = vents.filter(v => {
     if (v.anulada) return false // ocultar anuladas de la lista normal
