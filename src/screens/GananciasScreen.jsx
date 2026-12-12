@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { G } from '../constants'
 import { Hdr } from '../components/index'
 import { supabase } from '../supabase'
+import { editarVenta } from '../ventasHelper'
+import { crearCliente } from '../clientesHelper'
 
 // Pantalla "Mis ganancias" — solo para consignantes.
 // Las ventas ya vienen filtradas por su origen desde App.loadAll.
@@ -17,7 +19,7 @@ export default function GananciasScreen(P) {
 
   // Cargar clientes para el selector (como la pantalla de ventas completa)
   useEffect(() => {
-    (async () => { const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setClientes(data) })()
+    (async () => { let q = supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true); if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id); const { data } = await q.order('nombre'); if (data) setClientes(data) })()
   }, [eid])
 
   const abrirEdicion = (v) => {
@@ -37,17 +39,15 @@ export default function GananciasScreen(P) {
   const nuevoClienteRapido = async () => {
     const nombre = prompt('Nombre del nuevo cliente:')
     if (!nombre || !nombre.trim()) return
-    const norm = nombre.trim().toLowerCase()
-    const existe = clientes.find(c => c.nombre?.trim().toLowerCase() === norm)
-    if (existe) { setEf(f => ({ ...f, cliente_id: existe.id })); notify?.('Ese cliente ya existía, lo seleccioné'); return }
-    const tel = prompt('Teléfono (opcional):') || null
-    const cod = 'C' + String(clientes.length + 1).padStart(4, '0')
-    const { data: nc, error } = await supabase.from('clientes').insert({ empresa_id: eid, codigo: cod, nombre: nombre.trim(), telefono: tel }).select().single()
-    if (error) { notify?.('Error: ' + error.message, 'error'); return }
-    const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    // Capa central: crea con el tercero correcto, sin pedir teléfono.
+    const r = await crearCliente({ nombre }, { eid, consign })
+    if (!r.ok) { notify?.('Error: ' + r.error, 'error'); return }
+    let qCli = supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true)
+    if (consign?.tercero_id) qCli = qCli.eq('tercero_id', consign.tercero_id)
+    const { data } = await qCli.order('nombre')
     if (data) setClientes(data)
-    setEf(f => ({ ...f, cliente_id: nc.id }))
-    notify?.('✅ Cliente creado y seleccionado')
+    setEf(f => ({ ...f, cliente_id: r.cliente.id }))
+    notify?.(r.yaExistia ? 'Ese cliente ya existía, lo seleccioné' : '✅ Cliente creado y seleccionado')
   }
 
   const guardarEdicion = async () => {
@@ -57,24 +57,18 @@ export default function GananciasScreen(P) {
     if (nuevaCant < 1) { notify?.('La cantidad debe ser al menos 1', 'error'); return }
     setGuardando(true)
     try {
-      // Ajustar stock del producto por la diferencia de cantidad (si tiene producto real)
-      const diff = nuevaCant - Number(editV.cantidad || 0)
-      if (editV.producto_id && diff !== 0) {
-        // diff > 0 = vendió más → descuenta ; diff < 0 = devolvió → suma
-        if (diff > 0) await supabase.rpc('descontar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: diff })
-        else await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: -diff })
-      }
-      const upd = {
+      // Capa central: recalcula total Y saldo, y ajusta stock por la diferencia.
+      const prodStock = editV.producto_id ? { id: editV.producto_id, es_generico: !!editV.productos?.es_generico, origen_id: editV.origen_id || null } : null
+      const r = await editarVenta(editV, {
         cantidad: nuevaCant,
         precio_venta_real: nuevoPrecio,
-        total: nuevoPrecio * nuevaCant,
         metodo_pago: ef.metodo || null,
         nota: ef.nota || null,
         cliente_id: ef.cliente_id || null,
-        tipo_entrega: ef.tipo_entrega || null
-      }
-      if (ef.fecha) upd.created_at = new Date(ef.fecha + 'T12:00:00').toISOString()
-      await supabase.from('ventas').update(upd).eq('id', editV.id)
+        tipo_entrega: ef.tipo_entrega || null,
+        fecha: ef.fecha || undefined
+      }, { eid, consign }, { prodParaStock: prodStock })
+      if (!r.ok) { notify?.('Error al guardar: ' + r.error, 'error'); setGuardando(false); return }
       notify?.('✅ Venta actualizada')
       setEditV(null)
       await loadAll?.()

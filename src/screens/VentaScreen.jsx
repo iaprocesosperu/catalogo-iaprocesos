@@ -2,9 +2,10 @@ import { useState, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { G, iS } from '../constants'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
+import { registrarVenta } from '../ventasHelper'
 
 export default function VentaScreen(P) {
-  const { eid, tit, prod, clis, notify, loadAll, setScr } = P
+  const { eid, tit, prod, clis, notify, loadAll, setScr, consign } = P
   const [cant, setCant] = useState(1)
   const [precio, setPrecio] = useState(String(prod?.precio_venta || 0))
   const [metodo, setMetodo] = useState('Efectivo')
@@ -65,14 +66,16 @@ export default function VentaScreen(P) {
         if (ok === false) { notify('El stock cambió (otra caja o la web). Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
       }
 
-      // ─── 2) Registrar la venta (el stock ya se descontó con candado) ───
-      await supabase.from('ventas').insert({
-        empresa_id: eid, producto_id: prod.id, cliente_id: cliId || null,
+      // ─── 2) Registrar la venta por la capa central (el stock ya se descontó
+      //      con candado arriba → descontarStock:false). Hereda tercero_id. ───
+      const rv = await registrarVenta({
+        producto_id: prod.id, cliente_id: cliId || null,
         codigo_producto: prod.codigo, nombre_producto: prod.nombre,
-        precio_costo: prod.precio_costo, precio_venta_original: prod.precio_venta, precio_venta_real: parseFloat(precio),
-        cantidad: cant, total, metodo_pago: metodo, tipo_entrega: entrega, foto_yape: foto_yape_url, nota,
+        precio_costo: prod.precio_costo, precio_venta: prod.precio_venta, precio_venta_real: parseFloat(precio),
+        cantidad: cant, metodo_pago: metodo, tipo_entrega: entrega, foto_yape: foto_yape_url, nota,
         estado: 'entregado', costo_devuelto: costoDev, proveedor_id: provId, origen_id: prod.origen_id || null
-      })
+      }, { eid, consign }, { descontarStock: false })
+      if (!rv.ok) throw new Error(rv.error)
       notify('¡Venta registrada! S/' + total.toFixed(2)); await loadAll(); setScr('catalogo')
     } catch (e) { notify('Error: ' + e.message, 'error') }
     setSaving(false)

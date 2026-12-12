@@ -863,11 +863,11 @@ export default function RegistrarScreen(P) {
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
-            <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Precio Costo (S/) — opcional</label>
+            <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Precio Costo (S/) c/u — opcional</label>
               <input value={f.precio_costo} onChange={e => s('precio_costo', e.target.value)} type="number" placeholder="0" style={iS(G)} /></div>
             <div style={{ flex: 1 }}>
               <label style={{ fontSize: 11, color: errFields.includes('precio_venta') ? G.err : G.muted, fontWeight: errFields.includes('precio_venta') ? 700 : 400 }}>
-                Precio Venta (S/) {errFields.includes('precio_venta') && '⚠'}
+                Precio Venta (S/) c/u {errFields.includes('precio_venta') && '⚠'}
               </label>
               <input value={f.precio_venta} onChange={e => s('precio_venta', e.target.value)} type="number" placeholder="0" style={iE('precio_venta')} />
             </div>

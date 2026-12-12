@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { supabase, subirFoto, comprimirImagen } from '../supabase'
 import { G } from '../constants'
 import { downloadPhoto, exportCSV, detectColor, validarProductoIA, ubicarVariantesIA, recortarImagen } from '../helpers'
+import { registrarVenta, calcularSaldo } from '../ventasHelper'
+import { crearCliente } from '../clientesHelper'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
 import CatalogoVisor from '../components/CatalogoVisor'
@@ -26,7 +28,7 @@ function CartNumInput({ value, onCommit, width, align, min }) {
 }
 
 export default function CatalogoScreen(P) {
-  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, cols, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents } = P
+  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, cols, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents, consign } = P
   // Productos con venta en las últimas 48h (para avisar en el carrito si se repite)
   const vendidosReciente = (() => {
     const lim = Date.now() - 48 * 3600 * 1000
@@ -251,7 +253,7 @@ export default function CatalogoScreen(P) {
     if (!data || !data.length) { setCarActivo(null); setCarItems([]) }
   }
   useEffect(() => { if (eid) cargarCarritos() }, [eid])
-  useEffect(() => { (async () => { const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setCarClientes(data) })() }, [eid])
+  useEffect(() => { (async () => { let q = supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true); if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id); const { data } = await q.order('nombre'); if (data) setCarClientes(data) })() }, [eid])
 
   const cargarItems = async (cid) => {
     if (!cid) { setCarItems([]); return }
@@ -272,17 +274,16 @@ export default function CatalogoScreen(P) {
   const nuevoClienteRapido = async () => {
     const nombre = prompt('Nombre del nuevo cliente:')
     if (!nombre || !nombre.trim()) return
-    const norm = nombre.trim().toLowerCase()
-    const existe = carClientes.find(c => c.nombre?.trim().toLowerCase() === norm)
-    if (existe) { await cambiarClienteCarrito(carActivo, existe.id); const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setCarClientes(data); notify('Ese cliente ya existía, lo asigné'); return }
-    const tel = prompt('Teléfono (opcional):') || null
-    const cod = 'C' + String(carClientes.length + 1).padStart(4, '0')
-    const { data: nc, error } = await supabase.from('clientes').insert({ empresa_id: eid, codigo: cod, nombre: nombre.trim(), telefono: tel }).select().single()
-    if (error) { notify('Error: ' + error.message, 'error'); return }
-    const { data } = await supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    // Capa central: crea el cliente con el tercero correcto y maneja el duplicado.
+    // (Sin pedir teléfono en la creación rápida.)
+    const r = await crearCliente({ nombre }, { eid, consign })
+    if (!r.ok) { notify('Error: ' + r.error, 'error'); return }
+    let qCli = supabase.from('clientes').select('id,nombre').eq('empresa_id', eid).eq('activo', true)
+    if (consign?.tercero_id) qCli = qCli.eq('tercero_id', consign.tercero_id)
+    const { data } = await qCli.order('nombre')
     if (data) setCarClientes(data)
-    await cambiarClienteCarrito(carActivo, nc.id)
-    notify('✅ Cliente creado y asignado')
+    await cambiarClienteCarrito(carActivo, r.cliente.id)
+    notify(r.yaExistia ? 'Ese cliente ya existía, lo asigné' : '✅ Cliente creado y asignado')
   }
   const cerrarCarritoVacio = async (cid) => {
     if (!confirm('¿Descartar este carrito?')) return
@@ -393,15 +394,19 @@ export default function CatalogoScreen(P) {
         const totalIt = it.precio_unit * it.cantidad
         // Repartir la deuda "Por Pagar" proporcional al total de cada prenda
         const saldoIt = esVarios && deudaTotal > 0 ? +(deudaTotal * (totalIt / totalCarrito)).toFixed(2) : (liqMetodo === 'Por Pagar' ? totalIt : 0)
-        await supabase.from('ventas').insert({
-          empresa_id: eid, producto_id: it.producto_id, cliente_id: car?.cliente_id || null,
+        // Capa central: hereda tercero_id del usuario logueado. El saldo va
+        // forzado porque en el carrito la deuda se reparte proporcional entre prendas.
+        // El stock lo descuenta esta pantalla abajo (descontarStock:false).
+        const rv = await registrarVenta({
+          producto_id: it.producto_id, cliente_id: car?.cliente_id || null,
           codigo_producto: it.codigo, nombre_producto: it.nombre,
-          precio_costo: it.precio_costo || 0, precio_venta_original: it.precio_unit, precio_venta_real: it.precio_unit,
-          cantidad: it.cantidad, total: totalIt, metodo_pago: liqMetodo, tipo_entrega: 'Tienda',
-          estado: 'entregado', costo_devuelto: false, proveedor_id: it.proveedor_id || null, origen_id: it.origen_id || null,
-          pago_detalle: pagoDetalle, saldo_pendiente: saldoIt,
+          precio_costo: it.precio_costo || 0, precio_venta: it.precio_unit, precio_venta_real: it.precio_unit,
+          cantidad: it.cantidad, metodo_pago: liqMetodo, tipo_entrega: 'Tienda',
+          estado: 'entregado', proveedor_id: it.proveedor_id || null, origen_id: it.origen_id || null,
+          saldoForzado: saldoIt, pagoDetalleForzado: pagoDetalle,
           created_at: fechaVenta
-        })
+        }, { eid, consign }, { descontarStock: false })
+        if (!rv.ok) throw new Error(rv.error)
         // 2) descontar stock
         if (it.es_generico) {
           // Venta rápida/genérica: descuenta del ORIGEN (lote), NO del producto. Nunca toca stock de producto.
@@ -518,14 +523,16 @@ export default function CatalogoScreen(P) {
       // proveedor: del origen elegido, o el elegido directo
       let provId = vr.proveedor_id || null
       if (!provId && vr.origen_id) { const { data: og } = await supabase.from('origenes').select('proveedor_id').eq('id', vr.origen_id).single(); provId = og?.proveedor_id || null }
-      // registrar venta
-      const { error: e2 } = await supabase.from('ventas').insert({
-        empresa_id: eid, producto_id: prod.id, codigo_producto: codigo, nombre_producto: vr.nombre.trim(),
-        precio_costo: costo, precio_venta_original: precio, precio_venta_real: precio,
-        cantidad: cantVender, total: precio * cantVender, metodo_pago: vr.metodo, tipo_entrega: 'Tienda',
-        estado: 'entregado', costo_devuelto: false, proveedor_id: provId, origen_id: vr.origen_id || null
-      })
-      if (e2) throw e2
+      // registrar venta por la capa central (total, saldo y tercero correctos).
+      // El stock lo manejamos aquí (producto genérico nace con su stock y se descuenta),
+      // por eso descontarStock:false para no descontar dos veces.
+      const rv = await registrarVenta({
+        producto_id: prod.id, codigo_producto: codigo, nombre_producto: vr.nombre.trim(),
+        precio_costo: costo, precio_venta: precio, precio_venta_real: precio,
+        cantidad: cantVender, metodo_pago: vr.metodo, tipo_entrega: 'Tienda',
+        estado: 'entregado', proveedor_id: provId, origen_id: vr.origen_id || null
+      }, { eid, consign }, { descontarStock: false })
+      if (!rv.ok) throw new Error(rv.error)
       // descontar stock vendido
       await supabase.from('productos').update({ cantidad: stockCrear - cantVender }).eq('id', prod.id)
       notify(`✅ Venta rápida: ${vr.nombre} (S/${(precio * cantVender).toFixed(2)})`)

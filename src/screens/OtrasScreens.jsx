@@ -4,6 +4,7 @@ import { supabase, subirFoto } from '../supabase'
 import { G, iS } from '../constants'
 import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, componerConPlantilla } from '../helpers'
 import { Hdr, Crd, VoiceBtn } from '../components/index'
+import { registrarVenta, editarVenta, calcularSaldo, saldoDeuda as saldoDeudaH, cobrarSaldo } from '../ventasHelper'
 
 /* ═══ SUBMENÚ ═══ */
 export function SubMenu(P) {
@@ -672,6 +673,21 @@ export function OrigenesScr(P) {
     if (eid) cargarProv()
   }, [eid])
 
+  // Crear un proveedor nuevo sin salir del formulario de origen
+  const nuevoProveedorInline = async () => {
+    const nombre = prompt('Nombre del nuevo proveedor:')
+    if (!nombre || !nombre.trim()) return
+    const norm = nombre.trim().toLowerCase()
+    const existe = proveedores.find(p => (p.nombre || '').trim().toLowerCase() === norm)
+    if (existe) { s('proveedor_id', String(existe.id)); notify('Ese proveedor ya existía, lo seleccioné'); return }
+    const { data: np, error } = await supabase.from('proveedores').insert({ empresa_id: eid, nombre: nombre.trim(), activo: true }).select().single()
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    if (data) setProveedores(data)
+    s('proveedor_id', String(np.id))
+    notify('✅ Proveedor creado y seleccionado')
+  }
+
   useEffect(() => {
     if (origenEdit) {
       editar(origenEdit)
@@ -827,7 +843,11 @@ export function OrigenesScr(P) {
                 <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Precio Venta (S/)</label><input value={f.precio_venta_defecto} onChange={e => s('precio_venta_defecto', e.target.value)} type="number" placeholder="15" style={iS(G)} /></div>
                 <div style={{ flex: 1 }}><label style={{ fontSize: 11, color: G.muted }}>Fecha</label><input value={f.fecha} onChange={e => s('fecha', e.target.value)} type="date" style={iS(G)} /></div>
               </div>
-              <label style={{ fontSize: 11, color: G.muted }}>Proveedor</label>
+              <label style={{ fontSize: 11, color: G.muted, display: 'flex', alignItems: 'center', gap: 8 }}>
+                Proveedor
+                <button type="button" onClick={nuevoProveedorInline}
+                  style={{ fontSize: 11, color: G.gold, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 700, padding: 0 }}>+ Nuevo</button>
+              </label>
               <select value={f.proveedor_id} onChange={e => s('proveedor_id', e.target.value)} style={iS(G)}>
                 <option value="">— Sin proveedor —</option>
                 {proveedores.map(pv => <option key={pv.id} value={pv.id}>{pv.nombre}</option>)}
@@ -1130,7 +1150,7 @@ export function MantScr(P) {
 
 /* ═══ CLIENTES ═══ */
 export function ClientesScr(P) {
-  const { eid, tit, clis, notify, loadAll, setScr } = P
+  const { eid, tit, clis, notify, loadAll, setScr, consign } = P
   const [showAdd, setShowAdd] = useState(false)
   const [editCli, setEditCli] = useState(null)
   const [f, setF] = useState({ nombre: '', telefono: '', direccion: '', preferencias: '', acepta_publicidad: false, genero: '', precio_min: '', precio_max: '' })
@@ -1152,7 +1172,14 @@ export function ClientesScr(P) {
     const dup = (clis || []).some(c => c.nombre?.trim().toLowerCase() === norm && (!editCli || c.id !== editCli.id))
     if (dup) { notify('Ya existe un cliente con ese nombre', 'error'); return }
     if (editCli) { await supabase.from('clientes').update({ ...f, nombre: f.nombre.trim() }).eq('id', editCli.id); notify('Actualizado') }
-    else { const cod = 'C' + String(clis.length + 1).padStart(4, '0'); await supabase.from('clientes').insert({ empresa_id: eid, codigo: cod, ...f, nombre: f.nombre.trim() }); notify('Creado') }
+    else {
+      const cod = 'C' + String(clis.length + 1).padStart(4, '0')
+      // Grabar el tercero del usuario logueado → su propio catálogo de clientes
+      let tercero_id = consign?.tercero_id || null
+      if (consign && !tercero_id) { const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle(); tercero_id = t?.id || null }
+      await supabase.from('clientes').insert({ empresa_id: eid, codigo: cod, ...f, nombre: f.nombre.trim(), tercero_id })
+      notify('Creado')
+    }
     setShowAdd(false); setEditCli(null); await loadAll()
   }
 
@@ -1407,21 +1434,17 @@ export function HistorialScr(P) {
     if (nuevaCant <= 0) { notify('Cantidad inválida', 'error'); return }
     if (isNaN(nuevoPV)) { notify('Precio inválido', 'error'); return }
 
-    // ─── Pago "Varios": validar y construir desglose + saldo ───
-    const totalNuevo = nuevoPV * nuevaCant
-    let pagoDetalleEd = null, saldoEd = null
+    // ─── Saldo SIEMPRE recalculado por la capa central contra el nuevo total ───
+    // (arregla el bug de que al bajar la cantidad el "Por Pagar" se quedaba con
+    //  el monto viejo). calcularSaldo nunca devuelve null: si no hay método, saldo 0.
+    const totalNuevo = +(nuevoPV * nuevaCant).toFixed(2)
     if (ef.metodo_pago === 'Varios') {
-      const pagos = (ef.pagos || []).map(p => ({ medio: p.medio, monto: parseFloat(p.monto) || 0 })).filter(p => p.monto > 0)
-      if (!pagos.length) { notify('Agrega al menos un medio con monto', 'error'); return }
-      const suma = pagos.reduce((s, p) => s + p.monto, 0)
+      const pagosChk = (ef.pagos || []).map(p => ({ medio: p.medio, monto: parseFloat(p.monto) || 0 })).filter(p => p.monto > 0)
+      if (!pagosChk.length) { notify('Agrega al menos un medio con monto', 'error'); return }
+      const suma = pagosChk.reduce((s, p) => s + p.monto, 0)
       if (Math.abs(suma - totalNuevo) > 0.01) { notify(`La suma (S/${suma.toFixed(2)}) debe ser igual al total S/${totalNuevo.toFixed(2)}`, 'error'); return }
-      pagoDetalleEd = pagos
-      saldoEd = pagos.filter(p => p.medio === 'Por Pagar').reduce((s, p) => s + p.monto, 0)
-    } else if (ef.metodo_pago === 'Por Pagar') {
-      saldoEd = totalNuevo // fiado completo
-    } else if (ef.metodo_pago) {
-      saldoEd = 0 // pagado con un solo medio
     }
+    const { saldo: saldoEd, pagoDetalle: pagoDetalleEd } = calcularSaldo(totalNuevo, ef.metodo_pago, ef.pagos)
 
     setGuardandoV(true)
     try {
@@ -2410,43 +2433,39 @@ export function PedidosScr(P) {
         // Carrito: leer items del pedido
         const { data: items } = await supabase.from('pedido_items').select('*,productos(precio_costo,equivalente_granel,origen_id,cantidad)').eq('pedido_id', p.id)
         for (const item of (items || [])) {
-          const { error: ve } = await supabase.from('ventas').insert({
-            empresa_id: eid,
+          const rv = await registrarVenta({
             producto_id: item.producto_id,
             codigo_producto: item.codigo,
             nombre_producto: item.nombre,
             precio_costo: item.productos?.precio_costo || 0,
-            precio_venta_original: item.precio_venta,
+            precio_venta: item.precio_venta,
             precio_venta_real: item.precio_venta,
             cantidad: item.cantidad,
-            total: item.subtotal,
             metodo_pago: 'Yape',
             tipo_entrega: tipoEntrega,
             estado: tipoEntrega,
             nota: p.nota || null
-          })
-          if (ve) throw new Error('Error venta: ' + ve.message)
+          }, { eid, consign }, { descontarStock: false })
+          if (!rv.ok) throw new Error('Error venta: ' + rv.error)
           if (item.producto_id) await descontarStock(item.producto_id, item.cantidad)
         }
       } else {
         // Pedido individual
         const { data: prod } = await supabase.from('productos').select('id,codigo,precio_costo,equivalente_granel,origen_id,cantidad').eq('codigo', p.codigo_producto).eq('empresa_id', eid).single()
-        const { error: ve } = await supabase.from('ventas').insert({
-          empresa_id: eid,
+        const rv = await registrarVenta({
           producto_id: prod?.id || p.producto_id,
           codigo_producto: p.codigo_producto,
           nombre_producto: p.nombre_producto,
           precio_costo: prod?.precio_costo || 0,
-          precio_venta_original: p.precio_venta,
+          precio_venta: p.precio_venta,
           precio_venta_real: p.precio_venta,
           cantidad: 1,
-          total: p.precio_venta,
           metodo_pago: 'Yape',
           tipo_entrega: tipoEntrega,
           estado: tipoEntrega,
           nota: p.nota || null
-        })
-        if (ve) throw new Error('Error venta: ' + ve.message)
+        }, { eid, consign }, { descontarStock: false })
+        if (!rv.ok) throw new Error('Error venta: ' + rv.error)
         if (prod?.id) await descontarStock(prod.id, 1)
       }
 
