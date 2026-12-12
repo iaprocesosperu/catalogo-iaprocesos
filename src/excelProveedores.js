@@ -42,19 +42,36 @@ async function fotoBase64(url) {
 }
 
 // ventas: array de ventas (ya filtradas a las del usuario logueado).
-// Toma solo las que faltan pagar al proveedor (costo_devuelto = false).
+// orisAll: todos los orígenes (para saber qué origen tiene proveedor externo y cuál).
+// Incluye las ventas PENDIENTES (costo_devuelto = false) cuyo ORIGEN tiene un
+// proveedor externo, AUNQUE el costo sea 0 (así se ven las mal configuradas).
 // onProgreso(hechas, total): callback opcional para mostrar avance.
-export async function generarExcelProveedores(ventas, onProgreso) {
+export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
   const ExcelJS = await cargarExcelJS()
 
-  // Solo lo que falta pagar y tiene costo > 0
-  const pend = (ventas || []).filter(v => !v.costo_devuelto && (v.precio_costo || 0) > 0)
-  if (!pend.length) return { ok: false, error: 'No hay costos pendientes de pagar a proveedores.' }
+  // Mapa origen_id -> proveedor_id (del origen)
+  const provDeOrigen = {}
+  for (const o of (orisAll || [])) provDeOrigen[o.id] = o.proveedor_id || null
 
-  // Agrupar por proveedor (nombre; si no tiene, "Sin proveedor")
+  // Proveedor "efectivo" de una venta: el de su origen; si el origen no tiene,
+  // el proveedor propio de la venta (por si acaso).
+  const provVentaId = (v) => provDeOrigen[v.origen_id] ?? v.proveedor_id ?? null
+
+  // Incluir las pendientes cuyo ORIGEN tiene proveedor externo (aunque costo 0).
+  const pend = (ventas || []).filter(v => !v.costo_devuelto && provVentaId(v) != null)
+  if (!pend.length) return { ok: false, error: 'No hay ventas con proveedor externo pendientes de pagar.' }
+
+  // Nombre del proveedor por id (lo tomamos del join de la venta cuando coincide)
+  const nombreProvPorId = {}
+  for (const v of (ventas || [])) {
+    if (v.proveedor_id && v.proveedores?.nombre) nombreProvPorId[v.proveedor_id] = v.proveedores.nombre
+  }
+
+  // Agrupar por proveedor efectivo
   const grupos = {}
   for (const v of pend) {
-    const prov = v.proveedores?.nombre || 'Sin proveedor'
+    const pid = provVentaId(v)
+    const prov = nombreProvPorId[pid] || v.proveedores?.nombre || ('Proveedor #' + pid)
     if (!grupos[prov]) grupos[prov] = []
     grupos[prov].push(v)
   }
@@ -122,6 +139,15 @@ export async function generarExcelProveedores(ventas, onProgreso) {
       row.getCell(8).numFmt = '"S/"#,##0.00'
       row.getCell(9).value = v.created_at ? new Date(v.created_at).toLocaleDateString('es-PE') : ''
       ;[2, 3, 4, 5, 6, 7, 8, 9].forEach(ci => { row.getCell(ci).alignment = { vertical: 'middle', wrapText: true } })
+      // Resaltar en amarillo las de costo 0 (probablemente mal configuradas: revisar)
+      if ((v.precio_costo || 0) <= 0) {
+        ;[2, 3, 4, 5, 6, 7, 8, 9].forEach(ci => {
+          row.getCell(ci).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } }
+        })
+        row.getCell(6).value = 0
+        row.getCell(6).numFmt = '"S/"#,##0.00'
+        row.getCell(9).value = (row.getCell(9).value || '') + '  ⚠ revisar costo'
+      }
 
       // Incrustar la foto en la columna A
       const img = await fotoBase64(v.productos?.foto_url)

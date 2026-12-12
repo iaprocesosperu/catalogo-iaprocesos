@@ -1308,7 +1308,7 @@ export function HistorialScr(P) {
     setGenExcelProv(true)
     try {
       const { generarExcelProveedores } = await import('../excelProveedores')
-      const r = await generarExcelProveedores(vents, (hechas, total) => {})
+      const r = await generarExcelProveedores(vents, orisAll, (hechas, total) => {})
       if (!r.ok) notify(r.error || 'No se pudo generar', 'error')
       else notify(`✅ Excel generado: ${r.proveedores} proveedor(es), ${r.items} prenda(s)`)
     } catch (e) {
