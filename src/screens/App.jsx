@@ -7,14 +7,22 @@ import RegistrarScreen from './screens/RegistrarScreen'
 import BuscarScreen from './screens/BuscarScreen'
 import VentaScreen from './screens/VentaScreen'
 import GananciasScreen from './screens/GananciasScreen'
-import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr } from './screens/OtrasScreens'
+import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr, GruposScr, ConfigIAScr } from './screens/OtrasScreens'
 import PublicProductPage from './screens/PublicProductPage'
 import PublicCatalogPage from './screens/PublicCatalogPage'
 import PaginaWebScr from './screens/PaginaWebScr'
 import PromoPage from './screens/PromoPage'
 
 /* ═══ DETECCIÓN ═══ */
-const getIsMobile = () => window.innerWidth <= 768
+// Un celular/tablet (pantalla táctil) SIEMPRE usa el layout móvil, aunque
+// reporte un ancho grande (algunos Android reportan >768). Y cualquier
+// ventana angosta también. Así nunca se muestra el menú lateral fijo que
+// aplastaba el contenido en celulares.
+const getIsMobile = () => {
+  const esTactil = typeof window !== 'undefined' && (('ontouchstart' in window) || (navigator.maxTouchPoints > 0))
+  const angosta = window.innerWidth <= 820
+  return angosta || (esTactil && window.innerWidth <= 1024)
+}
 
 const SUBDOMINIOS_PUBLICOS = ['lacasita', 'amychic', 'elmiau']
 // Resuelve la "tienda" de 3 formas:
@@ -76,6 +84,7 @@ export default function App() {
   const [editP, setEditP] = useState(null)
   const [retorno, setRetorno] = useState(null) // pantalla a la que volver tras guardar en el editor
   const [origenEdit, setOrigenEdit] = useState(null) // origen a abrir en edición desde el reporte
+  const [progTab, setProgTab] = useState('horarios') // pestaña inicial del Programador (horarios | grupos | ...)
   const [ventaP, setVentaP] = useState(null)
   const [isMobile, setIsMobile] = useState(getIsMobile())
   // Modo público: muestra catálogo público, false = muestra intranet
@@ -87,7 +96,8 @@ export default function App() {
   useEffect(() => {
     const handleResize = () => setIsMobile(getIsMobile())
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    window.addEventListener('orientationchange', handleResize)
+    return () => { window.removeEventListener('resize', handleResize); window.removeEventListener('orientationchange', handleResize) }
   }, [])
 
   const notify = (m, t = 'success') => { setNotif({ m, t }); setTimeout(() => setNotif(null), 3500) }
@@ -120,14 +130,17 @@ export default function App() {
       setEmp(data); localStorage.setItem('ia_key', k); await loadAll(data.id, null); setScr('catalogo')
       setLoading(false); return
     }
-    // 2) ¿Es clave de un ORIGEN consignante? → acceso solo a su origen
+    // 2) ¿Es clave de un ORIGEN consignante? → acceso solo a lo suyo
     const { data: cons } = await supabase.from('origenes')
       .select('*').eq('access_key', k).eq('es_consignante', true).eq('activo', true).single()
     if (cons) {
       const { data: empDueña } = await supabase.from('empresas').select('*').eq('id', cons.empresa_id).single()
       if (empDueña) {
-        setConsign(cons)
-        setEmp(empDueña); localStorage.setItem('ia_key', k); await loadAll(empDueña.id, cons); setScr('catalogo')
+        // Resolver el tercero enlazado a este origen (para filtrar ventas/clientes por tercero_id)
+        const { data: terc } = await supabase.from('terceros').select('id').eq('origen_id', cons.id).maybeSingle()
+        const consCompleto = { ...cons, tercero_id: terc?.id || null }
+        setConsign(consCompleto)
+        setEmp(empDueña); localStorage.setItem('ia_key', k); await loadAll(empDueña.id, consCompleto); setScr('catalogo')
         setLoading(false); return
       }
     }
@@ -141,6 +154,7 @@ export default function App() {
     // Si es consignante, se pasa su origen para filtrar todo a lo suyo.
     const c = consArg !== undefined ? consArg : consign
     const oid = c?.id || null          // su origen
+    const tid = c?.tercero_id || null  // su tercero (dueño de sus ventas/clientes)
     const clid = c?.linea_id || null   // su línea (Belleza)
 
     // Productos: solo los de su origen cuando es consignante
@@ -148,7 +162,11 @@ export default function App() {
     if (oid) qProd = qProd.eq('origen_id', oid)
     // Ventas: solo las de su origen
     let qVent = supabase.from('ventas').select('*,clientes(nombre),proveedores(nombre),origenes(nombre),productos(foto_url,es_generico)').eq('empresa_id', id)
-    if (oid) qVent = qVent.eq('origen_id', oid)
+    // El tercero ve solo SUS ventas. Filtra por tercero_id (robusto: la venta
+    // rápida ahora siempre graba el tercero). Fallback a origen_id para ventas
+    // viejas que aún no tienen tercero_id (quedan cubiertas por el backfill SQL).
+    if (tid) qVent = qVent.or(`tercero_id.eq.${tid},and(tercero_id.is.null,origen_id.eq.${oid})`)
+    else if (oid) qVent = qVent.eq('origen_id', oid)
     // Líneas y categorías: solo su línea cuando es consignante
     let qLin = supabase.from('lineas').select('*').eq('empresa_id', id).eq('activo', true)
     let qCat = supabase.from('categorias').select('*').eq('empresa_id', id).eq('activo', true)
@@ -159,6 +177,10 @@ export default function App() {
     // Pedidos: solo los que incluyen productos del consignante cuando aplica
     let qPed = supabase.from('pedidos').select('*').eq('empresa_id', id)
     if (oid) qPed = qPed.eq('consignante_id', oid)
+    // Clientes: el tercero ve SOLO sus clientes (tercero_id = el suyo).
+    // La dueña ve todos (sin filtro). Catálogo de clientes propio por tercero.
+    let qCli = supabase.from('clientes').select('*').eq('empresa_id', id).eq('activo', true)
+    if (tid) qCli = qCli.eq('tercero_id', tid)
 
     const [ln, ct, or, co, pr, cl, ve, lt, sc, pd] = await Promise.all([
       qLin.order('nombre'),
@@ -166,7 +188,7 @@ export default function App() {
       qOri.order('nombre'),
       supabase.from('colores').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
       qProd.order('created_at', { ascending: false }),
-      supabase.from('clientes').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
+      qCli.order('nombre'),
       qVent.order('created_at', { ascending: false }),
       supabase.from('listas_tallas').select('*').eq('activo', true).order('nombre'),
       supabase.from('secciones').select('*').eq('empresa_id', id).eq('activo', true).order('nombre'),
@@ -184,7 +206,7 @@ export default function App() {
   const eid = emp?.id, lid = linAct?.id
   const tit = `${emp?.nombre || ''} › ${linAct?.nombre || ''}`
   const cF = cats.filter(c => c.linea_id === lid), oF = oris.filter(o => o.linea_id === lid), pF = prods.filter(p => p.linea_id === lid)
-  const P = { emp, eid, lid, tit, lineas, linAct, setLinAct, cats: cF, oris: oF, orisAll: oris, cols, prods: pF, allProds: prods, clis, vents, listaTallas, secciones, pedidos, notify, loadAll, scr, setScr, setEditP, setVentaP, logout, G, isMobile, retorno, setRetorno, origenEdit, setOrigenEdit, consign }
+  const P = { emp, eid, lid, tit, lineas, linAct, setLinAct, cats: cF, oris: oF, orisAll: oris, cols, prods: pF, allProds: prods, clis, vents, listaTallas, secciones, pedidos, notify, loadAll, scr, setScr, setEditP, setVentaP, logout, G, isMobile, retorno, setRetorno, origenEdit, setOrigenEdit, consign, tabInicial: progTab, setProgTab }
 
   // Rutas públicas por URL
   if (window.location.pathname.startsWith('/comprar/')) return <PublicProductPage />
@@ -208,7 +230,7 @@ export default function App() {
           {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
           {scr === 'buscar'      && <BuscarScreen {...P} />}
           {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
-          {scr === 'ganancias'   && <GananciasScreen {...P} />}
+          {scr === 'ganancias'   && (consign ? <HistorialScr {...P} /> : <GananciasScreen {...P} />)}
           {scr === 'submenu'     && <SubMenu {...P} />}
           {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
           {scr === 'categorias'  && <CatsScr {...P} />}
@@ -228,6 +250,8 @@ export default function App() {
           {scr === 'promos'      && <PromoCreatorScr {...P} />}
           {scr === 'publicaciones' && <PublicacionesScr {...P} />}
           {scr === 'programador' && <ProgramadorScr {...P} />}
+          {scr === 'grupos' && <GruposScr {...P} />}
+          {scr === 'configIA' && <ConfigIAScr {...P} />}
           {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
         </div>
       </div>
@@ -247,7 +271,7 @@ export default function App() {
       {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
       {scr === 'buscar'      && <BuscarScreen {...P} />}
       {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
-      {scr === 'ganancias'   && <GananciasScreen {...P} />}
+      {scr === 'ganancias'   && (consign ? <HistorialScr {...P} /> : <GananciasScreen {...P} />)}
       {scr === 'submenu'     && <SubMenu {...P} />}
       {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
       {scr === 'categorias'  && <CatsScr {...P} />}
@@ -267,8 +291,12 @@ export default function App() {
       {scr === 'promos'      && <PromoCreatorScr {...P} />}
       {scr === 'publicaciones' && <PublicacionesScr {...P} />}
       {scr === 'programador' && <ProgramadorScr {...P} />}
+      {scr === 'grupos' && <GruposScr {...P} />}
+          {scr === 'configIA' && <ConfigIAScr {...P} />}
       {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
       {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} consign={consign} />}
     </div>
   )
 }
+
+// Programador rutas v1 - 2026-12-08

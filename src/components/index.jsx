@@ -8,8 +8,8 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
     { id: 'catalogo',      i: '📦', l: 'Mis productos' },
     { id: 'registrar',     i: '➕', l: 'Registrar' },
     { id: 'publicaciones', i: '📣', l: 'Mis publicaciones' },
-    { id: 'pedidos',       i: '🛒', l: 'Mis pedidos' },
-    { id: 'ganancias',     i: '💰', l: 'Mis ganancias' }
+    { id: 'pedidos',       i: '🛒', l: 'Mis pedidos web' },
+    { id: 'ganancias',     i: '💰', l: 'Mis ventas' }
   ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
@@ -87,8 +87,8 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
   const fila1 = consign ? [
     { id: 'catalogo',  i: '📦', l: 'Productos' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
-    { id: 'pedidos',   i: '🛒', l: 'Pedidos' },
-    { id: 'ganancias', i: '💰', l: 'Ganancias' },
+    { id: 'pedidos',   i: '🛒', l: 'Pedidos web' },
+    { id: 'ganancias', i: '💰', l: 'Mis ventas' },
   ] : [
     { id: 'catalogo',  i: '📦', l: 'Catálogo' },
     { id: 'registrar', i: '➕', l: 'Registrar' },
