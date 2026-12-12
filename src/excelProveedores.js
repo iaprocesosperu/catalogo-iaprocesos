@@ -75,7 +75,8 @@ export async function generarExcelProveedores(ventas, onProgreso) {
     ws.columns = [
       { header: 'Foto', key: 'foto', width: 16 },
       { header: 'Código', key: 'codigo', width: 14 },
-      { header: 'Producto', key: 'nombre', width: 40 },
+      { header: 'Producto', key: 'nombre', width: 38 },
+      { header: 'Origen', key: 'origen', width: 20 },
       { header: 'Costo c/u', key: 'costo', width: 12 },
       { header: 'Cantidad', key: 'cant', width: 10 },
       { header: 'Total a pagar', key: 'subtotal', width: 14 },
@@ -83,7 +84,7 @@ export async function generarExcelProveedores(ventas, onProgreso) {
     ]
 
     // Título del proveedor
-    ws.mergeCells('A1:G1')
+    ws.mergeCells('A1:H1')
     const t = ws.getCell('A1')
     t.value = 'Pago a proveedor: ' + prov
     t.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } }
@@ -93,7 +94,7 @@ export async function generarExcelProveedores(ventas, onProgreso) {
 
     // Cabecera de columnas (fila 2)
     const hdr = ws.getRow(2)
-    const heads = ['Foto', 'Código', 'Producto', 'Costo c/u', 'Cantidad', 'Total a pagar', 'Fecha venta']
+    const heads = ['Foto', 'Código', 'Producto', 'Origen', 'Costo c/u', 'Cantidad', 'Total a pagar', 'Fecha venta']
     heads.forEach((h, i) => {
       const c = hdr.getCell(i + 1)
       c.value = h
@@ -111,13 +112,14 @@ export async function generarExcelProveedores(ventas, onProgreso) {
       row.height = 60
       row.getCell(2).value = v.codigo_producto || ''
       row.getCell(3).value = v.nombre_producto || ''
-      row.getCell(4).value = Number(v.precio_costo || 0)
-      row.getCell(4).numFmt = '"S/"#,##0.00'
-      row.getCell(5).value = v.cantidad || 0
-      row.getCell(6).value = sub
-      row.getCell(6).numFmt = '"S/"#,##0.00'
-      row.getCell(7).value = v.created_at ? new Date(v.created_at).toLocaleDateString('es-PE') : ''
-      ;[2, 3, 4, 5, 6, 7].forEach(ci => { row.getCell(ci).alignment = { vertical: 'middle', wrapText: true } })
+      row.getCell(4).value = v.origenes?.nombre || ''
+      row.getCell(5).value = Number(v.precio_costo || 0)
+      row.getCell(5).numFmt = '"S/"#,##0.00'
+      row.getCell(6).value = v.cantidad || 0
+      row.getCell(7).value = sub
+      row.getCell(7).numFmt = '"S/"#,##0.00'
+      row.getCell(8).value = v.created_at ? new Date(v.created_at).toLocaleDateString('es-PE') : ''
+      ;[2, 3, 4, 5, 6, 7, 8].forEach(ci => { row.getCell(ci).alignment = { vertical: 'middle', wrapText: true } })
 
       // Incrustar la foto en la columna A
       const img = await fotoBase64(v.productos?.foto_url)
@@ -135,12 +137,12 @@ export async function generarExcelProveedores(ventas, onProgreso) {
 
     // Total del proveedor
     const rt = ws.getRow(fila + 1)
-    rt.getCell(5).value = 'TOTAL A PAGAR:'
-    rt.getCell(5).font = { bold: true }
-    rt.getCell(5).alignment = { horizontal: 'right' }
-    rt.getCell(6).value = totalProv
-    rt.getCell(6).numFmt = '"S/"#,##0.00'
-    rt.getCell(6).font = { bold: true, size: 13, color: { argb: 'FFC00000' } }
+    rt.getCell(6).value = 'TOTAL A PAGAR:'
+    rt.getCell(6).font = { bold: true }
+    rt.getCell(6).alignment = { horizontal: 'right' }
+    rt.getCell(7).value = totalProv
+    rt.getCell(7).numFmt = '"S/"#,##0.00'
+    rt.getCell(7).font = { bold: true, size: 13, color: { argb: 'FFC00000' } }
   }
 
   // Descargar
