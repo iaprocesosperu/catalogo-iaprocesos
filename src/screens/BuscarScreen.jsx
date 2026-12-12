@@ -3,6 +3,7 @@ import { supabase, comprimirImagen } from '../supabase'
 import { G, iS } from '../constants'
 import { blobToBase64, detectColor } from '../helpers'
 import { CamModal, Hdr } from '../components/index'
+import { estaDisponible } from '../ventasHelper'
 
 export default function BuscarScreen(P) {
   const { tit, allProds, notify, setScr, setEditP, setVentaP, eid, emp } = P
@@ -230,7 +231,7 @@ export default function BuscarScreen(P) {
               <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
                 <button onClick={() => setVisorIdx(i)} style={{ padding: '3px 8px', borderRadius: 4, border: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>👁️ Ver</button>
                 <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ padding: '3px 8px', borderRadius: 4, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
-                <button onClick={() => { setVentaP(p); setScr('venta') }} disabled={p.cantidad <= 0} style={{ padding: '3px 8px', borderRadius: 4, border: 'none', background: p.cantidad > 0 ? G.gold : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Vender</button>
+                <button onClick={() => { setVentaP(p); setScr('venta') }} disabled={!estaDisponible(p)} style={{ padding: '3px 8px', borderRadius: 4, border: 'none', background: estaDisponible(p) ? G.gold : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Vender</button>
               </div>
             </div>
           </div>
@@ -275,7 +276,7 @@ export default function BuscarScreen(P) {
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                   <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>✏️ Editar</button>
-                  <button onClick={() => { setVentaP(p); setScr('venta') }} disabled={p.cantidad <= 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: p.cantidad > 0 ? G.gold : '#ccc', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🛒 Vender</button>
+                  <button onClick={() => { setVentaP(p); setScr('venta') }} disabled={!estaDisponible(p)} style={{ flex: 1, padding: 12, borderRadius: 10, border: 'none', background: estaDisponible(p) ? G.gold : '#ccc', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>🛒 Vender</button>
                 </div>
               </div>
             </div>

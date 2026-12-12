@@ -49,6 +49,17 @@ export function calcularSaldo(total, metodo, pagos) {
   return { saldo: 0, pagoDetalle: null, suma: t }
 }
 
+// ────────────────────────────────────────────────────────────
+//  estaDisponible — un producto se puede vender/comprar si tiene
+//  stock, O si es "bajo pedido" (sin_stock = true), que nunca se agota.
+//  Úsalo en TODA la UI en vez de "p.cantidad > 0".
+// ────────────────────────────────────────────────────────────
+export function estaDisponible(p) {
+  if (!p) return false
+  if (p.sin_stock) return true
+  return Number(p.cantidad || 0) > 0
+}
+
 // Saldo que una venta aún debe (lectura). Retrocompatible con
 // ventas viejas que no tienen saldo_pendiente guardado.
 export function saldoDeuda(v) {
@@ -80,6 +91,8 @@ export async function ctxDueno(consign) {
 async function ajustarStock(prod, cantidad, modo) {
   // modo: 'descontar' | 'sumar' ; cantidad siempre positiva
   if (!prod || !cantidad) return { ok: true }
+  // Producto "bajo pedido": nunca mueve stock (se consigue a demanda)
+  if (prod.sin_stock) return { ok: true }
   const signo = modo === 'descontar' ? 1 : -1
   if (prod.es_generico) {
     // Venta genérica/rápida: mueve el ORIGEN (lote), no el producto
@@ -153,13 +166,15 @@ export async function registrarVenta(datos, ctx, opts = {}) {
     const origen_id = datos.origen_id != null ? datos.origen_id : dueno.origen_id
     const tercero_id = dueno.tercero_id   // null si es la dueña
 
-    // Stock primero (con candado atómico) para no registrar venta sin stock
-    if (descontar && datos.producto_id) {
+    // Stock primero (con candado atómico) para no registrar venta sin stock.
+    // Si el producto es "bajo pedido" (sin_stock), ajustarStock no descuenta nada.
+    if (descontar && datos.producto_id && !datos.sin_stock) {
       const prod = {
         id: datos.producto_id,
         es_generico: !!datos.es_generico,
         equivalente_granel: datos.equivalente_granel || null,
-        origen_id: origen_id
+        origen_id: origen_id,
+        sin_stock: !!datos.sin_stock
       }
       const r = await ajustarStock(prod, cantidad, 'descontar')
       if (!r.ok) return { ok: false, error: 'Sin stock suficiente. Actualiza y reintenta.' }

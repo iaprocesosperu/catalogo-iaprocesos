@@ -36,13 +36,16 @@ export default function VentaScreen(P) {
   const onYapeFile = e => { const f = e.target.files?.[0]; if (f) setFotoYape(f); if (e.target) e.target.value = '' }
 
   const vender = async () => {
-    if (prod.equivalente_granel && prod.origen_id) {
-      // validación granel: verificar stock del origen
-      const { data: origen } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
-      const disponible = origen?.stock_granel || 0
-      if (prod.equivalente_granel * cant > disponible) { notify(`Stock insuficiente: quedan ${disponible} unidades en el origen`, 'error'); return }
-    } else {
-      if (cant > prod.cantidad) { notify('Stock insuficiente: ' + prod.cantidad + ' disponibles', 'error'); return }
+    // Producto "bajo pedido" (sin_stock): no se valida stock, nunca se bloquea.
+    if (!prod.sin_stock) {
+      if (prod.equivalente_granel && prod.origen_id) {
+        // validación granel: verificar stock del origen
+        const { data: origen } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
+        const disponible = origen?.stock_granel || 0
+        if (prod.equivalente_granel * cant > disponible) { notify(`Stock insuficiente: quedan ${disponible} unidades en el origen`, 'error'); return }
+      } else {
+        if (cant > prod.cantidad) { notify('Stock insuficiente: ' + prod.cantidad + ' disponibles', 'error'); return }
+      }
     }
     if (cant <= 0) { notify('Cantidad inválida', 'error'); return }
     setSaving(true)
@@ -55,15 +58,18 @@ export default function VentaScreen(P) {
       // ─── 1) DESCUENTO ATÓMICO DE STOCK (seguro de concurrencia) — ANTES de registrar la venta ───
       // Funciones RPC que descuentan "solo si hay suficiente", con candado en la BD.
       // Si falla (sin stock), NO se registra la venta → nunca queda stock negativo ni venta fantasma.
-      if (prod.equivalente_granel && prod.origen_id) {
-        const descuento = prod.equivalente_granel * cant
-        const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: descuento })
-        if (eStock) throw eStock
-        if (ok === false) { notify('El stock del origen cambió y ya no alcanza. Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
-      } else {
-        const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_producto', { p_producto_id: prod.id, p_cantidad: cant })
-        if (eStock) throw eStock
-        if (ok === false) { notify('El stock cambió (otra caja o la web). Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
+      // Producto "bajo pedido" (sin_stock): se salta el descuento por completo.
+      if (!prod.sin_stock) {
+        if (prod.equivalente_granel && prod.origen_id) {
+          const descuento = prod.equivalente_granel * cant
+          const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: descuento })
+          if (eStock) throw eStock
+          if (ok === false) { notify('El stock del origen cambió y ya no alcanza. Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
+        } else {
+          const { data: ok, error: eStock } = await supabase.rpc('descontar_stock_producto', { p_producto_id: prod.id, p_cantidad: cant })
+          if (eStock) throw eStock
+          if (ok === false) { notify('El stock cambió (otra caja o la web). Actualiza y reintenta.', 'error'); await loadAll(); setSaving(false); return }
+        }
       }
 
       // ─── 2) Registrar la venta por la capa central (el stock ya se descontó

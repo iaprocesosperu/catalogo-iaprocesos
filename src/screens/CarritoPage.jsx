@@ -86,15 +86,16 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
       const ids = carrito.map(i => i.id).filter(Boolean)
       if (ids.length) {
         const { data: stockActual } = await supabase.from('productos')
-          .select('id, nombre, codigo, cantidad, activo, oculto, mostrar_en_web').in('id', ids)
+          .select('id, nombre, codigo, cantidad, activo, oculto, mostrar_en_web, sin_stock').in('id', ids)
         const porId = Object.fromEntries((stockActual || []).map(p => [p.id, p]))
         const sinStock = []
         for (const item of carrito) {
           const p = porId[item.id]
           const disp = p ? (p.cantidad || 0) : 0
           const noDisponible = !p || p.activo === false || p.oculto === true || p.mostrar_en_web === false
-          if (noDisponible || disp < item.cantidad) {
-            sinStock.push(`• ${item.nombre}${item.codigo ? ' (#' + item.codigo + ')' : ''}: ${disp <= 0 || noDisponible ? 'ya no disponible' : 'solo quedan ' + disp}`)
+          // Producto "bajo pedido" (sin_stock): nunca se queda sin stock, solo validamos que siga disponible
+          if (noDisponible || (!p?.sin_stock && disp < item.cantidad)) {
+            sinStock.push(`• ${item.nombre}${item.codigo ? ' (#' + item.codigo + ')' : ''}: ${noDisponible ? 'ya no disponible' : 'solo quedan ' + disp}`)
           }
         }
         if (sinStock.length) {

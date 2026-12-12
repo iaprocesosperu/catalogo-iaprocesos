@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { supabase, subirFoto, comprimirImagen } from '../supabase'
 import { G } from '../constants'
 import { downloadPhoto, exportCSV, detectColor, validarProductoIA, ubicarVariantesIA, recortarImagen } from '../helpers'
-import { registrarVenta, calcularSaldo } from '../ventasHelper'
+import { registrarVenta, calcularSaldo, estaDisponible } from '../ventasHelper'
 import { crearCliente } from '../clientesHelper'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
@@ -415,8 +415,9 @@ export default function CatalogoScreen(P) {
             if (og) await supabase.from('origenes').update({ cantidad: (og.cantidad || 0) - it.cantidad }).eq('id', it.origen_id)
           }
         } else if (it.producto_id) {
-          const { data: prod } = await supabase.from('productos').select('cantidad, equivalente_granel, origen_id').eq('id', it.producto_id).single()
-          if (prod) {
+          const { data: prod } = await supabase.from('productos').select('cantidad, equivalente_granel, origen_id, sin_stock').eq('id', it.producto_id).single()
+          if (prod && !prod.sin_stock) {
+            // Producto "bajo pedido" (sin_stock): no se descuenta nada.
             if (prod.equivalente_granel && prod.origen_id) {
               const { data: og } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
               if (og) await supabase.from('origenes').update({ stock_granel: (og.stock_granel || 0) - (prod.equivalente_granel * it.cantidad) }).eq('id', prod.origen_id)
@@ -575,7 +576,7 @@ export default function CatalogoScreen(P) {
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
     (!fCategoria || p.categorias?.nombre === fCategoria) &&
     (!fGenero || generoDe(p) === fGenero) &&
-    (verGenericos || !ocultarAgotados || p.cantidad > 0) &&
+    (verGenericos || !ocultarAgotados || estaDisponible(p)) &&
     (verOcultos ? true : !p.oculto) &&
     (verGenericos ? p.es_generico : true) &&
     (!verDestacados || p.destacado) &&
@@ -1416,12 +1417,12 @@ export default function CatalogoScreen(P) {
                 {vista === 'pequeno' ? (
                 <div style={{ display: 'flex', gap: 3, marginTop: 5 }}>
                   <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ flex: 1, padding: 4, borderRadius: 5, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
-                  <button onClick={() => agregarAlCarrito(p)} disabled={p.cantidad <= 0} style={{ flex: 1, padding: 4, borderRadius: 5, border: 'none', background: p.cantidad > 0 ? '#059669' : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>🛒 Vender</button>
+                  <button onClick={() => agregarAlCarrito(p)} disabled={!estaDisponible(p)} style={{ flex: 1, padding: 4, borderRadius: 5, border: 'none', background: estaDisponible(p) ? '#059669' : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>🛒 Vender</button>
                 </div>
                 ) : (
                 <div style={{ display: 'flex', gap: 3, marginTop: 5 }}>
                   <button onClick={() => { setEditP(p); setScr('registrar') }} style={{ flex: 1, padding: 4, borderRadius: 5, border: '1px solid ' + G.gold, background: 'transparent', color: G.gold, fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>Editar</button>
-                  <button onClick={() => agregarAlCarrito(p)} disabled={p.cantidad <= 0} style={{ flex: 1, padding: 4, borderRadius: 5, border: 'none', background: p.cantidad > 0 ? '#059669' : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>🛒 Vender</button>
+                  <button onClick={() => agregarAlCarrito(p)} disabled={!estaDisponible(p)} style={{ flex: 1, padding: 4, borderRadius: 5, border: 'none', background: estaDisponible(p) ? '#059669' : '#ccc', color: '#fff', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>🛒 Vender</button>
                   {p.foto_url && <button onClick={() => downloadPhoto(p.foto_url, p.codigo)} style={{ padding: 4, borderRadius: 5, border: '1px solid ' + G.border, background: 'transparent', color: G.gold, fontSize: 9, cursor: 'pointer' }}>📥</button>}
                   <button onClick={() => eliminar(p)} style={{ padding: 4, borderRadius: 5, border: '1px solid #eee', background: 'transparent', color: G.err, fontSize: 9, cursor: 'pointer' }}>🗑</button>
                 </div>
@@ -1496,10 +1497,10 @@ export default function CatalogoScreen(P) {
                 <button onClick={() => { setNavGruposOpen(false); setNavIdx(i => Math.max(0, i - 1)) }} disabled={navIdx === 0} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx === 0 ? '#f5f5f5' : '#fff', color: navIdx === 0 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
                 <button onClick={() => { setNavGruposOpen(false); setNavIdx(i => Math.min(fl.length - 1, i + 1)) }} disabled={navIdx >= fl.length - 1} style={{ flex: 1, padding: 12, borderRadius: 10, border: '1px solid ' + G.border, background: navIdx >= fl.length - 1 ? '#f5f5f5' : '#fff', color: navIdx >= fl.length - 1 ? '#bbb' : G.text, fontSize: 13, fontWeight: 700, cursor: navIdx >= fl.length - 1 ? 'default' : 'pointer' }}>Siguiente ›</button>
               </div>
-              <button onClick={async () => { if ((navProd.cantidad || 0) <= 0) { notify('Sin stock', 'error'); return } await agregarAlCarrito(navProd); cerrarNav(); notify('🛒 Agregado al carrito'); }}
-                disabled={(navProd.cantidad || 0) <= 0}
-                style={{ width: '100%', padding: 14, marginTop: 10, borderRadius: 10, border: 'none', background: (navProd.cantidad || 0) <= 0 ? '#ccc' : G.ok, color: '#fff', fontSize: 15, fontWeight: 800, cursor: (navProd.cantidad || 0) <= 0 ? 'default' : 'pointer' }}>
-                🛒 {(navProd.cantidad || 0) <= 0 ? 'Sin stock' : 'Vender (agregar al carrito)'}
+              <button onClick={async () => { if (!estaDisponible(navProd)) { notify('Sin stock', 'error'); return } await agregarAlCarrito(navProd); cerrarNav(); notify('🛒 Agregado al carrito'); }}
+                disabled={!estaDisponible(navProd)}
+                style={{ width: '100%', padding: 14, marginTop: 10, borderRadius: 10, border: 'none', background: !estaDisponible(navProd) ? '#ccc' : G.ok, color: '#fff', fontSize: 15, fontWeight: 800, cursor: !estaDisponible(navProd) ? 'default' : 'pointer' }}>
+                🛒 {!estaDisponible(navProd) ? 'Sin stock' : 'Vender (agregar al carrito)'}
               </button>
               <button onClick={() => toggleSel(navProd.id)} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : G.gold), background: sel.includes(navProd.id) ? '#059669' : '#fff', color: sel.includes(navProd.id) ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{sel.includes(navProd.id) ? '✓ Seleccionada (tocar para quitar)' : '☑️ Seleccionar'}</button>
               <button onClick={toggleDestacadoNav} style={{ width: '100%', padding: 13, marginTop: 8, borderRadius: 10, border: '2px solid ' + G.gold, background: navProd.destacado ? G.gold : '#fff', color: navProd.destacado ? '#fff' : G.goldDk, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{navProd.destacado ? '⭐ Destacado (tocar para quitar)' : '☆ Marcar como destacado'}</button>

@@ -109,8 +109,8 @@ export default function PublicCatalogPage({ onIntranet }) {
           .order('created_at', { ascending: false })
         if (!cfg.mostrar_todas_lineas && cfg.linea_id) q = q.eq('linea_id', cfg.linea_id)
         const { data: ps } = await q
-        // Mostrar los que tienen stock O son catálogos de pedido (que no usan stock)
-        setProds((ps || []).filter(p => p.cantidad > 0 || p.es_catalogo))
+        // Mostrar los que tienen stock, los "bajo pedido" (sin_stock) o los catálogos de pedido
+        setProds((ps || []).filter(p => p.cantidad > 0 || p.sin_stock || p.es_catalogo))
         setLoading(false)
         return
       }
@@ -120,7 +120,7 @@ export default function PublicCatalogPage({ onIntranet }) {
         .from('productos').select('*,categorias(nombre),origenes(whatsapp,es_consignante,nombre)')
         .eq('empresa_id', cfg.empresa_id).eq('linea_id', cfg.linea_id)
         .eq('activo', true).eq('oculto', false).order('created_at', { ascending: false })
-      setProds((ps || []).filter(p => p.cantidad > 0 || p.es_catalogo))
+      setProds((ps || []).filter(p => p.cantidad > 0 || p.sin_stock || p.es_catalogo))
       setLoading(false)
     }
     cargar()

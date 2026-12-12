@@ -14,10 +14,10 @@ export default function RegistrarScreen(P) {
     precio_venta: String(ep.precio_venta || ''), color: ep.color || '', cantidad: String(ep.cantidad || 1),
     categoria_id: ep.categoria_id || '', origen_id: ep.origen_id || '', observacion: ep.observacion || '',
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
-    mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado,
+    mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado, sin_stock: !!ep.sin_stock,
     detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo,
     marca: ep.marca || ''
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '' })
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -463,6 +463,7 @@ export default function RegistrarScreen(P) {
         color: f.color, atributos: f.atributos, observacion: f.observacion, foto_url,
         equivalente_granel: f.equivalente_granel ? parseFloat(f.equivalente_granel) : null,
         mostrar_en_web: f.mostrar_en_web !== false, destacado: !!f.destacado,
+        sin_stock: !!f.sin_stock,
         detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         es_catalogo: !!f.es_catalogo,
         marca: f.marca || null,
@@ -931,6 +932,14 @@ export default function RegistrarScreen(P) {
             <div>
               <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>⭐ Producto destacado</p>
               <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Aparece en la sección "Productos destacados"</p>
+            </div>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '8px 0' }}>
+            <input type="checkbox" checked={!!f.sin_stock} onChange={e => s('sin_stock', e.target.checked)}
+              style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
+            <div>
+              <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>📦 Bajo pedido (no descuenta stock)</p>
+              <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Se vende sin restar stock y nunca aparece agotado. Se consigue a pedido.</p>
             </div>
           </label>
 

@@ -106,7 +106,7 @@ export default function PublicProductPage() {
               <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 11, margin: 0 }}>PRECIO</p>
               <p style={{ color: '#fff', fontSize: 32, fontWeight: 900, margin: 0 }}>S/{prod.precio_venta}</p>
             </div>
-            {prod.cantidad <= 0 && (
+            {prod.cantidad <= 0 && !prod.sin_stock && (
               <div style={{ background: '#FEE2E2', borderRadius: 8, padding: 12, marginTop: 10, textAlign: 'center' }}>
                 <p style={{ color: G.err, fontSize: 14, fontWeight: 700, margin: 0 }}>❌ Sin stock disponible</p>
               </div>
@@ -114,7 +114,7 @@ export default function PublicProductPage() {
           </div>
         </div>
 
-        {prod.cantidad > 0 && (
+        {(prod.cantidad > 0 || prod.sin_stock) && (
           <>
             {/* Instrucciones de pago */}
             <div style={{ background: '#EFF6FF', borderRadius: 12, padding: 16, marginBottom: 16, border: '1px solid #BFDBFE' }}>

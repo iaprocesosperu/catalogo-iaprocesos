@@ -177,7 +177,7 @@ export default function PromoPage() {
                 {p.color && <p style={{ fontSize: 10, color: G.muted, margin: '0 0 6px' }}>{p.color}{p.atributos?.talla ? ' • Talla ' + p.atributos.talla : ''}</p>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 16, fontWeight: 900, color: G.gold }}>S/{p.precio_venta}</span>
-                  {p.cantidad > 0
+                  {(p.cantidad > 0 || p.sin_stock)
                     ? <button onClick={() => setProdSel(p)}
                         style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
                         Quiero este

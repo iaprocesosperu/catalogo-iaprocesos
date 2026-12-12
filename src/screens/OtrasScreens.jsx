@@ -2412,8 +2412,9 @@ export function PedidosScr(P) {
 
   /* ── Descontar stock de un producto (ATÓMICO, con candado) ── */
   const descontarStock = async (productoId, cantidad) => {
-    const { data: prod } = await supabase.from('productos').select('equivalente_granel, origen_id').eq('id', productoId).single()
+    const { data: prod } = await supabase.from('productos').select('equivalente_granel, origen_id, sin_stock').eq('id', productoId).single()
     if (!prod) return
+    if (prod.sin_stock) return  // Producto "bajo pedido": no descuenta stock
     if (prod.equivalente_granel && prod.origen_id) {
       await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: prod.equivalente_granel * cantidad })
     } else {
