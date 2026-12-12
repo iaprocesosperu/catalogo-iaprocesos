@@ -63,7 +63,8 @@ export async function generarExcelProveedores(ventas, orisAll, onProgreso) {
   const provVentaId = (v) => provDeOrigen[v.origen_id] ?? v.proveedor_id ?? null
 
   // Incluir las pendientes cuyo ORIGEN tiene proveedor externo (aunque costo 0).
-  const pend = (ventas || []).filter(v => !v.costo_devuelto && provVentaId(v) != null)
+  // Excluir las ANULADAS: ya no son ventas reales, no se le deben al proveedor.
+  const pend = (ventas || []).filter(v => !v.anulada && !v.costo_devuelto && provVentaId(v) != null)
   if (!pend.length) return { ok: false, error: 'No hay ventas con proveedor externo pendientes de pagar.' }
 
   // Nombre del proveedor por id (lo tomamos del join de la venta cuando coincide)

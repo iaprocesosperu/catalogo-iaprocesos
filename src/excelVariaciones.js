@@ -35,6 +35,7 @@ export async function generarExcelVariaciones(ventas, orisAll) {
   // Filtrar: el origen tiene costo ingresado (> 0) y el costo de la prenda difiere.
   const filas = []
   for (const v of (ventas || [])) {
+    if (v.anulada) continue                       // anuladas: no son ventas reales
     const ori = oriMap[v.origen_id]
     if (!ori) continue
     const costoOri = Number(ori.costo)
