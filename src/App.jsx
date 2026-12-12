@@ -230,7 +230,7 @@ export default function App() {
           {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
           {scr === 'buscar'      && <BuscarScreen {...P} />}
           {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
-          {scr === 'ganancias'   && <GananciasScreen {...P} />}
+          {scr === 'ganancias'   && (consign ? <HistorialScr {...P} tit="Mis ventas" /> : <GananciasScreen {...P} />)}
           {scr === 'submenu'     && <SubMenu {...P} />}
           {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
           {scr === 'categorias'  && <CatsScr {...P} />}
@@ -271,7 +271,7 @@ export default function App() {
       {scr === 'registrar'   && <RegistrarScreen {...P} editP={editP} />}
       {scr === 'buscar'      && <BuscarScreen {...P} />}
       {scr === 'venta'       && <VentaScreen {...P} prod={ventaP} />}
-      {scr === 'ganancias'   && <GananciasScreen {...P} />}
+      {scr === 'ganancias'   && (consign ? <HistorialScr {...P} tit="Mis ventas" /> : <GananciasScreen {...P} />)}
       {scr === 'submenu'     && <SubMenu {...P} />}
       {scr === 'lineas'      && <MantScr tipo="lineas" data={lineas} {...P} />}
       {scr === 'categorias'  && <CatsScr {...P} />}
