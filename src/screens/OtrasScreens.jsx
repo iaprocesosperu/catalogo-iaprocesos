@@ -1681,7 +1681,7 @@ export function HistorialScr(P) {
     if (buscar) {
       const t = buscar.toLowerCase().trim()
       const tId = t.replace('#', '')
-      const enId = tId !== '' && /^\d+$/.test(tId) && String(v.id) === tId
+      const enId = tId !== '' && /^\d+$/.test(tId) && (String(v.id) === tId || String(v.id).includes(tId))
       const enProd = (v.nombre_producto || '').toLowerCase().includes(t) || (v.codigo_producto || '').toLowerCase().includes(t)
       const enCli = (v.clientes?.nombre || '').toLowerCase().includes(t)
       if (!enId && !enProd && !enCli) return false

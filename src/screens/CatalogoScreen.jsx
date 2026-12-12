@@ -568,7 +568,11 @@ export default function CatalogoScreen(P) {
   // Filtro "solo observados por IA" (declarado antes del filtro fl que lo usa)
   const [soloObservados, setSoloObservados] = useState(false)
   // Filtro base SIN el de precio (para calcular qué precios ofrecer en las pastillas)
-  const flBase = prods.filter(p =>
+  // Cuando hay texto en el buscador, busca en TODAS las líneas (ignora la pestaña
+  // activa) para no tener que adivinar en qué línea está el producto. Sin texto,
+  // respeta la línea/pestaña seleccionada.
+  const fuenteProds = (f && f.trim()) ? (allProds || prods) : prods
+  const flBase = fuenteProds.filter(p =>
     (!f || (() => {
       // Separar por comas: cada término es una búsqueda; coincide si cumple CUALQUIERA (OR)
       const terminos = f.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)
