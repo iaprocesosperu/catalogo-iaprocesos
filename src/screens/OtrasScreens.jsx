@@ -305,7 +305,7 @@ export function ConfigIAScr(P) {
 
 /* ═══ LISTAS DE TALLAS ═══ */
 export function ListasTallasScr(P) {
-  const { eid, tit, listaTallas, notify, loadAll, setScr } = P
+  const { eid, tit, listaTallas, notify, loadAll, setScr, consign } = P
   const [showAdd, setShowAdd] = useState(false)
   const [editId, setEditId] = useState(null)
   const [nombre, setNombre] = useState('')
@@ -331,7 +331,9 @@ export function ListasTallasScr(P) {
       await supabase.from('listas_tallas').update({ nombre: nombre.trim(), tallas }).eq('id', editId)
       notify('Lista actualizada')
     } else {
-      await supabase.from('listas_tallas').insert({ empresa_id: eid, nombre: nombre.trim(), tallas })
+      let tercero_id = consign?.tercero_id || null
+      if (consign && !tercero_id) { const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle(); tercero_id = t?.id || null }
+      await supabase.from('listas_tallas').insert({ empresa_id: eid, nombre: nombre.trim(), tallas, tercero_id })
       notify('Lista creada')
     }
     setShowAdd(false); setEditId(null); setNombre(''); setTallasStr('')
@@ -580,7 +582,7 @@ function OrigenDetalle({ origen, eid, onClose }) {
 
 /* ═══ ORÍGENES ═══ */
 export function OrigenesScr(P) {
-  const { eid, lid, tit, oris, notify, loadAll, setScr, origenEdit, setOrigenEdit, retorno, setRetorno } = P
+  const { eid, lid, tit, oris, notify, loadAll, setScr, origenEdit, setOrigenEdit, retorno, setRetorno, consign } = P
   const [showAdd, setShowAdd] = useState(false)
   const [buscarOri, setBuscarOri] = useState('')
   const [filProvOri, setFilProvOri] = useState('')
@@ -667,7 +669,10 @@ export function OrigenesScr(P) {
 
   useEffect(() => {
     const cargarProv = async () => {
-      const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre')
+      // El tercero ve solo SUS proveedores; la dueña ve todos.
+      let q = supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true)
+      if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id)
+      const { data } = await q.order('nombre')
       if (data) setProveedores(data)
     }
     if (eid) cargarProv()
@@ -680,9 +685,14 @@ export function OrigenesScr(P) {
     const norm = nombre.trim().toLowerCase()
     const existe = proveedores.find(p => (p.nombre || '').trim().toLowerCase() === norm)
     if (existe) { s('proveedor_id', String(existe.id)); notify('Ese proveedor ya existía, lo seleccioné'); return }
-    const { data: np, error } = await supabase.from('proveedores').insert({ empresa_id: eid, nombre: nombre.trim(), activo: true }).select().single()
+    // Grabar el tercero del usuario logueado (su propio proveedor)
+    let tercero_id = consign?.tercero_id || null
+    if (consign && !tercero_id) { const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle(); tercero_id = t?.id || null }
+    const { data: np, error } = await supabase.from('proveedores').insert({ empresa_id: eid, nombre: nombre.trim(), activo: true, tercero_id }).select().single()
     if (error) { notify('Error: ' + error.message, 'error'); return }
-    const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    let q2 = supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true)
+    if (consign?.tercero_id) q2 = q2.eq('tercero_id', consign.tercero_id)
+    const { data } = await q2.order('nombre')
     if (data) setProveedores(data)
     s('proveedor_id', String(np.id))
     notify('✅ Proveedor creado y seleccionado')
@@ -1279,7 +1289,7 @@ export function StockScr(P) {
 
 /* ═══ HISTORIAL VENTAS ═══ */
 export function HistorialScr(P) {
-  const { tit, vents, clis, eid, lid, emp, orisAll, allProds, setScr, notify, loadAll } = P
+  const { tit, vents, clis, eid, lid, emp, orisAll, allProds, setScr, notify, loadAll, consign } = P
   const [tab, setTab] = useState('lista')
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
@@ -1289,9 +1299,23 @@ export function HistorialScr(P) {
   const [filProveedor, setFilProveedor] = useState('')
   const [filPendiente, setFilPendiente] = useState(false)
   const [provList, setProvList] = useState([])
-  useEffect(() => { (async () => { const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre'); if (data) setProvList(data) })() }, [eid])
+  useEffect(() => { (async () => { let q = supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true); if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id); const { data } = await q.order('nombre'); if (data) setProvList(data) })() }, [eid])
   const [editV, setEditV] = useState(null) // venta en edición
   const [ef, setEf] = useState({ cantidad: '', precio_venta_real: '', precio_costo: '', cliente_id: '', metodo_pago: '', tipo_entrega: '', nota: '', costo_devuelto: false, fecha: '' })
+  const [genExcelProv, setGenExcelProv] = useState(false)
+  // Excel de pago a proveedores (solo lo pendiente, con fotos). Usa las ventas de esta pantalla.
+  const descargarExcelProv = async () => {
+    setGenExcelProv(true)
+    try {
+      const { generarExcelProveedores } = await import('../excelProveedores')
+      const r = await generarExcelProveedores(vents, (hechas, total) => {})
+      if (!r.ok) notify(r.error || 'No se pudo generar', 'error')
+      else notify(`✅ Excel generado: ${r.proveedores} proveedor(es), ${r.items} prenda(s)`)
+    } catch (e) {
+      notify('Error: ' + (e.message || e), 'error')
+    }
+    setGenExcelProv(false)
+  }
   const [filPorPagar, setFilPorPagar] = useState(false)
   const [agrupar, setAgrupar] = useState('detalle') // detalle | cliente | fecha | origen
   const [fotoVenta, setFotoVenta] = useState(null) // {foto, nombre, codigo, venta} para ver imagen
@@ -1933,8 +1957,12 @@ export function HistorialScr(P) {
           <button onClick={() => setFilPorPagar(v => !v)} style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid ' + (filPorPagar ? '#D97706' : G.border), background: filPorPagar ? '#D97706' : '#fff', color: filPorPagar ? '#fff' : G.text, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{filPorPagar ? '✓ ' : ''}💳 Por cobrar</button>
         </div>
         {tPend > 0 && (
-          <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 8, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#92400E', fontWeight: 700 }}>
-            💰 Costo pendiente de devolver a proveedores: S/{tPend.toFixed(2)}
+          <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 8, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#92400E', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <span>💰 Costo pendiente de devolver a proveedores: S/{tPend.toFixed(2)}</span>
+            <button onClick={descargarExcelProv} disabled={genExcelProv}
+              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: genExcelProv ? '#ccc' : '#92400E', color: '#fff', fontSize: 11, fontWeight: 700, cursor: genExcelProv ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
+              {genExcelProv ? '⏳ Generando…' : '📥 Excel para pagar'}
+            </button>
           </div>
         )}
         {tPorCobrar > 0 && (
@@ -2274,7 +2302,7 @@ export function HistorialScr(P) {
 
 /* ═══ SECCIONES ═══ */
 export function SeccionesScr(P) {
-  const { eid, tit, secciones, notify, loadAll, setScr } = P
+  const { eid, tit, secciones, notify, loadAll, setScr, consign } = P
   const [showAdd, setShowAdd] = useState(false)
   const [editId, setEditId] = useState(null)
   const [nombre, setNombre] = useState('')
@@ -2294,7 +2322,9 @@ export function SeccionesScr(P) {
       await supabase.from('secciones').update({ nombre: nombre.trim(), descripcion: descripcion || null }).eq('id', editId)
       notify('Sección actualizada')
     } else {
-      await supabase.from('secciones').insert({ empresa_id: eid, nombre: nombre.trim(), descripcion: descripcion || null })
+      let tercero_id = consign?.tercero_id || null
+      if (consign && !tercero_id) { const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle(); tercero_id = t?.id || null }
+      await supabase.from('secciones').insert({ empresa_id: eid, nombre: nombre.trim(), descripcion: descripcion || null, tercero_id })
       notify('Sección creada')
     }
     setShowAdd(false); setEditId(null); setNombre(''); setDescripcion('')
@@ -3308,7 +3338,7 @@ export function PromoCreatorScr(P) {
 }
 /* ═══ PROVEEDORES (mantenimiento) ═══ */
 export function ProveedoresScr(P) {
-  const { eid, tit, notify, setScr } = P
+  const { eid, tit, notify, setScr, consign } = P
   const [lista, setLista] = useState([])
   const [showAdd, setShowAdd] = useState(false)
   const [editId, setEditId] = useState(null)
@@ -3316,7 +3346,10 @@ export function ProveedoresScr(P) {
   const formRef = useRef(null)
 
   const cargar = async () => {
-    const { data } = await supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true).order('nombre')
+    // El tercero ve solo sus proveedores; la dueña ve todos.
+    let q = supabase.from('proveedores').select('*').eq('empresa_id', eid).eq('activo', true)
+    if (consign?.tercero_id) q = q.eq('tercero_id', consign.tercero_id)
+    const { data } = await q.order('nombre')
     if (data) setLista(data)
   }
   useEffect(() => { if (eid) cargar() }, [eid])
@@ -3335,7 +3368,9 @@ export function ProveedoresScr(P) {
       if (error) { notify('Error: ' + error.message, 'error'); return }
       notify('Actualizado')
     } else {
-      const { error } = await supabase.from('proveedores').insert({ empresa_id: eid, nombre: nombre.trim() })
+      let tercero_id = consign?.tercero_id || null
+      if (consign && !tercero_id) { const { data: t } = await supabase.from('terceros').select('id').eq('origen_id', consign.id).maybeSingle(); tercero_id = t?.id || null }
+      const { error } = await supabase.from('proveedores').insert({ empresa_id: eid, nombre: nombre.trim(), tercero_id })
       if (error) { notify('Error: ' + error.message, 'error'); return }
       notify('Agregado')
     }
