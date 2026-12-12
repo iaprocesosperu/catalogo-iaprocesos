@@ -1595,7 +1595,10 @@ export function HistorialScr(P) {
         tipo_entrega: ef.tipo_entrega || null,
         nota: ef.nota || null,
         costo_devuelto: ef.costo_devuelto,
-        ...(esGenerica ? { origen_id: nuevoOri } : {}),
+        // Guardar el origen SIEMPRE que el usuario eligió uno (antes solo se
+        // guardaba en ventas genéricas, por eso una venta normal descontaba el
+        // stock pero no cambiaba de origen y se quedaba en el anterior).
+        ...(ef.origen_id !== '' ? { origen_id: nuevoOri } : {}),
         ...(ef.fecha ? { created_at: new Date(ef.fecha + 'T12:00:00').toISOString() } : {})
       }).eq('id', editV.id)
       notify('✅ Venta actualizada')
