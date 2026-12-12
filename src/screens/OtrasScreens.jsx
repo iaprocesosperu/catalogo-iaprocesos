@@ -707,6 +707,11 @@ export function OrigenesScr(P) {
 
   const guardar = async () => {
     if (!f.nombre.trim()) { notify('Nombre obligatorio', 'error'); return }
+    // Pedir proveedor: si no se eligió, advertir (no bloquear, por si es un
+    // origen de consignación que no lleva proveedor externo).
+    if (f.proveedor_id === '') {
+      if (!window.confirm('⚠️ Este origen no tiene PROVEEDOR asignado.\n\nSin proveedor, sus ventas NO saldrán en el Excel de pago a proveedores.\n\n¿Guardar igual sin proveedor?')) return
+    }
     const data = { empresa_id: eid, linea_id: lid, nombre: f.nombre.trim(), cantidad: parseInt(f.cantidad) || 0, precio_costo_defecto: f.precio_costo_defecto !== '' ? parseFloat(f.precio_costo_defecto) : null, precio_venta_defecto: f.precio_venta_defecto !== '' ? parseFloat(f.precio_venta_defecto) : null, fecha: f.fecha || null, observaciones: f.observaciones || null, es_granel: f.es_granel, unidad_base: f.es_granel ? (f.unidad_base || 'kg') : null, stock_granel: f.es_granel ? (parseFloat(f.cantidad) || 0) : null, proveedor_id: f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null, whatsapp: f.whatsapp?.trim() || null }
     const nuevoProv = f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null
     const idEditado = editId
@@ -934,7 +939,9 @@ export function OrigenesScr(P) {
                       {o.cantidad > 0 ? <span style={{ fontWeight: 600, color: pct >= 1 ? G.err : pct >= 0.8 ? G.warn : G.text }}>{usadosCount}/{o.cantidad} usados</span> : <span>{usadosCount} registrados</span>}
                       {o.precio_costo_defecto ? ' • C: S/' + o.precio_costo_defecto : ''}{o.precio_venta_defecto ? ' V: S/' + o.precio_venta_defecto : ''}{o.cantidad && o.precio_costo_defecto ? ' • Inv: S/' + (o.cantidad * o.precio_costo_defecto).toFixed(0) : ''}{o.fecha ? ' • ' + o.fecha : ''}
                     </p>
-                    {o.proveedor_id && <p style={{ fontSize: 9, color: G.gold, margin: '1px 0 0', fontWeight: 700 }}>🏷️ {proveedores.find(pv => pv.id === o.proveedor_id)?.nombre || ''}</p>}
+                    {o.proveedor_id
+                      ? <p style={{ fontSize: 9, color: G.gold, margin: '1px 0 0', fontWeight: 700 }}>🏷️ {proveedores.find(pv => pv.id === o.proveedor_id)?.nombre || ''}</p>
+                      : <p style={{ fontSize: 9, color: G.err, margin: '1px 0 0', fontWeight: 800 }}>⚠ Sin proveedor</p>}
                     {o.observaciones && <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>{o.observaciones}</p>}
                     <p style={{ fontSize: 9, color: G.gold, margin: '2px 0 0' }}>👆 Toca para ver detalle</p>
                   </div>
@@ -1315,6 +1322,20 @@ export function HistorialScr(P) {
       notify('Error: ' + (e.message || e), 'error')
     }
     setGenExcelProv(false)
+  }
+  const [genExcelVar, setGenExcelVar] = useState(false)
+  // Excel de variaciones de costo: costo de la prenda vs costo del origen (solo las que varían).
+  const descargarExcelVar = async () => {
+    setGenExcelVar(true)
+    try {
+      const { generarExcelVariaciones } = await import('../excelVariaciones')
+      const r = await generarExcelVariaciones(vents, orisAll)
+      if (!r.ok) notify(r.error || 'No se pudo generar', 'error')
+      else notify(`✅ Reporte generado: ${r.items} prenda(s) con variación`)
+    } catch (e) {
+      notify('Error: ' + (e.message || e), 'error')
+    }
+    setGenExcelVar(false)
   }
   const [filPorPagar, setFilPorPagar] = useState(false)
   const [agrupar, setAgrupar] = useState('detalle') // detalle | cliente | fecha | origen
@@ -1990,6 +2011,12 @@ export function HistorialScr(P) {
             </button>
           </div>
         )}
+        <div style={{ marginBottom: 8 }}>
+          <button onClick={descargarExcelVar} disabled={genExcelVar}
+            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #1F4E78', background: genExcelVar ? '#ccc' : '#fff', color: '#1F4E78', fontSize: 11, fontWeight: 700, cursor: genExcelVar ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
+            {genExcelVar ? '⏳ Generando…' : '📊 Variaciones de costo (vs origen)'}
+          </button>
+        </div>
         {tPorCobrar > 0 && (
           <div onClick={() => setVerDeben(true)} style={{ background: '#FFEDD5', border: '1px solid #D97706', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: 12, color: '#9A3412', fontWeight: 700, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>💳 Te deben (fiado / por pagar): S/{tPorCobrar.toFixed(2)}</span>
