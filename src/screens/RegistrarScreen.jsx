@@ -426,7 +426,7 @@ export default function RegistrarScreen(P) {
     if (!f.categoria_id) errs.push('categoria_id')
     if (!f.color) errs.push('color')
     if (!f.precio_venta) errs.push('precio_venta')
-    if (!f.cantidad) errs.push('cantidad')
+    if (!f.sin_stock && !f.cantidad) errs.push('cantidad')
     if (errs.length > 0) {
       const nm = { codigo: 'Código', origen_id: 'Origen', categoria_id: 'Categoría', color: 'Color', precio_venta: 'Precio Venta', cantidad: 'Cantidad' }
       notify('Faltan campos: ' + errs.map(e => nm[e]).join(', '), 'error')
@@ -459,7 +459,7 @@ export default function RegistrarScreen(P) {
       const data = {
         empresa_id: eid, linea_id: lid, categoria_id: f.categoria_id || null, origen_id: f.origen_id || null,
         codigo: f.codigo, nombre: f.nombre, precio_costo: parseFloat(f.precio_costo) || 0,
-        precio_venta: parseFloat(f.precio_venta) || 0, cantidad: parseInt(f.cantidad) || 1,
+        precio_venta: parseFloat(f.precio_venta) || 0, cantidad: f.sin_stock ? 0 : (parseInt(f.cantidad) || 1),
         color: f.color, atributos: f.atributos, observacion: f.observacion, foto_url,
         equivalente_granel: f.equivalente_granel ? parseFloat(f.equivalente_granel) : null,
         mostrar_en_web: f.mostrar_en_web !== false, destacado: !!f.destacado,
@@ -761,6 +761,14 @@ export default function RegistrarScreen(P) {
 
         {/* 3. DATOS */}
         <Crd title="3. Datos">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '10px 12px', marginBottom: 10, background: f.sin_stock ? G.goldSf : G.goldLt, borderRadius: 10, border: '1px solid ' + (f.sin_stock ? G.gold : G.border) }}>
+            <input type="checkbox" checked={!!f.sin_stock} onChange={e => s('sin_stock', e.target.checked)}
+              style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
+            <div>
+              <p style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>📦 Producto bajo pedido (sin stock)</p>
+              <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Se vende sin restar stock y nunca aparece agotado. Se consigue a pedido.</p>
+            </div>
+          </label>
           {!consign && <>
           <label style={{ fontSize: 11, color: errFields.includes('origen_id') ? G.err : G.muted, fontWeight: errFields.includes('origen_id') ? 700 : 400 }}>
             Origen {errFields.includes('origen_id') && '⚠ obligatorio'}
@@ -873,6 +881,7 @@ export default function RegistrarScreen(P) {
               <input value={f.precio_venta} onChange={e => s('precio_venta', e.target.value)} type="number" placeholder="0" style={iE('precio_venta')} />
             </div>
           </div>
+          {!f.sin_stock && (
           <div style={{ display: 'flex', gap: 8 }}>
             <div style={{ flex: 1 }}>
               <label style={{ fontSize: 11, color: errFields.includes('cantidad') ? G.err : G.muted, fontWeight: errFields.includes('cantidad') ? 700 : 400 }}>
@@ -881,6 +890,7 @@ export default function RegistrarScreen(P) {
               <input value={f.cantidad} onChange={e => s('cantidad', e.target.value)} type="number" style={iE('cantidad')} />
             </div>
           </div>
+          )}
 
           <label style={{ fontSize: 11, color: G.muted }}>{esBelleza ? 'Nombre del producto (el que va en la web)' : 'Nombre (auto-generado)'}</label>
           {esBelleza ? (
@@ -932,14 +942,6 @@ export default function RegistrarScreen(P) {
             <div>
               <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>⭐ Producto destacado</p>
               <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Aparece en la sección "Productos destacados"</p>
-            </div>
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '8px 0' }}>
-            <input type="checkbox" checked={!!f.sin_stock} onChange={e => s('sin_stock', e.target.checked)}
-              style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
-            <div>
-              <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>📦 Producto bajo pedido (no descuenta stock)</p>
-              <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Se vende sin restar stock y nunca aparece agotado. Se consigue a pedido.</p>
             </div>
           </label>
 
