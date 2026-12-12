@@ -938,7 +938,7 @@ export default function RegistrarScreen(P) {
             <input type="checkbox" checked={!!f.sin_stock} onChange={e => s('sin_stock', e.target.checked)}
               style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
             <div>
-              <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>📦 Bajo pedido (no descuenta stock)</p>
+              <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>📦 Producto bajo pedido (no descuenta stock)</p>
               <p style={{ fontSize: 11, color: G.muted, margin: 0 }}>Se vende sin restar stock y nunca aparece agotado. Se consigue a pedido.</p>
             </div>
           </label>
