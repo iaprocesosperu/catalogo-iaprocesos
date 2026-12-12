@@ -50,6 +50,8 @@ export default function CatalogoScreen(P) {
   const [ocultarAgotados, setOcultarAgotados] = useState(fGuardados.ocultarAgotados !== undefined ? fGuardados.ocultarAgotados : true)
   const [verOcultos, setVerOcultos] = useState(fGuardados.verOcultos || false)
   const [verGenericos, setVerGenericos] = useState(fGuardados.verGenericos || false)
+  // "Buscar sin stock": muestra SOLO lo que no tiene stock físico (agotados cantidad 0 + bajo pedido)
+  const [verSoloSinStock, setVerSoloSinStock] = useState(false)
   const [verDestacados, setVerDestacados] = useState(fGuardados.verDestacados || false) // solo destacados para web
   const [verNoWeb, setVerNoWeb] = useState(fGuardados.verNoWeb || false) // solo los que NO están publicados en la web
 
@@ -576,7 +578,8 @@ export default function CatalogoScreen(P) {
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
     (!fCategoria || p.categorias?.nombre === fCategoria) &&
     (!fGenero || generoDe(p) === fGenero) &&
-    (verGenericos || !ocultarAgotados || estaDisponible(p)) &&
+    // Modo "buscar sin stock": SOLO lo sin stock físico (cantidad<=0 o bajo pedido). Si no, filtro normal de agotados.
+    (verSoloSinStock ? ((p.cantidad || 0) <= 0 || p.sin_stock) : (verGenericos || !ocultarAgotados || estaDisponible(p))) &&
     (verOcultos ? true : !p.oculto) &&
     (verGenericos ? p.es_generico : true) &&
     (!verDestacados || p.destacado) &&
@@ -1337,9 +1340,18 @@ export default function CatalogoScreen(P) {
           ))}
         </div>
       )}
+      {verSoloSinStock && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: G.goldSf, border: '1px solid ' + G.gold, borderRadius: 10, padding: '8px 12px', margin: '8px 12px' }}>
+          <span style={{ fontSize: 12, color: G.goldDk, fontWeight: 700 }}>🔍 Mostrando productos sin stock (agotados y bajo pedido)</span>
+          <button onClick={() => setVerSoloSinStock(false)} style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>✕ Salir</button>
+        </div>
+      )}
       {fl.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 40, color: G.muted }}>
           <p style={{ fontSize: 40 }}>📦</p><p>No hay productos</p>
+          {!verSoloSinStock && (
+            <button onClick={() => setVerSoloSinStock(true)} style={{ marginTop: 12, padding: '10px 24px', borderRadius: 10, border: '1px solid ' + G.gold, background: '#fff', color: G.gold, fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'block', marginLeft: 'auto', marginRight: 'auto' }}>🔍 Buscar sin stock</button>
+          )}
           <button onClick={() => setScr('registrar')} style={{ marginTop: 12, padding: '10px 24px', borderRadius: 10, border: 'none', background: G.gold, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>➕ Registrar</button>
         </div>
       ) : (
