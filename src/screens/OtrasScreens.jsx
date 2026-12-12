@@ -1490,7 +1490,11 @@ export function HistorialScr(P) {
         }
         // 2) Descontar del producto real la nueva cantidad (atómico, con candado)
         const { data: okR } = await supabase.rpc('descontar_stock_producto', { p_producto_id: reasignarId, p_cantidad: nuevaCant })
-        if (okR === false) { notify('⚠️ El producto real no tiene stock suficiente. Revisa y reintenta.', 'error'); setGuardandoV(false); await loadAll(); return }
+        if (okR === false) {
+          if (!window.confirm('⚠️ El producto real no tiene stock suficiente.\n\n¿Guardar de todos modos? Su stock quedará en 0 (o negativo).')) { setGuardandoV(false); await loadAll(); return }
+          const { data: pr3 } = await supabase.from('productos').select('cantidad').eq('id', reasignarId).single()
+          await supabase.from('productos').update({ cantidad: (pr3?.cantidad || 0) - nuevaCant }).eq('id', reasignarId)
+        }
         // 3) Reasignar la venta al producto real (deja de ser genérica, sin origen)
         await supabase.from('ventas').update({
           producto_id: reasignarId,
@@ -1523,16 +1527,26 @@ export function HistorialScr(P) {
           if (nuevoOri) {
             const { data: okO } = await supabase.rpc('descontar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: nuevaCant })
             if (okO === false) {
-              // Revertir la devolución al anterior para no descuadrar, y avisar
-              if (oriAnterior) await supabase.rpc('descontar_origen_cantidad', { p_origen_id: oriAnterior, p_cantidad: editV.cantidad })
-              notify('⚠️ El origen elegido no tiene stock suficiente. Revisa y reintenta.', 'error'); setGuardandoV(false); await loadAll(); return
+              // No alcanza: preguntar si guardar igual (dejando el origen en 0/negativo)
+              if (!window.confirm('⚠️ El origen elegido no tiene stock suficiente.\n\n¿Guardar de todos modos? El stock de ese origen quedará en 0 (o negativo).')) {
+                // Canceló: revertir la devolución al anterior para no descuadrar
+                if (oriAnterior) await supabase.rpc('descontar_origen_cantidad', { p_origen_id: oriAnterior, p_cantidad: editV.cantidad })
+                setGuardandoV(false); await loadAll(); return
+              }
+              // Aceptó: descontar igual (forzado, permite negativo)
+              const { data: og2 } = await supabase.from('origenes').select('cantidad').eq('id', nuevoOri).single()
+              await supabase.from('origenes').update({ cantidad: (og2?.cantidad || 0) - nuevaCant }).eq('id', nuevoOri)
             }
           }
         } else if (difCant !== 0 && nuevoOri) {
           // Mismo origen, cambió la cantidad: ajustar la diferencia (atómico)
           if (difCant > 0) {
             const { data: okO } = await supabase.rpc('descontar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: difCant })
-            if (okO === false) { notify('⚠️ El origen no tiene stock suficiente para aumentar la cantidad.', 'error'); setGuardandoV(false); await loadAll(); return }
+            if (okO === false) {
+              if (!window.confirm('⚠️ El origen no tiene stock suficiente para aumentar la cantidad.\n\n¿Guardar de todos modos? El stock quedará en 0 (o negativo).')) { setGuardandoV(false); await loadAll(); return }
+              const { data: og3 } = await supabase.from('origenes').select('cantidad').eq('id', nuevoOri).single()
+              await supabase.from('origenes').update({ cantidad: (og3?.cantidad || 0) - difCant }).eq('id', nuevoOri)
+            }
           } else {
             await supabase.rpc('sumar_origen_cantidad', { p_origen_id: nuevoOri, p_cantidad: -difCant })
           }
@@ -1545,7 +1559,11 @@ export function HistorialScr(P) {
             const desc = prod.equivalente_granel * difCant
             if (desc > 0) {
               const { data: okG } = await supabase.rpc('descontar_stock_granel', { p_origen_id: prod.origen_id, p_descuento: desc })
-              if (okG === false) { notify('⚠️ El origen (granel) no tiene stock suficiente.', 'error'); setGuardandoV(false); await loadAll(); return }
+              if (okG === false) {
+                if (!window.confirm('⚠️ El origen (granel) no tiene stock suficiente.\n\n¿Guardar de todos modos? El stock quedará en 0 (o negativo).')) { setGuardandoV(false); await loadAll(); return }
+                const { data: ogG } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
+                await supabase.from('origenes').update({ stock_granel: (ogG?.stock_granel || 0) - desc }).eq('id', prod.origen_id)
+              }
             } else {
               // devolución granel (desc < 0): sumar de vuelta
               const { data: og } = await supabase.from('origenes').select('stock_granel').eq('id', prod.origen_id).single()
@@ -1554,7 +1572,11 @@ export function HistorialScr(P) {
           } else {
             if (difCant > 0) {
               const { data: okP } = await supabase.rpc('descontar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: difCant })
-              if (okP === false) { notify('⚠️ El producto no tiene stock suficiente.', 'error'); setGuardandoV(false); await loadAll(); return }
+              if (okP === false) {
+                if (!window.confirm('⚠️ El producto no tiene stock suficiente.\n\n¿Guardar de todos modos? El stock quedará en 0 (o negativo).')) { setGuardandoV(false); await loadAll(); return }
+                const { data: pr2 } = await supabase.from('productos').select('cantidad').eq('id', editV.producto_id).single()
+                await supabase.from('productos').update({ cantidad: (pr2?.cantidad || 0) - difCant }).eq('id', editV.producto_id)
+              }
             } else {
               await supabase.rpc('sumar_stock_producto', { p_producto_id: editV.producto_id, p_cantidad: -difCant })
             }
