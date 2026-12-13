@@ -332,6 +332,51 @@ export default function RegistrarScreen(P) {
     await loadAll(); s('color', newColName.trim()); setColSrch(''); setShowNewCol(false); setNewColName(''); notify('Color creado')
   }
 
+  // Crear un ORIGEN nuevo ahí mismo (solo nombre; el proveedor se asigna luego
+  // en la pantalla de Orígenes, que ya avisa cuando falta).
+  const [showNewOri, setShowNewOri] = useState(false)
+  const [newOriName, setNewOriName] = useState('')
+  const crearOriRapido = async () => {
+    const nom = newOriName.trim()
+    if (!nom) return
+    const { data, error } = await supabase.from('origenes').insert({
+      empresa_id: eid, linea_id: lid, nombre: nom,
+      estado: 'activo', cantidad: 0
+    }).select().single()
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    await loadAll(); s('origen_id', String(data.id))
+    setShowNewOri(false); setNewOriName('')
+    notify('Origen "' + nom + '" creado (asígnale proveedor en Orígenes)')
+  }
+
+  // Escribir una talla que no está en la lista de la categoría.
+  const [otraTalla, setOtraTalla] = useState('')
+  // Agregar esa talla nueva a la categoría de forma permanente (para que quede
+  // en la lista y no tener que escribirla cada vez).
+  const guardarTallaEnCategoria = async () => {
+    const t = otraTalla.trim().toUpperCase()
+    if (!t) return
+    const cat = cats.find(c => c.id === parseInt(f.categoria_id))
+    if (!cat) { notify('Elige primero la categoría', 'error'); return }
+    const actuales = _parseArr(cat.tallas)
+    if (actuales.map(x => String(x).toUpperCase()).includes(t)) { sA('talla', t); setOtraTalla(''); notify('Esa talla ya estaba'); return }
+    const nuevas = [...actuales, t]
+    const { error } = await supabase.from('categorias').update({ tallas: nuevas }).eq('id', cat.id)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    await loadAll(); sA('talla', t); setOtraTalla(''); notify('Talla "' + t + '" agregada a ' + cat.nombre)
+  }
+
+  // Refrescar las listas (orígenes, categorías, colores, secciones) sin salir de
+  // la pantalla: útil cuando se creó un origen/categoría/color en otra pestaña y
+  // no aparece todavía en los combos de aquí.
+  const [refrescando, setRefrescando] = useState(false)
+  const refrescarListas = async () => {
+    setRefrescando(true)
+    try { await loadAll(); notify('🔄 Listas actualizadas') }
+    catch (e) { notify('No se pudo actualizar: ' + (e.message || e), 'error') }
+    setRefrescando(false)
+  }
+
   // ── MEJORAR FOTO CON IA (en registro) ──
   const mejorarFotoEnReg = async (i) => {
     if (!emp?.api_openai_key) return
@@ -761,6 +806,13 @@ export default function RegistrarScreen(P) {
 
         {/* 3. DATOS */}
         <Crd title="3. Datos">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <button type="button" onClick={refrescarListas} disabled={refrescando}
+              title="Vuelve a cargar orígenes, categorías, colores y secciones (si creaste uno en otra pestaña)"
+              style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + G.gold, background: refrescando ? '#eee' : G.goldLt, color: G.goldDk || G.gold, fontSize: 12, fontWeight: 700, cursor: refrescando ? 'default' : 'pointer' }}>
+              {refrescando ? '⏳ Actualizando…' : '🔄 Refrescar listas'}
+            </button>
+          </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '10px 12px', marginBottom: 10, background: f.sin_stock ? G.goldSf : G.goldLt, borderRadius: 10, border: '1px solid ' + (f.sin_stock ? G.gold : G.border) }}>
             <input type="checkbox" checked={!!f.sin_stock} onChange={e => s('sin_stock', e.target.checked)}
               style={{ width: 18, height: 18, accentColor: G.gold, cursor: 'pointer' }} />
@@ -770,13 +822,22 @@ export default function RegistrarScreen(P) {
             </div>
           </label>
           {!consign && <>
-          <label style={{ fontSize: 11, color: errFields.includes('origen_id') ? G.err : G.muted, fontWeight: errFields.includes('origen_id') ? 700 : 400 }}>
-            Origen {errFields.includes('origen_id') && '⚠ obligatorio'}
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <label style={{ fontSize: 11, color: errFields.includes('origen_id') ? G.err : G.muted, fontWeight: errFields.includes('origen_id') ? 700 : 400 }}>
+              Origen {errFields.includes('origen_id') && '⚠ obligatorio'}
+            </label>
+            <button type="button" onClick={() => setShowNewOri(!showNewOri)} style={{ fontSize: 10, color: G.gold, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 700 }}>+ Nuevo</button>
+          </div>
           <select value={f.origen_id} onChange={e => onOrigenChange(e.target.value)} style={sE('origen_id')}>
             <option value="">Seleccionar origen</option>
             {oris.map(o => <option key={o.id} value={o.id}>{o.nombre}{o.precio_venta_defecto ? ' (C:' + o.precio_costo_defecto + ' V:' + o.precio_venta_defecto + ')' : ''}{o.es_granel ? ' 🌾 GRANEL' : ''}</option>)}
           </select>
+          {showNewOri && (
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              <input value={newOriName} onChange={e => setNewOriName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); crearOriRapido() } }} placeholder="Nuevo origen" style={{ flex: 1, ...iS(G), marginBottom: 0 }} />
+              <button type="button" onClick={crearOriRapido} disabled={!newOriName.trim()} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: newOriName.trim() ? G.gold : '#ccc', color: '#fff', fontSize: 11, fontWeight: 600, cursor: newOriName.trim() ? 'pointer' : 'default' }}>Crear</button>
+            </div>
+          )}
           </>}
 
           {/* Campo granel: solo aparece si el origen seleccionado es granel */}
@@ -824,11 +885,25 @@ export default function RegistrarScreen(P) {
             <option value="">Seleccionar</option>{cats.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
 
-          {tallas.length > 0 && (
+          {catSel && (
             <><label style={{ fontSize: 11, color: G.muted }}>Talla</label>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
-                {tallas.map(t => <button key={t} onClick={() => sA('talla', t)} style={{ padding: '5px 9px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.talla === t ? G.gold : G.goldSf, color: f.atributos?.talla === t ? '#fff' : G.goldDk }}>{t}</button>)}
-              </div></>
+              {tallas.length > 0 && (
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+                  {tallas.map(t => <button key={t} type="button" onClick={() => sA('talla', t)} style={{ padding: '5px 9px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.talla === t ? G.gold : G.goldSf, color: f.atributos?.talla === t ? '#fff' : G.goldDk }}>{t}</button>)}
+                </div>
+              )}
+              {/* Talla libre: escribir una que no esté en la lista */}
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+                <input value={otraTalla} onChange={e => { setOtraTalla(e.target.value); if (e.target.value.trim()) sA('talla', e.target.value.trim().toUpperCase()) }}
+                  placeholder="Otra talla (ej. XXL, 38, Única)" style={{ ...iS(G), flex: 1, marginBottom: 0 }} />
+                <button type="button" onClick={guardarTallaEnCategoria} disabled={!otraTalla.trim()}
+                  title="Agrega esta talla a la categoría para que quede en la lista"
+                  style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid ' + G.gold, background: otraTalla.trim() ? G.goldLt : '#eee', color: G.goldDk || G.gold, fontSize: 11, fontWeight: 700, cursor: otraTalla.trim() ? 'pointer' : 'default', whiteSpace: 'nowrap' }}>
+                  ➕ a la lista
+                </button>
+              </div>
+              {f.atributos?.talla && <p style={{ fontSize: 11, color: G.goldDk || G.gold, margin: '-4px 0 8px', fontWeight: 700 }}>Talla elegida: {f.atributos.talla}</p>}
+            </>
           )}
 
           {attrsDef.map(a => (
