@@ -28,7 +28,7 @@ function CartNumInput({ value, onCommit, width, align, min }) {
 }
 
 export default function CatalogoScreen(P) {
-  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, cols, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents, consign } = P
+  const { tit, lineas, linAct, setLinAct, prods, allProds, oris, cats, cols, eid, lid, setScr, setEditP, setVentaP, logout, notify, loadAll, emp, setRetorno, vents, consign, isMobile } = P
   // Productos con venta en las últimas 48h (para avisar en el carrito si se repite)
   const vendidosReciente = (() => {
     const lim = Date.now() - 48 * 3600 * 1000
@@ -1454,7 +1454,7 @@ export default function CatalogoScreen(P) {
       {/* Barra flotante de acciones masivas — aparece siempre que haya seleccionados
           (venga del modo selección o de haber marcado dentro del visor y pulsar Volver) */}
       {sel.length > 0 && !navProd && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid ' + G.border, padding: 12, boxShadow: '0 -2px 12px rgba(0,0,0,0.12)', zIndex: 50 }}>
+        <div style={{ position: 'fixed', bottom: isMobile ? 92 : 0, left: '50%', transform: 'translateX(-50%)', width: '100%', maxWidth: isMobile ? 480 : '100%', background: '#fff', borderTop: '1px solid ' + G.border, borderBottom: isMobile ? '1px solid ' + G.border : 'none', padding: 12, boxShadow: '0 -2px 12px rgba(0,0,0,0.18)', zIndex: 110 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, margin: showAcciones ? '0 0 8px' : 0, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <p style={{ margin: 0, fontSize: 13, fontWeight: 800, color: G.text }}>{sel.length} seleccionados</p>
