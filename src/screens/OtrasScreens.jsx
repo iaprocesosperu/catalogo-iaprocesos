@@ -1323,6 +1323,43 @@ export function HistorialScr(P) {
     }
     setGenExcelProv(false)
   }
+  // ─── Subir pagos: Excel con los # de venta en la 1ra columna → marcar esas
+  //     ventas como pagadas al proveedor (costo_devuelto = true) ───
+  const inputPagosRef = useRef(null)
+  const [subiendoPagos, setSubiendoPagos] = useState(false)
+  const onElegirExcelPagos = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // permite volver a elegir el mismo archivo
+    if (!file) return
+    setSubiendoPagos(true)
+    try {
+      const { leerExcelPagos } = await import('../subirPagos')
+      const { ids } = await leerExcelPagos(file)
+      if (!ids.length) { notify('No encontré # de venta en la primera columna del Excel', 'error'); setSubiendoPagos(false); return }
+      // Solo marcar las ventas que son de esta lista (del usuario logueado) y que
+      // aún están pendientes. Evita tocar ventas de otro tercero.
+      const idsVisibles = new Set((vents || []).map(v => v.id))
+      const aMarcar = ids.filter(id => idsVisibles.has(id))
+      const pendientes = (vents || []).filter(v => aMarcar.includes(v.id) && !v.costo_devuelto).map(v => v.id)
+      const noEncontradas = ids.filter(id => !idsVisibles.has(id))
+      const yaPagadas = aMarcar.filter(id => { const v = (vents || []).find(x => x.id === id); return v && v.costo_devuelto })
+      if (!pendientes.length) {
+        notify(`Nada por marcar. ${yaPagadas.length} ya estaban pagadas${noEncontradas.length ? ', ' + noEncontradas.length + ' no son tuyas' : ''}.`, 'error')
+        setSubiendoPagos(false); return
+      }
+      if (!window.confirm(`Se marcarán como PAGADAS al proveedor ${pendientes.length} venta(s).` +
+        (yaPagadas.length ? `\n${yaPagadas.length} ya estaban pagadas (se omiten).` : '') +
+        (noEncontradas.length ? `\n${noEncontradas.length} # no están en tu lista (se omiten): ${noEncontradas.slice(0, 10).join(', ')}${noEncontradas.length > 10 ? '…' : ''}` : '') +
+        `\n\n¿Continuar?`)) { setSubiendoPagos(false); return }
+      const { error } = await supabase.from('ventas').update({ costo_devuelto: true }).in('id', pendientes)
+      if (error) { notify('Error al marcar: ' + error.message, 'error'); setSubiendoPagos(false); return }
+      await loadAll()
+      notify(`✅ ${pendientes.length} venta(s) marcadas como pagadas al proveedor`)
+    } catch (err) {
+      notify('Error leyendo el Excel: ' + (err.message || err), 'error')
+    }
+    setSubiendoPagos(false)
+  }
   const [genExcelVar, setGenExcelVar] = useState(false)
   // Excel de variaciones de costo: costo de la prenda vs costo del origen (solo las que varían).
   const descargarExcelVar = async () => {
@@ -2012,10 +2049,18 @@ export function HistorialScr(P) {
         {tPend > 0 && (
           <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 8, padding: '8px 12px', marginBottom: 8, fontSize: 12, color: '#92400E', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <span>💰 Costo pendiente de devolver a proveedores: S/{tPend.toFixed(2)}</span>
-            <button onClick={descargarExcelProv} disabled={genExcelProv}
-              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: genExcelProv ? '#ccc' : '#92400E', color: '#fff', fontSize: 11, fontWeight: 700, cursor: genExcelProv ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
-              {genExcelProv ? '⏳ Generando…' : '📥 Excel para pagar'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button onClick={descargarExcelProv} disabled={genExcelProv}
+                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: genExcelProv ? '#ccc' : '#92400E', color: '#fff', fontSize: 11, fontWeight: 700, cursor: genExcelProv ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
+                {genExcelProv ? '⏳ Generando…' : '📥 Excel para pagar'}
+              </button>
+              <button onClick={() => inputPagosRef.current?.click()} disabled={subiendoPagos}
+                title="Sube un Excel con los # de venta en la 1ra columna para marcarlas como pagadas al proveedor"
+                style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #065F46', background: subiendoPagos ? '#ccc' : '#D1FAE5', color: '#065F46', fontSize: 11, fontWeight: 700, cursor: subiendoPagos ? 'default' : 'pointer', whiteSpace: 'nowrap' }}>
+                {subiendoPagos ? '⏳ Subiendo…' : '✅ Subir pagos'}
+              </button>
+              <input ref={inputPagosRef} type="file" accept=".xlsx,.xls" onChange={onElegirExcelPagos} style={{ display: 'none' }} />
+            </div>
           </div>
         )}
         <div style={{ marginBottom: 8 }}>
