@@ -1120,6 +1120,13 @@ export function MantScr(P) {
     setEId(null); notify('Actualizado'); await loadAll()
   }
   const eliminar = async id => { if (!confirm('¿Eliminar?')) return; await supabase.from(tipo).update({ activo: false }).eq('id', id); notify('Eliminado'); await loadAll() }
+  // Línea por defecto: sale primero en el catálogo y la app abre en ella. Una sola por tienda.
+  const marcarDefecto = async (it) => {
+    const { error: e1 } = await supabase.from('lineas').update({ por_defecto: false }).eq('empresa_id', eid).neq('id', it.id)
+    const { error: e2 } = await supabase.from('lineas').update({ por_defecto: true }).eq('id', it.id)
+    if (e1 || e2) { notify('Error: ' + (e1 || e2).message, 'error'); return }
+    notify('⭐ ' + it.nombre + ' es la línea por defecto'); await loadAll()
+  }
 
   return (
     <div>
@@ -1150,10 +1157,16 @@ export function MantScr(P) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ flex: 1 }}>
                   <span style={{ fontSize: 14, fontWeight: 500 }}>{it.nombre}</span>
+                  {tipo === 'lineas' && it.por_defecto && (
+                    <span style={{ marginLeft: 8, fontSize: 10, background: G.gold, color: '#fff', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>⭐ Por defecto</span>
+                  )}
                   {tipo === 'lineas' && it.incluir_origen_nombre && (
                     <span style={{ marginLeft: 8, fontSize: 10, background: G.goldSf, color: G.goldDk, padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>+Origen</span>
                   )}
                 </div>
+                {tipo === 'lineas' && !it.por_defecto && (
+                  <button onClick={() => marcarDefecto(it)} title="Mostrar esta línea primero" style={{ background: G.goldLt, color: G.goldDk, border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10 }}>⭐ Por defecto</button>
+                )}
                 <button onClick={() => abrirEditar(it)} style={{ background: G.goldSf, color: G.goldDk, border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10 }}>Editar</button>
                 <button onClick={() => eliminar(it.id)} style={{ background: '#FEE2E2', color: G.err, border: 'none', borderRadius: 6, padding: '5px 8px', cursor: 'pointer', fontSize: 10 }}>🗑</button>
               </div>

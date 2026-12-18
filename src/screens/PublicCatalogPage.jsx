@@ -101,7 +101,7 @@ export default function PublicCatalogPage({ onIntranet }) {
         //  - mostrar_todas_lineas = true  → todos los productos de la empresa
         //  - false → solo la línea ligada al subdominio (cfg.linea_id)
         const { data: lns } = await supabase.from('lineas').select('*')
-          .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('nombre')
+          .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('por_defecto', { ascending: false }).order('nombre')
         setLineas(lns || [])
         let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre)')
           .eq('empresa_id', cfg.empresa_id)

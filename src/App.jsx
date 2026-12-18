@@ -190,7 +190,7 @@ export default function App() {
     if (tid) qSec = qSec.eq('tercero_id', tid)
 
     const [ln, ct, or, co, pr, cl, ve, lt, sc, pd] = await Promise.all([
-      qLin.order('nombre'),
+      qLin.order('por_defecto', { ascending: false }).order('nombre'), // la línea por defecto sale primero
       qCat.order('nombre'),
       qOri.order('nombre'),
       qCol.order('nombre'),
