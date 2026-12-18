@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { supabase, subirFoto, comprimirImagen } from '../supabase'
 import { G } from '../constants'
 import { downloadPhoto, exportCSV, detectColor, validarProductoIA, ubicarVariantesIA, recortarImagen } from '../helpers'
-import { registrarVenta, calcularSaldo, estaDisponible } from '../ventasHelper'
+import { registrarVenta, calcularSaldo, estaDisponible, siguienteCodigo, crearProductoConCodigoUnico } from '../ventasHelper'
 import { crearCliente } from '../clientesHelper'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
@@ -459,20 +459,20 @@ export default function CatalogoScreen(P) {
     if (isNaN(precio) || precio <= 0) { notify('Precio inválido', 'error'); return }
     setVrSaving(true)
     try {
-      const { data: cods } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
-      const nums = (cods || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
-      const codigo = String(nums.length ? Math.max(...nums) + 1 : 1).padStart(3, '0')
+      const codTentativo = await siguienteCodigo(eid)
       const costo = vr.costo !== '' ? parseFloat(vr.costo) : 0
       // Venta rápida NO genera stock: el producto genérico nace en 0 (o lo que pongas en "Stock a crear")
       const stockCrear = vr.stock_extra !== '' ? (parseInt(vr.stock_extra) || 0) : 0
       let foto_url = null
-      if (vrFoto?.blob) { const comp = await comprimirImagen(new File([vrFoto.blob], 'vr.jpg', { type: vrFoto.blob.type || 'image/jpeg' })); foto_url = await subirFoto(comp, codigo + '_' + Date.now()) }
-      const { data: prod, error: e1 } = await supabase.from('productos').insert({
-        empresa_id: eid, linea_id: lid, codigo, nombre: vr.nombre.trim(),
+      if (vrFoto?.blob) { const comp = await comprimirImagen(new File([vrFoto.blob], 'vr.jpg', { type: vrFoto.blob.type || 'image/jpeg' })); foto_url = await subirFoto(comp, codTentativo + '_' + Date.now()) }
+      // crea el producto con código único (reintenta si otro tomó el mismo número)
+      const { data: prod, error: e1 } = await crearProductoConCodigoUnico({
+        linea_id: lid, codigo: codTentativo, nombre: vr.nombre.trim(),
         precio_costo: costo, precio_venta: precio, cantidad: stockCrear,
         color: vr.color || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
-      }).select().single()
+      }, eid)
       if (e1) throw e1
+      const codigo = prod.codigo
       if (foto_url) await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0 })
       // agregar al carrito (cantVender veces → una línea con esa cantidad)
       let provId = vr.proveedor_id || null
@@ -507,21 +507,21 @@ export default function CatalogoScreen(P) {
     setVrSaving(true)
     try {
       // código automático
-      const { data: cods } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
-      const nums = (cods || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
-      const codigo = String(nums.length ? Math.max(...nums) + 1 : 1).padStart(3, '0')
+      const codTentativo = await siguienteCodigo(eid)
       const costo = vr.costo !== '' ? parseFloat(vr.costo) : 0
       const stockCrear = vr.stock_extra !== '' ? (parseInt(vr.stock_extra) || 0) : cantVender // en modo mínimo = lo que se vende
       // foto opcional
       let foto_url = null
-      if (vrFoto?.blob) { const comp = await comprimirImagen(new File([vrFoto.blob], 'vr.jpg', { type: vrFoto.blob.type || 'image/jpeg' })); foto_url = await subirFoto(comp, codigo + '_' + Date.now()) }
+      if (vrFoto?.blob) { const comp = await comprimirImagen(new File([vrFoto.blob], 'vr.jpg', { type: vrFoto.blob.type || 'image/jpeg' })); foto_url = await subirFoto(comp, codTentativo + '_' + Date.now()) }
       // crear producto genérico
-      const { data: prod, error: e1 } = await supabase.from('productos').insert({
-        empresa_id: eid, linea_id: lid, codigo, nombre: vr.nombre.trim(),
+      // crea el producto con código único (reintenta si otro tomó el mismo número)
+      const { data: prod, error: e1 } = await crearProductoConCodigoUnico({
+        linea_id: lid, codigo: codTentativo, nombre: vr.nombre.trim(),
         precio_costo: costo, precio_venta: precio, cantidad: stockCrear,
         color: vr.color || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
-      }).select().single()
+      }, eid)
       if (e1) throw e1
+      const codigo = prod.codigo
       if (foto_url) { await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0 }) }
       // proveedor: del origen elegido, o el elegido directo
       let provId = vr.proveedor_id || null

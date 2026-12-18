@@ -231,7 +231,10 @@ export async function registrarVenta(datos, ctx, opts = {}) {
 //    origen_id?(solo genéricas)
 //  }
 //  ctx: { eid, consign }
-//  opts: { ajustarStock = true, prodParaStock? }
+//  opts: { ajustarStock = true, prodParaStock?, extra? }
+//    - ajustarStock:false → no mueve stock (la pantalla ya lo manejó)
+//    - extra: campos adicionales para el mismo update (p.ej. producto_id,
+//      codigo_producto, nombre_producto al reasignar una venta rápida)
 //
 //  SIEMPRE recalcula total Y saldo_pendiente contra el nuevo total.
 //  Ajusta el stock por la diferencia de cantidad.
@@ -276,7 +279,8 @@ export async function editarVenta(ventaOrig, cambios, ctx, opts = {}) {
       ...(cambios.precio_costo !== undefined && cambios.precio_costo !== '' ? { precio_costo: parseFloat(cambios.precio_costo) } : {}),
       ...(cambios.costo_devuelto !== undefined ? { costo_devuelto: !!cambios.costo_devuelto } : {}),
       ...(cambios.origen_id !== undefined ? { origen_id: cambios.origen_id } : {}),
-      ...(cambios.fecha ? { created_at: new Date(cambios.fecha + 'T12:00:00').toISOString() } : {})
+      ...(cambios.fecha ? { created_at: new Date(cambios.fecha + 'T12:00:00').toISOString() } : {}),
+      ...(opts.extra && typeof opts.extra === 'object' ? opts.extra : {})
     }
     const { error } = await supabase.from('ventas').update(upd).eq('id', ventaOrig.id)
     if (error) return { ok: false, error: error.message }
@@ -284,6 +288,41 @@ export async function editarVenta(ventaOrig, cambios, ctx, opts = {}) {
   } catch (e) {
     return { ok: false, error: e.message }
   }
+}
+
+// ────────────────────────────────────────────────────────────
+//  siguienteCodigo — próximo código numérico de producto de la
+//  empresa (contador POR empresa, formato 001, 002, ...)
+// ────────────────────────────────────────────────────────────
+export async function siguienteCodigo(eid) {
+  const { data } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
+  const nums = (data || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
+  const next = nums.length ? Math.max(...nums) + 1 : 1
+  return String(next).padStart(3, '0')
+}
+
+// ────────────────────────────────────────────────────────────
+//  crearProductoConCodigoUnico — inserta un producto con código
+//  automático. Si choca el UNIQUE (empresa_id, codigo) porque otra
+//  persona creó una prenda al mismo tiempo (carga masiva), reintenta
+//  con el siguiente número en vez de fallar (hasta 6 intentos).
+//  filaBase: columnas del producto (sin código o con uno tentativo)
+//  Devuelve { data, error } igual que supabase (data = fila creada).
+// ────────────────────────────────────────────────────────────
+export async function crearProductoConCodigoUnico(filaBase, eid) {
+  let codigo = filaBase.codigo || await siguienteCodigo(eid)
+  let ultimoError = null
+  for (let intento = 0; intento < 6; intento++) {
+    const { data, error } = await supabase.from('productos')
+      .insert({ ...filaBase, empresa_id: eid, codigo }).select().single()
+    if (!error) return { data, error: null }
+    ultimoError = error
+    const esDuplicado = error.code === '23505' || /duplicate|unique/i.test(error.message || '')
+    if (!esDuplicado) break
+    const sig = await siguienteCodigo(eid)
+    codigo = parseInt(sig) > parseInt(codigo) ? sig : String((parseInt(codigo) || 0) + 1).padStart(3, '0')
+  }
+  return { data: null, error: ultimoError }
 }
 
 // ── Cobrar el saldo pendiente (deja saldo en 0) ──

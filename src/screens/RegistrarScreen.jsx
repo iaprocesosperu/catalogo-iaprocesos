@@ -3,6 +3,7 @@ import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
+import { crearProductoConCodigoUnico } from '../ventasHelper'
 
 export default function RegistrarScreen(P) {
   const { eid, lid, tit, cats, oris, cols, notify, loadAll, setScr, editP, emp, retorno, setRetorno, consign } = P
@@ -532,9 +533,14 @@ export default function RegistrarScreen(P) {
         if (error) throw error
         notify('Actualizado')
       } else {
-        const { data: nuevo, error } = await supabase.from('productos').insert(data).select().single()
+        // Con código automático: si otra persona tomó el mismo número a la vez
+        // (choque del UNIQUE empresa_id+codigo), se reintenta con el siguiente.
+        const { data: nuevo, error } = emp?.codigo_auto
+          ? await crearProductoConCodigoUnico(data, eid)
+          : await supabase.from('productos').insert(data).select().single()
         if (error) throw error
         prodId = nuevo.id
+        if (emp?.codigo_auto && nuevo.codigo !== data.codigo) notify('Código ' + data.codigo + ' ya estaba usado → se asignó ' + nuevo.codigo)
         notify('Registrado')
       }
 

@@ -1516,17 +1516,31 @@ export function HistorialScr(P) {
     if (nuevaCant <= 0) { notify('Cantidad inválida', 'error'); return }
     if (isNaN(nuevoPV)) { notify('Precio inválido', 'error'); return }
 
-    // ─── Saldo SIEMPRE recalculado por la capa central contra el nuevo total ───
-    // (arregla el bug de que al bajar la cantidad el "Por Pagar" se quedaba con
-    //  el monto viejo). calcularSaldo nunca devuelve null: si no hay método, saldo 0.
-    const totalNuevo = +(nuevoPV * nuevaCant).toFixed(2)
+    // El dinero (total, saldo, costo) lo calcula SOLO editarVenta (capa central).
+    // Aquí solo un chequeo amigable previo para "Varios" sin montos.
     if (ef.metodo_pago === 'Varios') {
       const pagosChk = (ef.pagos || []).map(p => ({ medio: p.medio, monto: parseFloat(p.monto) || 0 })).filter(p => p.monto > 0)
       if (!pagosChk.length) { notify('Agrega al menos un medio con monto', 'error'); return }
-      const suma = pagosChk.reduce((s, p) => s + p.monto, 0)
-      if (Math.abs(suma - totalNuevo) > 0.01) { notify(`La suma (S/${suma.toFixed(2)}) debe ser igual al total S/${totalNuevo.toFixed(2)}`, 'error'); return }
+      // Validar ANTES de mover stock (si no, editarVenta rechazaría con el stock ya movido)
+      const { suma } = calcularSaldo(+(nuevoPV * nuevaCant).toFixed(2), 'Varios', ef.pagos)
+      const totalChk = +(nuevoPV * nuevaCant).toFixed(2)
+      if (Math.abs(suma - totalChk) > 0.01) { notify(`La suma (S/${suma.toFixed(2)}) debe ser igual al total S/${totalChk.toFixed(2)}`, 'error'); return }
     }
-    const { saldo: saldoEd, pagoDetalle: pagoDetalleEd } = calcularSaldo(totalNuevo, ef.metodo_pago, ef.pagos)
+    // Cambios de dinero comunes a ambos caminos. precio_costo '' = no tocar
+    // (antes, editar sin tocar el costo lo ponía en 0).
+    const cambiosBase = {
+      cantidad: nuevaCant,
+      precio_venta_real: nuevoPV,
+      precio_costo: ef.precio_costo,
+      metodo_pago: ef.metodo_pago,
+      pagos: ef.pagos,
+      cliente_id: ef.cliente_id,
+      tipo_entrega: ef.tipo_entrega,
+      nota: ef.nota,
+      costo_devuelto: ef.costo_devuelto,
+      fecha: ef.fecha
+    }
+    const ctxV = { eid, consign }
 
     setGuardandoV(true)
     try {
@@ -1553,26 +1567,22 @@ export function HistorialScr(P) {
           const { data: pr3 } = await supabase.from('productos').select('cantidad').eq('id', reasignarId).single()
           await supabase.from('productos').update({ cantidad: (pr3?.cantidad || 0) - nuevaCant }).eq('id', reasignarId)
         }
-        // 3) Reasignar la venta al producto real (deja de ser genérica, sin origen)
-        await supabase.from('ventas').update({
-          producto_id: reasignarId,
-          codigo_producto: prodReal.codigo,
-          nombre_producto: prodReal.nombre,
-          origen_id: prodReal.origen_id || null,
-          proveedor_id: prodReal.proveedor_id || null,
-          cantidad: nuevaCant,
-          precio_venta_real: nuevoPV,
-          precio_costo: ef.precio_costo !== '' ? parseFloat(ef.precio_costo) : (prodReal.precio_costo || 0),
-          total: nuevoPV * nuevaCant,
-          cliente_id: ef.cliente_id || null,
-          metodo_pago: ef.metodo_pago || null,
-          pago_detalle: pagoDetalleEd,
-          saldo_pendiente: saldoEd,
-          tipo_entrega: ef.tipo_entrega || null,
-          nota: ef.nota || null,
-          costo_devuelto: ef.costo_devuelto,
-          ...(ef.fecha ? { created_at: new Date(ef.fecha + 'T12:00:00').toISOString() } : {})
-        }).eq('id', editV.id)
+        // 3) Reasignar la venta al producto real (deja de ser genérica, sin origen).
+        //    Dinero por la capa central; el stock ya se movió arriba.
+        const rR = await editarVenta(editV, {
+          ...cambiosBase,
+          precio_costo: ef.precio_costo !== '' ? ef.precio_costo : (prodReal.precio_costo || 0),
+          origen_id: prodReal.origen_id || null
+        }, ctxV, {
+          ajustarStock: false,
+          extra: {
+            producto_id: reasignarId,
+            codigo_producto: prodReal.codigo,
+            nombre_producto: prodReal.nombre,
+            proveedor_id: prodReal.proveedor_id || null
+          }
+        })
+        if (!rR.ok) { notify('Error: ' + rR.error, 'error'); await loadAll(); setGuardandoV(false); return }
         notify('✅ Venta reasignada a ' + prodReal.nombre)
         setEditV(null); await loadAll(); setGuardandoV(false); return
       }
@@ -1641,24 +1651,14 @@ export function HistorialScr(P) {
           }
         }
       }
-      await supabase.from('ventas').update({
-        cantidad: nuevaCant,
-        precio_venta_real: nuevoPV,
-        precio_costo: ef.precio_costo !== '' ? parseFloat(ef.precio_costo) : 0,
-        total: nuevoPV * nuevaCant,
-        cliente_id: ef.cliente_id || null,
-        metodo_pago: ef.metodo_pago || null,
-        pago_detalle: pagoDetalleEd,
-        saldo_pendiente: saldoEd,
-        tipo_entrega: ef.tipo_entrega || null,
-        nota: ef.nota || null,
-        costo_devuelto: ef.costo_devuelto,
-        // Guardar el origen SIEMPRE que el usuario eligió uno (antes solo se
-        // guardaba en ventas genéricas, por eso una venta normal descontaba el
-        // stock pero no cambiaba de origen y se quedaba en el anterior).
-        ...(ef.origen_id !== '' ? { origen_id: nuevoOri } : {}),
-        ...(ef.fecha ? { created_at: new Date(ef.fecha + 'T12:00:00').toISOString() } : {})
-      }).eq('id', editV.id)
+      // Dinero por la capa central (total y saldo recalculados contra el nuevo total).
+      // El stock ya se ajustó arriba (con sus confirmaciones), por eso ajustarStock:false.
+      // El origen se guarda SIEMPRE que el usuario eligió uno (también en ventas normales).
+      const rE = await editarVenta(editV, {
+        ...cambiosBase,
+        ...(ef.origen_id !== '' ? { origen_id: nuevoOri } : {})
+      }, ctxV, { ajustarStock: false })
+      if (!rE.ok) { notify('Error: ' + rE.error, 'error'); await loadAll(); setGuardandoV(false); return }
       notify('✅ Venta actualizada')
       setEditV(null); await loadAll()
     } catch (e) { notify('Error: ' + e.message, 'error') }
@@ -1749,16 +1749,9 @@ export function HistorialScr(P) {
   // Papelera: ventas anuladas, del más reciente al más antiguo
   const anuladas = (vents || []).filter(v => v.anulada).sort((a, b) => new Date(b.anulada_at || b.created_at) - new Date(a.anulada_at || a.created_at))
 
-  // Saldo que una venta aún debe. Retrocompatible: ventas viejas "Por Pagar"
-  // sin saldo_pendiente definido deben su total completo.
-  // BLINDAJE: el saldo nunca mayor que el total ni negativo (evita el "por
-  // cobrar" descuadrado que se vio en la venta 76 editada con versión vieja).
-  const saldoDeuda = (v) => {
-    const total = Number(v.total || 0)
-    let s = (v.saldo_pendiente != null) ? Number(v.saldo_pendiente) : (v.metodo_pago === 'Por Pagar' ? total : 0)
-    if (!(s > 0)) return 0
-    return Math.min(s, total)
-  }
+  // Saldo que una venta aún debe: una sola regla, la de la capa central
+  // (retrocompatible y blindada: nunca mayor que el total ni negativo).
+  const saldoDeuda = saldoDeudaH
 
   const fl = vents.filter(v => {
     if (v.anulada) return false // ocultar anuladas de la lista normal
