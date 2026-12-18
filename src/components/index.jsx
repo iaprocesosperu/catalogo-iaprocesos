@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { G } from '../constants'
 import { startVoice } from '../helpers'
 
-export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
+export function NavBar({ scr, setScr, setEditP, isMobile, consign, emp }) {
   // Menú reducido para consignantes (solo lo suyo)
   const appItems = consign ? [
     { id: 'catalogo',      i: '📦', l: 'Mis productos' },
@@ -34,7 +34,12 @@ export function NavBar({ scr, setScr, setEditP, isMobile, consign }) {
       }}>
         {/* Logo */}
         <div style={{ padding: '0 20px 20px', borderBottom: '1px solid #2A2A2A' }}>
-          <p style={{ color: G.gold, fontSize: 16, fontWeight: 800, margin: 0 }}>LA CASITA <span style={{ color: '#E8E8E8' }}>DEL AHORRO</span></p>
+          {(() => {
+            // Nombre de la tienda que inició sesión: primera mitad en dorado, resto en blanco
+            const pal = String(emp?.nombre || 'IA Catálogo').toUpperCase().split(/\s+/).filter(Boolean)
+            const corte = Math.ceil(pal.length / 2)
+            return <p style={{ color: G.gold, fontSize: 16, fontWeight: 800, margin: 0 }}>{pal.slice(0, corte).join(' ')} <span style={{ color: '#E8E8E8' }}>{pal.slice(corte).join(' ')}</span></p>
+          })()}
         </div>
 
         {/* Sección APP */}

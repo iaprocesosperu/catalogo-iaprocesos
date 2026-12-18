@@ -226,7 +226,7 @@ export default function App() {
   if (!isMobile && emp && scr !== 'access') {
     return (
       <div style={{ display: 'flex', minHeight: '100vh', background: '#F5F5F5' }}>
-        <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={false} consign={consign} />
+        <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={false} consign={consign} emp={emp} />
         <div style={{ flex: 1, marginLeft: 210, height: '100vh', background: G.bg, overflowY: 'auto' }}>
           {notif && (
             <div style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 10000, background: notif.t === 'success' ? G.ok : G.err, color: '#fff', padding: '10px 20px', borderRadius: 12, fontSize: 14, fontWeight: 600, boxShadow: '0 4px 15px rgba(0,0,0,0.2)' }}>
@@ -301,7 +301,7 @@ export default function App() {
       {scr === 'grupos' && <GruposScr {...P} />}
           {scr === 'configIA' && <ConfigIAScr {...P} />}
       {scr === 'paginaweb'   && <PaginaWebScr emp={emp} notify={notify} />}
-      {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} consign={consign} />}
+      {emp && scr !== 'access' && <NavBar scr={scr} setScr={setScr} setEditP={setEditP} isMobile={true} consign={consign} emp={emp} />}
     </div>
   )
 }
