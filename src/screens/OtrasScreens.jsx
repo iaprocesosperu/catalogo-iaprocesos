@@ -1777,17 +1777,9 @@ export function HistorialScr(P) {
   const tPend = fl.filter(v => !v.costo_devuelto).reduce((s, v) => s + (v.precio_costo || 0) * v.cantidad, 0)
   const tPorCobrar = fl.reduce((s, v) => s + saldoDeuda(v), 0)
   const marcarPagado = async (v, metodo) => {
-    // Cobrar lo que falta: el saldo pasa a 0. Si era pago dividido, se registra
-    // en pago_detalle con qué se cobró la parte que estaba "Por Pagar".
-    const upd = { saldo_pendiente: 0 }
-    if (v.metodo_pago === 'Por Pagar') {
-      // Venta 100% fiada → ahora pagada con "metodo"
-      upd.metodo_pago = metodo
-    } else if (Array.isArray(v.pago_detalle)) {
-      // Pago "Varios": reemplaza la parte "Por Pagar" por el método con que se cobró
-      upd.pago_detalle = v.pago_detalle.map(p => p.medio === 'Por Pagar' ? { ...p, medio: metodo } : p)
-    }
-    await supabase.from('ventas').update(upd).eq('id', v.id)
+    // Cobrar lo que falta (saldo → 0) por la capa central (respeta pagos "Varios")
+    const r = await cobrarSaldo(v, metodo)
+    if (!r.ok) notify('Error: ' + r.error, 'error')
     await loadAll()
   }
 
@@ -1883,12 +1875,12 @@ export function HistorialScr(P) {
     const m = prompt(`${grupo.nombre} debe S/${grupo.total.toFixed(2)}. ¿Con qué pagó? (Efectivo/Yape/Plin/Transferencia)`, 'Efectivo')
     if (!m) return
     // Cobra el saldo de cada venta respetando los pagos "Varios"
+    let fallas = 0
     for (const v of grupo.ventas) {
-      const upd = { saldo_pendiente: 0 }
-      if (v.metodo_pago === 'Por Pagar') upd.metodo_pago = m
-      else if (Array.isArray(v.pago_detalle)) upd.pago_detalle = v.pago_detalle.map(p => p.medio === 'Por Pagar' ? { ...p, medio: m } : p)
-      await supabase.from('ventas').update(upd).eq('id', v.id)
+      const r = await cobrarSaldo(v, m)   // capa central
+      if (!r.ok) fallas++
     }
+    if (fallas) { notify(`⚠️ ${fallas} venta(s) no se pudieron cobrar. Revisa y reintenta.`, 'error'); await loadAll(); return }
     notify(`✅ ${grupo.nombre}: S/${grupo.total.toFixed(2)} cobrado`)
     await loadAll()
   }
@@ -1898,8 +1890,18 @@ export function HistorialScr(P) {
   const cambiarPagoMasivo = async (metodo) => {
     if (!selV.length) return
     if (!confirm(`¿Cambiar el método de pago de ${selV.length} venta(s) a "${metodo}"?`)) return
-    const { error } = await supabase.from('ventas').update({ metodo_pago: metodo }).in('id', selV)
-    if (error) { notify('Error: ' + error.message, 'error'); return }
+    if (metodo === 'Varios') { notify('"Varios" necesita el desglose: edita cada venta', 'error'); return }
+    // El saldo se recalcula con la regla central: antes solo cambiaba el método y una
+    // venta "Por Pagar" pasada a Efectivo seguía figurando como deuda (y al revés).
+    let fallas = 0
+    for (const id of selV) {
+      const v = (vents || []).find(x => x.id === id)
+      if (!v) { fallas++; continue }
+      const { saldo } = calcularSaldo(v.total, metodo)
+      const { error } = await supabase.from('ventas').update({ metodo_pago: metodo, pago_detalle: null, saldo_pendiente: saldo }).eq('id', id)
+      if (error) fallas++
+    }
+    if (fallas) { notify(`⚠️ ${fallas} venta(s) no se actualizaron`, 'error'); await loadAll(); return }
     notify(`✅ ${selV.length} venta(s) → ${metodo}`)
     setAccMasiva(false); setSelV([]); setModoSelV(false); await loadAll()
   }
@@ -1915,7 +1917,7 @@ export function HistorialScr(P) {
     if (!selV.length) return
     // Clientes conocidos desde las ventas cargadas (id + nombre)
     const mapaCli = {}
-    ;(ventas || []).forEach(v => { if (v.cliente_id && v.clientes?.nombre) mapaCli[v.clientes.nombre.toLowerCase()] = v.cliente_id })
+    ;(vents || []).forEach(v => { if (v.cliente_id && v.clientes?.nombre) mapaCli[v.clientes.nombre.toLowerCase()] = v.cliente_id })
     const nombres = Object.keys(mapaCli).length ? Object.keys(mapaCli).join(', ') : '(escribe el nombre exacto)'
     const nom = prompt(`¿A qué cliente asignar las ${selV.length} venta(s)?\nClientes: ${nombres}`, '')
     if (!nom) return
@@ -1932,7 +1934,7 @@ export function HistorialScr(P) {
     setEliminando(true)
     try {
       for (const id of selV) {
-        const v = (ventas || []).find(x => x.id === id)
+        const v = (vents || []).find(x => x.id === id)
         if (v) await devolverStockDeVenta(v)
       }
       await supabase.from('ventas').update({ anulada: true, anulada_at: new Date().toISOString() }).in('id', selV)

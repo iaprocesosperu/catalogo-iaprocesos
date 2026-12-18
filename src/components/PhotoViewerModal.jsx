@@ -208,6 +208,7 @@ export default function PhotoViewerModal({ prod, emp, notify, loadAll, onClose }
   const pinchRef = useRef(null) // { dist, scale, offsetX, offsetY }
   const isDragging = useRef(false)
   const dragStart = useRef(null)
+  const touchX = useRef(null) // posición X al iniciar swipe (antes no estaba declarada → swipe fallaba en celular)
 
   const resetZoom = () => { setScale(1); setOffset({ x: 0, y: 0 }) }
 

@@ -900,20 +900,22 @@ export default function CatalogoScreen(P) {
         foto_url: url0, color: v0.nombre, validacion_ia: null
       }).eq('id', dividirProd.id)
 
-      const { data: cods } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
-      const nums = (cods || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
-      let siguiente = nums.length ? Math.max(...nums) + 1 : 1
+      // Cada variante nueva con código único (reintenta si otro tomó el número).
+      // Antes el insert no revisaba error: si chocaba, la variante se perdía en silencio.
+      let siguiente = parseInt(await siguienteCodigo(eid))
       for (let i = 1; i < divVariantes.length; i++) {
         const v = divVariantes[i]
-        const codigo = String(siguiente++).padStart(3, '0')
-        const url = await subirFotoDe(i, codigo)
-        await supabase.from('productos').insert({
-          empresa_id: eid, linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
-          origen_id: dividirProd.origen_id || null, codigo, nombre: nombreBase + ' - ' + v.nombre,
+        const codTentativo = String(siguiente).padStart(3, '0')
+        const url = await subirFotoDe(i, codTentativo)
+        const { data: nueva, error: eV } = await crearProductoConCodigoUnico({
+          linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
+          origen_id: dividirProd.origen_id || null, codigo: codTentativo, nombre: nombreBase + ' - ' + v.nombre,
           precio_costo: dividirProd.precio_costo || 0, precio_venta: dividirProd.precio_venta,
           cantidad: parseInt(v.stock) || 0, color: v.nombre, foto_url: url,
           marca: dividirProd.marca || null, mostrar_en_web: dividirProd.mostrar_en_web, activo: true
-        })
+        }, eid)
+        if (eV) throw new Error('Variante "' + v.nombre + '": ' + eV.message)
+        siguiente = (parseInt(nueva.codigo) || siguiente) + 1
       }
       notify(`✅ Dividido en ${divVariantes.length} variantes`)
       setDividirProd(null); setDivVariantes([]); setDivPreview(null)
