@@ -480,7 +480,9 @@ export default function RegistrarScreen(P) {
     }
     setErrFields([])
 
-    if (!ep) {
+    // Con código automático NO se frena aquí: crearProductoConCodigoUnico asigna el
+    // siguiente número y avisa con ventana. Solo se valida el código escrito a mano.
+    if (!ep && !emp?.codigo_auto) {
       const { data: dup } = await supabase.from('productos').select('id').eq('empresa_id', eid).eq('codigo', f.codigo).limit(1)
       if (dup?.length > 0) { notify('Código ' + f.codigo + ' ya existe', 'error'); return }
     }
