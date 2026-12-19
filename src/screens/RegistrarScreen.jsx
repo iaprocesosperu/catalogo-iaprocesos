@@ -540,8 +540,10 @@ export default function RegistrarScreen(P) {
           : await supabase.from('productos').insert(data).select().single()
         if (error) throw error
         prodId = nuevo.id
-        if (emp?.codigo_auto && nuevo.codigo !== data.codigo) notify('Código ' + data.codigo + ' ya estaba usado → se asignó ' + nuevo.codigo)
-        notify('Registrado')
+        // Siempre decir con qué código quedó (si dos personas registran a la vez,
+        // el segundo puede recibir el siguiente número: que se note para la etiqueta).
+        if (emp?.codigo_auto && nuevo.codigo !== data.codigo) notify('⚠️ El ' + data.codigo + ' lo tomó otra persona → guardado con código ' + nuevo.codigo, 'error')
+        else notify('Registrado ✅ código ' + nuevo.codigo)
       }
 
       // Eliminar fotos marcadas
