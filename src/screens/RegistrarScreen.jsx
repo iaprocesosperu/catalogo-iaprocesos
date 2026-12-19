@@ -542,8 +542,14 @@ export default function RegistrarScreen(P) {
         prodId = nuevo.id
         // Siempre decir con qué código quedó (si dos personas registran a la vez,
         // el segundo puede recibir el siguiente número: que se note para la etiqueta).
-        if (emp?.codigo_auto && nuevo.codigo !== data.codigo) notify('⚠️ El ' + data.codigo + ' lo tomó otra persona → guardado con código ' + nuevo.codigo, 'error')
-        else notify('Registrado ✅ código ' + nuevo.codigo)
+        if (emp?.codigo_auto && nuevo.codigo !== data.codigo) {
+          // Ventana que hay que aceptar: el código va en la etiqueta física de la prenda
+          notify('⚠️ Código cambiado: ' + data.codigo + ' → ' + nuevo.codigo, 'error')
+          alert('⚠️ SE CAMBIÓ EL CÓDIGO\n\n' +
+            'El código ' + data.codigo + ' lo acaba de usar otra persona.\n\n' +
+            'Esta prenda se guardó con el código ' + nuevo.codigo + '.\n\n' +
+            '👉 Cambia la etiqueta de la prenda: ' + data.codigo + ' → ' + nuevo.codigo)
+        } else notify('Registrado ✅ código ' + nuevo.codigo)
       }
 
       // Eliminar fotos marcadas
