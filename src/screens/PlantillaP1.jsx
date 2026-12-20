@@ -162,7 +162,7 @@ export default function PlantillaP1({
     softBg: '#fff0f5', softText: '#760035', filtroLabel: '#9a6a80', boxBorder: '#f9e0e9', boxText: '#5a4650',
     mapaBorder: '#f0cede', heroBg: `linear-gradient(120deg, ${primario}, #bd004e)`,
     footerBg: `linear-gradient(100deg, ${primario}, #b90050)`, pageBg: '#fff', text: '#34303a', logoColor: primario,
-    bannerBg: '#fff', footerSlogan: 'Aquí todo es barato', direccionDef: 'Caraz', acento: '#c2185b', pillText: '#8a3a5a',
+    bannerBg: '#fff', footerSlogan: 'Aquí todo es barato', direccionDef: 'Caraz', acento: '#c2185b', pillText: '#8a3a5a', horariosDef: 'Miércoles, Sábados, Domingos y Feriados\n12:00 pm a 8:00 pm',
   };
   const TEMA_CHIC = {
     headerBg: '#0b0b0b', searchBorder: '#c9a54a', navBg: '#0b0b0b',
@@ -171,7 +171,7 @@ export default function PlantillaP1({
     softBg: '#f6efdd', softText: '#4a3b15', filtroLabel: '#8a7340', boxBorder: '#ece3cf', boxText: '#3d3528',
     mapaBorder: '#e3d3a8', heroBg: 'linear-gradient(120deg, #0b0b0b, #2a2418)',
     footerBg: '#0b0b0b', pageBg: '#fff', text: '#1f1b14', logoColor: secundario,
-    bannerBg: '#0b0b0b', footerSlogan: '', direccionDef: '', acento: '#b8862b', pillText: '#4a3b15',
+    bannerBg: '#0b0b0b', footerSlogan: '', direccionDef: '', acento: '#b8862b', pillText: '#4a3b15', horariosDef: '',
   };
   const tm = { ...(cfg.plantilla === 'chic' ? TEMA_CHIC : TEMA_CASITA), ...(extra.tema || {}) };
   // Beneficios (franja bajo el banner): de la config de la tienda; si no hay, los del idioma.
@@ -549,12 +549,12 @@ export default function PlantillaP1({
               : <div style={{ height: "100%", minHeight: 240, borderRadius: 18, border: "2px dashed " + tm.mapaBorder, display: "flex", alignItems: "center", justifyContent: "center", color: "#bbb", fontSize: 14 }}>Mapa próximamente</div>}
           </div>
           <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ background: tm.softBg, borderRadius: 18, padding: "20px 22px", border: "1px solid " + tm.boxBorder }}>
+            {(cfg.horarios || tm.horariosDef) && <div style={{ background: tm.softBg, borderRadius: 18, padding: "20px 22px", border: "1px solid " + tm.boxBorder }}>
               <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.horarios}</p>
               <p style={{ margin: 0, color: tm.boxText, fontSize: 15, lineHeight: 1.7, whiteSpace: "pre-line" }}>
-                {cfg.horarios || "Miércoles, Sábados, Domingos y Feriados\n12:00 pm a 8:00 pm"}
+                {cfg.horarios || tm.horariosDef}
               </p>
-            </div>
+            </div>}
             <div style={{ background: tm.softBg, borderRadius: 18, padding: "20px 22px", border: "1px solid " + tm.boxBorder }}>
               <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.contacto}</p>
               {cfg.direccion && <p style={{ margin: "0 0 10px", color: tm.boxText, fontSize: 14 }}>📍 {cfg.direccion}</p>}
