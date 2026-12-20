@@ -88,6 +88,18 @@ export default function PlantillaP1({
     try { localStorage.setItem(favKey, JSON.stringify(n)); } catch {}
     return n;
   });
+  // ── Pantalla MÓVIL propia (solo si la tienda la tiene marcada: config.movil_propio) ──
+  const MQ_MOVIL = '(max-width: 767px)';
+  const [esMovil, setEsMovil] = useState(() => { try { return window.matchMedia(MQ_MOVIL).matches; } catch { return false; } });
+  useEffect(() => {
+    let mq; try { mq = window.matchMedia(MQ_MOVIL); } catch { return undefined; }
+    const f = (e) => setEsMovil(e.matches);
+    if (mq.addEventListener) mq.addEventListener('change', f); else mq.addListener(f);
+    return () => { if (mq.removeEventListener) mq.removeEventListener('change', f); else mq.removeListener(f); };
+  }, []);
+  const [mvMenu, setMvMenu] = useState(false);      // menú ☰ abierto
+  const [mvFiltros, setMvFiltros] = useState(false); // panel de filtros abierto
+  const [mvOrden, setMvOrden] = useState('destacados');
   const [fotoFull, setFotoFull] = useState(null); // url de la foto abierta a PANTALLA COMPLETA (zoom libre)
   // ── Zoom táctil (pellizco + arrastre) de la foto en el popup ──
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0, moving: false });
@@ -187,6 +199,8 @@ export default function PlantillaP1({
   const beneficios = Array.isArray(extra.beneficios) && extra.beneficios.length ? extra.beneficios : T.benef;
   // Carrusel de banners: config.banners = [url, url, ...]; si no hay, el hero_url de siempre.
   const banners = Array.isArray(extra.banners) ? extra.banners.filter(Boolean) : [];
+  const bannersMovil = Array.isArray(extra.banners_movil) && extra.banners_movil.filter(Boolean).length ? extra.banners_movil.filter(Boolean) : banners;
+  const usarMovil = !!extra.movil_propio && esMovil; // sin marca → la web normal que se acomoda
 
   const whatsappUrl = String(whatsapp).startsWith("http")
     ? whatsapp
@@ -494,8 +508,245 @@ export default function PlantillaP1({
       );
     };
 
+
+    // ─────────────── PANTALLA MÓVIL (config.movil_propio) ───────────────
+    if (usarMovil) {
+      const titulo = grupo === 'mujer' ? 'Moda Mujer' : grupo === 'hombre' ? 'Moda Hombre' : grupo === 'accesorios' ? 'Accesorios'
+        : grupo === 'ofertas' ? 'Ofertas' : grupo === 'favoritos' ? 'Mis favoritos' : 'Nuestros productos';
+      const valPrecio = (p) => { const v = Number(precioProducto(p)); return Number.isFinite(v) ? v : 0; };
+      const lista = [...filtrados];
+      if (mvOrden === 'menor') lista.sort((a, b) => valPrecio(a) - valPrecio(b));
+      else if (mvOrden === 'mayor') lista.sort((a, b) => valPrecio(b) - valPrecio(a));
+      else if (mvOrden === 'nuevos') lista.sort((a, b) => String(b.created_at || b.id || '').localeCompare(String(a.created_at || a.id || ''), undefined, { numeric: true }));
+      else lista.sort((a, b) => (b.destacado ? 1 : 0) - (a.destacado ? 1 : 0));
+      const tiposGrupo = grupo && grupo !== 'ofertas' && grupo !== 'favoritos' ? tiposDe(grupo) : [];
+      const elegirMv = (g, t = '') => { setMvMenu(false); elegir(g, t); };
+      const nFiltros = [fTalla, fColor, fPrecio].filter(Boolean).length;
+
+      const fila = (p, i) => {
+        const img = imagenProducto(p), pr = precioProducto(p), fav = favs.includes(p.id), ec = enCarrito(p);
+        return (
+          <div key={p.id || i} className="mv-card" style={{ border: ec ? `2px solid ${DOR}` : undefined }}>
+            <div className="mv-card-img" onClick={() => abrirModal(p)}>
+              {img ? <img src={img} alt={nombreProducto(p)} loading="lazy" /> : <span style={{ fontSize: 40, opacity: .3 }}>👗</span>}
+              {p.codigo && <span className="ch-cod">#{p.codigo}</span>}
+              {ec && <span className="ch-qty">×{ec.cantidad}</span>}
+            </div>
+            <div className="mv-card-body">
+              <div className="mv-card-top">
+                <div className="mv-card-nom" onClick={() => abrirModal(p)}>{nombreProducto(p)}</div>
+                <button className="mv-heart" aria-label="Favorito" onClick={() => toggleFav(p.id)}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : DOR} s={24} /></button>
+              </div>
+              {!p.es_catalogo && pr != null && pr !== '' && <span className="ch-precio mv-precio">{formatPrecio(pr)}</span>}
+              <button className="mv-add" onClick={() => onAgregar?.(p)}><Ic n="carrito" c="#fff" s={20} /> Agregar al carrito</button>
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div style={{ width: '100%', minHeight: '100vh', background: '#fbf8f1', color: '#1f1b14', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+          <style>{`
+            .mv-top { position:sticky; top:0; z-index:100; background:${NEG}; border-bottom:2px solid ${DOR}; box-shadow:0 2px 10px rgba(0,0,0,.35); }
+            .mv-head { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 6px; gap:8px; }
+            .mv-btn { background:none; border:none; padding:4px; cursor:pointer; display:flex; align-items:center; position:relative; color:#fff; text-decoration:none; }
+            .mv-logo { flex:1; display:flex; justify-content:center; cursor:pointer; min-width:0; }
+            .mv-logo img { height:34px; width:auto; max-width:100%; display:block; }
+            .mv-icons { display:flex; gap:10px; align-items:center; }
+            .mv-search { margin:2px 12px 8px; position:relative; }
+            .mv-search input { width:100%; box-sizing:border-box; padding:10px 14px 10px 40px; border-radius:24px; border:none; font-size:15px; outline:none; }
+            .mv-search .lupa { position:absolute; left:13px; top:50%; transform:translateY(-50%); display:flex; }
+            .mv-tabs { display:flex; gap:4px; overflow-x:auto; padding:0 8px 8px; scrollbar-width:none; }
+            .mv-tabs::-webkit-scrollbar { display:none; }
+            .mv-tab { background:none; border:none; color:#fff; font-size:14px; font-weight:600; white-space:nowrap; padding:7px 13px; border-radius:18px; display:flex; align-items:center; gap:4px; cursor:pointer; text-decoration:none; }
+            .mv-tab.on { background:linear-gradient(180deg,#f3d27a,${DOR}); color:${NEG}; font-weight:800; }
+            .mv-sub { display:flex; gap:6px; overflow-x:auto; padding:10px 12px 0; scrollbar-width:none; }
+            .mv-sub::-webkit-scrollbar { display:none; }
+            .mv-sub span { flex:0 0 auto; border:1px solid ${DOR}; color:#5a4515; background:#fff; padding:5px 12px; border-radius:16px; font-size:13px; font-weight:600; }
+            .mv-sub span.on { background:${DOR}; color:${NEG}; }
+            .mv-benef { display:grid; grid-template-columns:repeat(3,1fr); background:#f7f1e3; padding:10px 6px; }
+            .mv-benef-it { display:flex; align-items:center; gap:6px; padding:0 6px; }
+            .mv-benef-it + .mv-benef-it { border-left:1px solid #d9c79a; }
+            .mv-benef-tit { font-size:12px; font-weight:700; line-height:1.15; }
+            .mv-benef-sub { font-size:11px; color:#555; line-height:1.15; }
+            .mv-benef-sub.dest { color:${DOR}; font-family:Georgia,serif; font-style:italic; font-weight:800; font-size:15px; }
+            .mv-sec-head { display:flex; justify-content:space-between; align-items:center; padding:16px 14px 6px; }
+            .mv-sec-tit { font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:24px; display:flex; align-items:center; gap:8px; }
+            .mv-vermas { background:#f6e3ad; color:${NEG}; font-size:14px; font-weight:700; padding:6px 14px; border-radius:18px; border:none; cursor:pointer; }
+            .mv-tools { display:flex; align-items:center; gap:10px; padding:4px 14px 10px; }
+            .mv-filtrar { background:#f1ead8; border:none; border-radius:18px; padding:8px 14px; font-size:14px; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer; color:#1f1b14; }
+            .mv-orden { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:13px; color:#555; }
+            .mv-orden select { background:#f1ead8; border:none; border-radius:18px; padding:8px 10px; font-size:14px; font-weight:700; color:#1f1b14; }
+            .mv-lista { display:flex; flex-direction:column; gap:12px; padding:0 12px 24px; }
+            .mv-card { display:flex; background:#fff; border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(40,30,10,.10); border:1px solid #efe6d2; min-height:150px; }
+            .mv-card-img { position:relative; flex:0 0 44%; background:#f5f2ec; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+            .mv-card-img img { width:100%; height:100%; object-fit:cover; position:absolute; inset:0; }
+            .mv-card-body { flex:1; padding:10px 12px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+            .mv-card-top { display:flex; gap:6px; align-items:flex-start; }
+            .mv-card-nom { flex:1; font-size:16px; font-weight:700; line-height:1.2; cursor:pointer; }
+            .mv-heart { background:none; border:none; padding:0; cursor:pointer; display:flex; }
+            .mv-precio { align-self:flex-start; font-size:17px; padding:5px 14px; }
+            .mv-add { margin-top:auto; background:${NEG}; color:#fff; border:none; border-radius:10px; padding:10px 8px; font-size:15px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+            .mv-velo { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:300; }
+            .mv-drawer { position:fixed; top:0; left:0; bottom:0; width:78%; max-width:320px; background:${NEG}; z-index:301; overflow-y:auto; padding:16px 0; border-right:2px solid ${DOR}; }
+            .mv-drawer .it { color:#fff; padding:12px 20px; font-size:16px; font-weight:600; cursor:pointer; display:block; text-decoration:none; }
+            .mv-drawer .sub { color:#d8c58f; padding:8px 20px 8px 36px; font-size:14px; cursor:pointer; }
+            .mv-sheet { position:fixed; left:0; right:0; bottom:0; max-height:75vh; overflow-y:auto; background:#fff; z-index:301; border-radius:20px 20px 0 0; padding:16px 16px 24px; }
+            .mv-sheet h4 { margin:12px 0 8px; font-size:13px; color:${tm.filtroLabel}; }
+            .mv-chips { display:flex; flex-wrap:wrap; gap:8px; }
+          `}</style>
+
+          {/* ══ CABECERA ══ */}
+          <div className="mv-top">
+            <div className="mv-head">
+              <button className="mv-btn" aria-label="Menú" onClick={() => setMvMenu(true)}><svg width="28" height="28" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              <div className="mv-logo" onClick={irInicio}>
+                {cfg.logo_url ? <img src={cfg.logo_url} alt={cfg.nombre_tienda || ''} /> : <strong style={{ color: DOR, fontSize: 22 }}>{cfg.nombre_tienda}</strong>}
+              </div>
+              <div className="mv-icons">
+                {whatsapp && <a className="mv-btn" href={waCuenta} target="_blank" rel="noopener noreferrer" aria-label="Mi cuenta"><Ic n="usuario" c="#fff" s={24} /></a>}
+                <button className="mv-btn" aria-label="Favoritos" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}><Ic n="corazon" c="#fff" s={24} />{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}</button>
+                <button className="mv-btn" aria-label="Carrito" onClick={onVerCarrito}><Ic n="carrito" c="#fff" s={24} /><span className="ch-badge">{totalItems}</span></button>
+              </div>
+            </div>
+            <div className="mv-search">
+              <span className="lupa"><Ic n="lupa" c="#333" s={18} /></span>
+              <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.target.blur(); irProductos(); } }} type="search" placeholder="Buscar productos..." />
+            </div>
+            <nav className="mv-tabs">
+              <button className={'mv-tab' + (!grupo ? ' on' : '')} onClick={irInicio}>Inicio</button>
+              {menu.map((m) => (
+                <button key={m.k} className={'mv-tab' + (grupo === m.k ? ' on' : '')} onClick={() => elegir(m.k)}>
+                  {m.t}{m.sub && <Ic n="abajo" c={grupo === m.k ? NEG : DOR} s={13} />}
+                </button>
+              ))}
+              <a className="mv-tab" href="#visitanos">Visítanos</a>
+            </nav>
+          </div>
+
+          {/* ══ BANNERS (versión celular si existe) ══ */}
+          {!grupo && !busqueda && (bannersMovil.length > 0
+            ? <Carrusel banners={bannersMovil} alt={cfg.nombre_tienda || ''} fondo={NEG} />
+            : cfg.hero_url ? <img src={cfg.hero_url} alt="" style={{ width: '100%', display: 'block' }} /> : null)}
+
+          {/* ══ BENEFICIOS ══ */}
+          {!grupo && !busqueda && benef.length > 0 && (
+            <section className="mv-benef">
+              {benef.slice(0, 3).map((b, i) => (
+                <div key={i} className="mv-benef-it">
+                  <Ic n={b[0]} c={DOR} s={30} />
+                  <div><div className="mv-benef-tit">{b[1]}</div>{b[2] && <div className={'mv-benef-sub' + (b[3] ? ' dest' : '')}>{b[2]}</div>}</div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {/* ══ LISTADO ══ */}
+          <section id="productos">
+            <div className="mv-sec-head">
+              <span className="mv-sec-tit"><Ic n="gancho" c={DOR} s={28} /> {titulo}</span>
+              {grupo
+                ? <button className="mv-vermas" onClick={() => { setGrupo(null); setFTipo(''); }}>Ver todo ✕</button>
+                : <button className="mv-vermas" onClick={() => elegir('mujer')}>Ver más ›</button>}
+            </div>
+            {tiposGrupo.length > 0 && (
+              <div className="mv-sub">
+                <span className={!fTipo ? 'on' : ''} onClick={() => setFTipo('')}>Todo</span>
+                {tiposGrupo.map((t) => <span key={t} className={fTipo === t ? 'on' : ''} onClick={() => setFTipo(fTipo === t ? '' : t)}>{t}</span>)}
+              </div>
+            )}
+            <div className="mv-tools" style={{ paddingTop: 10 }}>
+              <button className="mv-filtrar" onClick={() => setMvFiltros(true)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1f1b14" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /><circle cx="9" cy="6" r="2" fill="#fff" /><circle cx="15" cy="12" r="2" fill="#fff" /><circle cx="8" cy="18" r="2" fill="#fff" /></svg>
+                Filtrar{nFiltros > 0 && ` (${nFiltros})`}
+              </button>
+              <label className="mv-orden">Ordenar por:
+                <select value={mvOrden} onChange={(e) => setMvOrden(e.target.value)}>
+                  <option value="destacados">Destacados</option>
+                  <option value="nuevos">Más nuevos</option>
+                  <option value="menor">Menor precio</option>
+                  <option value="mayor">Mayor precio</option>
+                </select>
+              </label>
+            </div>
+            <p style={{ fontSize: 13, color: '#999', margin: '0 14px 10px' }}>{T.nResultados(lista.length)}</p>
+            {lista.length
+              ? <div className="mv-lista">{lista.map(fila)}</div>
+              : <div className="ch-pronto">{grupo === 'favoritos' ? 'Aún no tienes favoritos: toca el ♡ de una prenda' : '✨ Muy pronto nuevas prendas aquí'}</div>}
+          </section>
+
+          {/* ══ VISÍTANOS ══ */}
+          <section id="visitanos" style={{ padding: '24px 14px', background: '#f7f1e3' }}>
+            <h2 className="ch-h2" style={{ justifyContent: 'center', fontSize: 24 }}>Visítanos</h2>
+            {cfg.mapa_url && <img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: '100%', borderRadius: 16, display: 'block', marginBottom: 12 }} />}
+            {cfg.horarios && <div style={{ background: '#fff', borderRadius: 16, padding: '14px 16px', border: '1px solid #efe6d2', marginBottom: 12 }}><b>🕒 Horarios de atención</b><p style={{ margin: '6px 0 0', whiteSpace: 'pre-line' }}>{cfg.horarios}</p></div>}
+            <div style={{ background: '#fff', borderRadius: 16, padding: '14px 16px', border: '1px solid #efe6d2' }}>
+              <b>📞 Contáctanos</b>
+              {cfg.direccion && <p style={{ margin: '6px 0 10px' }}>📍 {cfg.direccion}</p>}
+              {whatsapp && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', justifyContent: 'center', gap: 8, background: '#25D366', color: '#fff', padding: '12px 20px', borderRadius: 50, fontWeight: 800, textDecoration: 'none' }}>WhatsApp {whatsapp}</a>}
+            </div>
+          </section>
+
+          {/* ══ PIE ══ */}
+          <footer className="ch-foot" style={{ padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {cfg.direccion && <div className="ch-foot-it"><Ic n="pin" c={DOR} s={26} /><span>{cfg.direccion}</span></div>}
+            {whatsapp && <a className="ch-foot-it" href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#fff', textDecoration: 'none' }}><Ic n="whatsapp" c={DOR} s={28} /><span className="ch-foot-wa" style={{ fontSize: 20 }}>{String(whatsapp).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}</span></a>}
+            {(redes.facebook || redes.instagram || redes.tiktok) && (
+              <div className="ch-foot-it"><span style={{ fontSize: 14 }}>Síguenos:</span>
+                {redes.facebook && <a className="ch-red" href={redes.facebook} target="_blank" rel="noopener noreferrer"><Ic n="facebook" c={NEG} s={20} /></a>}
+                {redes.instagram && <a className="ch-red" href={redes.instagram} target="_blank" rel="noopener noreferrer"><Ic n="instagram" c={NEG} s={20} /></a>}
+                {redes.tiktok && <a className="ch-red" href={redes.tiktok} target="_blank" rel="noopener noreferrer"><Ic n="tiktok" c={NEG} s={20} /></a>}
+              </div>
+            )}
+            {onIntranet && <p onClick={onIntranet} style={{ textAlign: 'center', fontSize: 11, color: '#666', margin: 0, cursor: 'pointer' }}>· intranet ·</p>}
+          </footer>
+
+          {/* ══ MENÚ ☰ ══ */}
+          {mvMenu && <>
+            <div className="mv-velo" onClick={() => setMvMenu(false)} />
+            <div className="mv-drawer">
+              <div style={{ padding: '0 20px 14px', borderBottom: `1px solid ${DOR}`, marginBottom: 8 }}>
+                {cfg.logo_url ? <img src={cfg.logo_url} alt="" style={{ height: 30 }} /> : <strong style={{ color: DOR }}>{cfg.nombre_tienda}</strong>}
+                {cfg.slogan && <div style={{ color: DOR, fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: 14, marginTop: 6 }}>{cfg.slogan}</div>}
+              </div>
+              <div className="it" onClick={() => { setMvMenu(false); irInicio(); }}>Inicio</div>
+              {menu.map((m) => (
+                <div key={m.k}>
+                  <div className="it" onClick={() => elegirMv(m.k)}>{m.t}</div>
+                  {m.sub && tiposDe(m.k).map((t) => <div key={t} className="sub" onClick={() => elegirMv(m.k, t)}>{t}</div>)}
+                </div>
+              ))}
+              <a className="it" href="#visitanos" onClick={() => setMvMenu(false)}>Visítanos</a>
+              <div className="it" onClick={() => elegirMv('favoritos')}>♡ Mis favoritos</div>
+              {whatsapp && <a className="it" href={waCuenta} target="_blank" rel="noopener noreferrer">Mi cuenta (WhatsApp)</a>}
+            </div>
+          </>}
+
+          {/* ══ FILTROS (panel inferior) ══ */}
+          {mvFiltros && <>
+            <div className="mv-velo" onClick={() => setMvFiltros(false)} />
+            <div className="mv-sheet">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <b style={{ fontSize: 18 }}>Filtrar</b>
+                <button onClick={() => setMvFiltros(false)} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer' }}>✕</button>
+              </div>
+              {opciones.tallas.length > 0 && <><h4>{T.talla}</h4><div className="mv-chips">{opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}</div></>}
+              {opciones.colores.length > 0 && <><h4>{T.color}</h4><div className="mv-chips">{opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}</div></>}
+              {opciones.precios.length > 0 && <><h4>{T.precio}</h4><div className="mv-chips">{opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}</div></>}
+              <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
+                <button onClick={() => { setFTalla(''); setFColor(''); setFPrecio(''); }} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar</button>
+                <button onClick={() => { setMvFiltros(false); irProductos(); }} style={{ flex: 2, padding: 12, borderRadius: 12, border: 'none', background: NEG, color: '#fff', fontWeight: 700 }}>Ver {filtrados.length} prendas</button>
+              </div>
+            </div>
+          </>}
+
+          {overlays}
+        </div>
+      );
+    }
+
     return (
-      <div style={{ width: '100%', minHeight: '100vh', background: '#fff', color: '#1f1b14', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+        <div style={{ width: '100%', minHeight: '100vh', background: '#fff', color: '#1f1b14', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
         <style>{`
           .ch-top { position:sticky; top:0; z-index:100; background:${NEG}; box-shadow:0 2px 12px rgba(0,0,0,.35); }
           .ch-head { max-width:1240px; margin:0 auto; padding:10px 24px 8px; display:flex; align-items:center; gap:22px; border-bottom:1px solid ${DOR}; }
@@ -986,6 +1237,7 @@ function Carrusel({ banners, alt, fondo }) {
   const [i, setI] = useState(0);
   const n = banners.length;
   const ir = (k) => setI(((k % n) + n) % n);
+  const toque = useRef(null); // deslizar con el dedo en celular
   useEffect(() => {
     if (n < 2) return;
     const t = setInterval(() => setI((x) => (x + 1) % n), 6000);
@@ -998,7 +1250,13 @@ function Carrusel({ banners, alt, fondo }) {
     alignItems: 'center', justifyContent: 'center', lineHeight: 1, zIndex: 2,
   });
   return (
-    <div style={{ position: 'relative', width: '100%', background: fondo, overflow: 'hidden' }}>
+    <div style={{ position: 'relative', width: '100%', background: fondo, overflow: 'hidden' }}
+      onTouchStart={(e) => { toque.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => {
+        if (toque.current == null || n < 2) return;
+        const dx = e.changedTouches[0].clientX - toque.current; toque.current = null;
+        if (Math.abs(dx) > 40) ir(dx < 0 ? i + 1 : i - 1);
+      }}>
       <style>{`
         .lc-carr-img { display:block; width:100%; height:auto; max-height:460px; object-fit:contain; margin:0 auto; }
         @media (max-width:640px){ .lc-carr-flecha { display:none !important; } }
