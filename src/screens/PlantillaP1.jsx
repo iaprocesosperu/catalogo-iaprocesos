@@ -512,7 +512,7 @@ export default function PlantillaP1({
     // ─────────────── PANTALLA MÓVIL (config.movil_propio) ───────────────
     if (usarMovil) {
       const titulo = grupo === 'mujer' ? 'Moda Mujer' : grupo === 'hombre' ? 'Moda Hombre' : grupo === 'accesorios' ? 'Accesorios'
-        : grupo === 'ofertas' ? 'Ofertas' : grupo === 'favoritos' ? 'Mis favoritos' : 'Nuestros productos';
+        : grupo === 'ofertas' ? 'Ofertas' : grupo === 'favoritos' ? 'Mis favoritos' : 'Productos';
       const valPrecio = (p) => { const v = Number(precioProducto(p)); return Number.isFinite(v) ? v : 0; };
       const lista = [...filtrados];
       if (mvOrden === 'menor') lista.sort((a, b) => valPrecio(a) - valPrecio(b));
@@ -547,6 +547,16 @@ export default function PlantillaP1({
       return (
         <div style={{ width: '100%', minHeight: '100vh', background: '#fbf8f1', color: '#1f1b14', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
           <style>{`
+            .ch-badge { position:absolute; top:-6px; right:-8px; background:${DOR}; color:${NEG}; font-size:11px; font-weight:800; min-width:18px; height:18px; border-radius:9px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+            .ch-precio { background:linear-gradient(180deg,#f6dc8c,${DOR}); color:${NEG}; font-weight:800; padding:5px 12px; border-radius:16px; font-size:15px; }
+            .ch-cod { position:absolute; top:8px; left:8px; background:rgba(255,255,255,.9); color:#888; font-size:11px; font-weight:700; padding:2px 7px; border-radius:10px; z-index:1; }
+            .ch-qty { position:absolute; bottom:8px; left:8px; background:${DOR}; color:${NEG}; font-size:12px; font-weight:800; padding:2px 8px; border-radius:10px; z-index:1; }
+            .ch-pronto { padding:40px 10px; text-align:center; color:#8a7340; font-family:Georgia, serif; font-style:italic; font-size:18px; }
+            .ch-h2 { font-family:Georgia, serif; font-style:italic; font-size:26px; margin:8px 0 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+            .ch-foot { background:${NEG}; color:#fff; border-top:3px solid ${DOR}; }
+            .ch-foot-it { display:flex; align-items:center; gap:12px; font-size:15px; }
+            .ch-foot-wa { font-weight:800; letter-spacing:.5px; }
+            .ch-red { width:40px; height:40px; border-radius:50%; background:${DOR}; display:flex; align-items:center; justify-content:center; }
             .mv-top { position:sticky; top:0; z-index:100; background:${NEG}; border-bottom:2px solid ${DOR}; box-shadow:0 2px 10px rgba(0,0,0,.35); }
             .mv-head { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 6px; gap:8px; }
             .mv-btn { background:none; border:none; padding:4px; cursor:pointer; display:flex; align-items:center; position:relative; color:#fff; text-decoration:none; }
@@ -571,8 +581,8 @@ export default function PlantillaP1({
             .mv-benef-sub { font-size:11px; color:#555; line-height:1.15; }
             .mv-benef-sub.dest { color:${DOR}; font-family:Georgia,serif; font-style:italic; font-weight:800; font-size:15px; }
             .mv-sec-head { display:flex; justify-content:space-between; align-items:center; padding:16px 14px 6px; }
-            .mv-sec-tit { font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:24px; display:flex; align-items:center; gap:8px; }
-            .mv-vermas { background:#f6e3ad; color:${NEG}; font-size:14px; font-weight:700; padding:6px 14px; border-radius:18px; border:none; cursor:pointer; }
+            .mv-sec-tit { font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:22px; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+            .mv-vermas { background:#f6e3ad; color:${NEG}; font-size:14px; font-weight:700; padding:6px 14px; border-radius:18px; border:none; cursor:pointer; white-space:nowrap; flex:0 0 auto; }
             .mv-tools { display:flex; align-items:center; gap:10px; padding:4px 14px 10px; }
             .mv-filtrar { background:#f1ead8; border:none; border-radius:18px; padding:8px 14px; font-size:14px; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer; color:#1f1b14; }
             .mv-orden { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:13px; color:#555; }
@@ -634,7 +644,7 @@ export default function PlantillaP1({
             <section className="mv-benef">
               {benef.slice(0, 3).map((b, i) => (
                 <div key={i} className="mv-benef-it">
-                  <Ic n={b[0]} c={DOR} s={30} />
+                  <Ic n={b[0]} c={DOR} s={26} />
                   <div><div className="mv-benef-tit">{b[1]}</div>{b[2] && <div className={'mv-benef-sub' + (b[3] ? ' dest' : '')}>{b[2]}</div>}</div>
                 </div>
               ))}
