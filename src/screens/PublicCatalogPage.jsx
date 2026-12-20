@@ -84,6 +84,11 @@ export default function PublicCatalogPage({ onIntranet }) {
       }
       if (cfgErr || !cfg) { setError('Catálogo no disponible'); setLoading(false); return }
       setConfig(cfg)
+      // Recordar el color de la tienda para la pantalla "Cargando tienda..." de la próxima visita
+      try {
+        const colCarga = cfg.plantilla === 'chic' ? (cfg.color_secundario || '#D4A537') : '#e5005b'
+        localStorage.setItem('color_carga_' + window.location.hostname, colCarga)
+      } catch { /* sin almacenamiento */ }
 
       // ─── Estadísticas: registrar la visita (una vez por carga) ───
       try {
@@ -235,15 +240,22 @@ export default function PublicCatalogPage({ onIntranet }) {
     setCatalogoAbierto(null)
   }
 
-  if (loading) return (
+  if (loading) {
+    let colCarga = '#e5005b'
+    try {
+      colCarga = localStorage.getItem('color_carga_' + window.location.hostname)
+        || (window.location.hostname.includes('amychic') ? '#D4A537' : '#e5005b')
+    } catch { /* sin almacenamiento */ }
+    return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff' }}>
       <style>{`@keyframes lcspin{to{transform:rotate(360deg)}}`}</style>
       <div style={{ textAlign: 'center' }}>
-        <div style={{ width: 44, height: 44, border: '4px solid #f3dce5', borderTopColor: '#e5005b', borderRadius: '50%', margin: '0 auto 14px', animation: 'lcspin .8s linear infinite' }} />
-        <p style={{ color: '#e5005b', fontSize: 15, fontWeight: 700 }}>Cargando tienda...</p>
+        <div style={{ width: 44, height: 44, border: '4px solid ' + (colCarga === '#e5005b' ? '#f3dce5' : colCarga + '33'), borderTopColor: colCarga, borderRadius: '50%', margin: '0 auto 14px', animation: 'lcspin .8s linear infinite' }} />
+        <p style={{ color: colCarga, fontSize: 15, fontWeight: 700 }}>Cargando tienda...</p>
       </div>
     </div>
-  )
+    )
+  }
 
   if (error) return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', background: '#fff' }}>
