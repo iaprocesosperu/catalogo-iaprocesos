@@ -79,6 +79,15 @@ export default function PlantillaP1({
   const [fColor, setFColor] = useState('');
   const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
+  // ── Solo plantilla "chic": grupo del menú (mujer/hombre/accesorios/ofertas/favoritos) y favoritos ──
+  const [grupo, setGrupo] = useState(null);
+  const favKey = 'fav_' + (config?.empresa_id || '') + '_' + (config?.id || '');
+  const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem(favKey) || '[]'); } catch { return []; } });
+  const toggleFav = (id) => setFavs((f) => {
+    const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
+    try { localStorage.setItem(favKey, JSON.stringify(n)); } catch {}
+    return n;
+  });
   const [fotoFull, setFotoFull] = useState(null); // url de la foto abierta a PANTALLA COMPLETA (zoom libre)
   // ── Zoom táctil (pellizco + arrastre) de la foto en el popup ──
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0, moving: false });
@@ -203,6 +212,17 @@ export default function PlantillaP1({
   const generoDe = (p) => (p.atributos && p.atributos.genero) || '';
   const tipoDe = (p) => (p.categorias && p.categorias.nombre) || '';
   const tallaDe = (p) => (p.atributos && p.atributos.talla) || '';
+  // Grupos del menú "chic": por género (Unisex entra en ambos), accesorios por tipo, ofertas = destacados
+  const RE_ACC = /accesor|cartera|bolso|mochila|collar|arete|lente|gorr|correa|cintur|billetera|reloj|pulsera|bufanda|cartuchera/i;
+  const enGrupo = (p, g) => {
+    const gen = (generoDe(p) || '').toLowerCase();
+    if (g === 'mujer') return gen === 'mujer' || gen === 'unisex';
+    if (g === 'hombre') return gen === 'hombre' || gen === 'unisex';
+    if (g === 'accesorios') return RE_ACC.test(tipoDe(p));
+    if (g === 'ofertas') return !!p.destacado;
+    if (g === 'favoritos') return favs.includes(p.id);
+    return true;
+  };
   const formatPrecio = (precio) =>
     precio !== undefined && precio !== null && precio !== "" ? `S/ ${Number(precio).toFixed(2)}` : "";
 
@@ -247,6 +267,7 @@ export default function PlantillaP1({
   const filtrados = useMemo(() => {
     const res = articulos.filter((p) => {
       if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
+      if (grupo && !enGrupo(p, grupo)) return false;
       if (fGenero && generoDe(p) !== fGenero) return false;
       if (fTipo && tipoDe(p) !== fTipo) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
@@ -261,7 +282,7 @@ export default function PlantillaP1({
     });
     // Los CATÁLOGOS salen primero
     return res.sort((a, b) => (b.es_catalogo ? 1 : 0) - (a.es_catalogo ? 1 : 0));
-  }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda]);
+  }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda, grupo, favs]);
 
   // Destacados: los marcados de la LÍNEA activa; si no hay ninguno, los primeros 4 con foto
   const destacados = useMemo(() => {
@@ -324,6 +345,377 @@ export default function PlantillaP1({
       </div>
     );
   };
+
+  // Popup de producto + visor de foto: compartidos por todas las variantes de la plantilla
+  const overlays = (
+    <>
+      {/* ══ POPUP DE PRODUCTO (con flechas ‹ › y responsive) ══ */}
+      {prodModal && (() => {
+        const idx = filtrados.findIndex((p) => p.id === prodModal.id);
+        const total = filtrados.length;
+        return (
+          <div onClick={() => { resetZoom(); setProdModal(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+            <style>{`
+              .lc-modal { background:#fff; border-radius:20px; max-width:780px; width:100%; max-height:92vh; overflow:auto; display:flex; flex-wrap:wrap; position:relative; }
+              .lc-modal-img { flex:1 1 300px; background:${tm.cardImgBg}; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
+              .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:12px; }
+              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; transform-origin:center; user-select:none; -webkit-user-select:none; }
+              .lc-modal-info { flex:1 1 280px; padding:22px; display:flex; flex-direction:column; gap:11px; }
+              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:${tm.acento}; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
+              .lc-nav:hover { background:${tm.acento}; color:#fff; transform:translateY(-50%) scale(1.06); }
+              .lc-close { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.18); font-size:22px; cursor:pointer; z-index:10; display:flex; align-items:center; justify-content:center; color:#555; line-height:1; }
+              .lc-close:hover { background:${tm.acento}; color:#fff; }
+              @media (max-width:640px){
+                .lc-modal-img { min-height:200px; max-height:38vh; }
+                .lc-modal-img img { max-height:36vh; }
+                .lc-modal-info { padding:16px; }
+                .lc-nav { width:36px; height:36px; font-size:18px; }
+              }
+            `}</style>
+            <div onClick={(e) => e.stopPropagation()} className="lc-modal">
+              {/* Botón cerrar flotante (arriba-derecha, no choca con flechas) */}
+              <button className="lc-close" onClick={() => { resetZoom(); setProdModal(null); }}>✕</button>
+              {/* Flechas */}
+              {total > 1 && (
+                <>
+                  <button className="lc-nav" style={{ left: 10 }} onClick={() => navegarModal(-1)}>‹</button>
+                  <button className="lc-nav" style={{ right: 10 }} onClick={() => navegarModal(1)}>›</button>
+                </>
+              )}
+              <div className="lc-modal-img">
+                <div className="lc-zoom" ref={zoomRef}>
+                  {imagenProducto(prodModal)
+                    ? <>
+                        <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
+                          onClick={() => { setZoom({ s: 1, x: 0, y: 0, moving: false }); setFotoFull(imagenProducto(prodModal)); }}
+                          style={{ cursor: 'zoom-in' }} />
+                        <span style={{ position: 'absolute', bottom: 10, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 14, pointerEvents: 'none' }}>🔍 Toca para ampliar</span>
+                      </>
+                    : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
+                </div>
+                {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
+              </div>
+              <div className="lc-modal-info">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                  <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: tm.text, lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
+                </div>
+                <p style={{ margin: 0, fontSize: 28, fontWeight: 900, color: primario }}>{formatPrecio(precioProducto(prodModal))}</p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {generoDe(prodModal) && <span style={pill()}>👤 {generoDe(prodModal)}</span>}
+                  {tallaDe(prodModal) && <span style={pill()}>📏 Talla {tallaDe(prodModal)}</span>}
+                  {/* En Belleza y Cuidado Personal NO se muestra el color (es una variante, no un color de ropa) */}
+                  {prodModal.color && !/belleza|cuidado personal/i.test(prodModal.lineas?.nombre || '') && <span style={pill()}>🎨 {prodModal.color}</span>}
+                  {prodModal.categorias?.nombre && <span style={pill()}>{prodModal.categorias.nombre}</span>}
+                </div>
+                {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
+                {prodModal.detalle_web && <p style={{ margin: 0, fontSize: 14, color: "#555", lineHeight: 1.6 }}>{prodModal.detalle_web}</p>}
+                {prodModal.link_info && <a href={prodModal.link_info} target="_blank" rel="noreferrer" style={{ fontSize: 14, color: primario, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>🔎 Ver más información</a>}
+                <div style={{ display: "flex", gap: 10, marginTop: "auto", flexWrap: "wrap", paddingTop: 8 }}>
+                  <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>{T.agregar}</button>
+                  <a href={waProducto(prodModal)} onClick={() => { try { onTrack?.(prodModal?.id, 'consultar'); } catch {} }} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>
+                </div>
+                {total > 1 && idx >= 0 && <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", margin: "4px 0 0" }}>{T.navegar(idx + 1, total)}</p>}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Visor de foto a PANTALLA COMPLETA — zoom libre con los dedos (pinch) y doble toque */}
+      {fotoFull && (
+        <div
+          onClick={() => { setFotoFull(null); resetZoom(); }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', touchAction: 'none' }}>
+          <button onClick={(e) => { e.stopPropagation(); setFotoFull(null); resetZoom(); }}
+            style={{ position: 'absolute', top: 14, right: 14, zIndex: 3, width: 44, height: 44, borderRadius: 22, border: 'none', background: 'rgba(255,255,255,.2)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>✕</button>
+          <span style={{ position: 'absolute', top: 18, left: 16, zIndex: 3, color: 'rgba(255,255,255,.7)', fontSize: 12, fontWeight: 600, pointerEvents: 'none' }}>Pellizca para zoom · doble toque · arrastra</span>
+          <img
+            src={fotoFull} alt="" draggable={false}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => { e.stopPropagation(); setZoom(z => z.s > 1 ? { s: 1, x: 0, y: 0, moving: false } : { s: 2.6, x: 0, y: 0, moving: false }); }}
+            onTouchStart={onZoomTouchStart} onTouchMove={onZoomTouchMove} onTouchEnd={onZoomTouchEnd}
+            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', transform: `scale(${zoom.s}) translate(${zoom.x}px, ${zoom.y}px)`, transition: zoom.moving ? 'none' : 'transform .15s ease', transformOrigin: 'center', touchAction: 'none', cursor: zoom.s > 1 ? 'grab' : 'zoom-in', userSelect: 'none' }} />
+        </div>
+      )}
+    </>
+  );
+
+  // ═══════════════════════════════════════════════════════════════
+  // PLANTILLA "CHIC" (boutique negro y dorado) — misma lógica (filtros,
+  // carrito, popup), otra estructura visual. Todo dato sale de cfg/config.
+  // ═══════════════════════════════════════════════════════════════
+  if (cfg.plantilla === 'chic') {
+    const DOR = secundario, NEG = '#0b0b0b';
+    const tiposDe = (g) => [...new Set(articulos.filter((p) => enGrupo(p, g)).map(tipoDe).filter(Boolean))].sort();
+    const irProductos = () => { try { document.getElementById('productos')?.scrollIntoView({ behavior: 'smooth' }); } catch {} };
+    const elegir = (g, tipo = '') => { setGrupo(g); setFTipo(tipo); setFGenero(''); irProductos(); };
+    const menu = [
+      { k: 'mujer', t: 'Ropa Mujer', sub: true }, { k: 'hombre', t: 'Ropa Hombre', sub: true },
+      { k: 'accesorios', t: 'Accesorios', sub: true }, { k: 'ofertas', t: 'Ofertas' },
+    ];
+    const redes = (extra.redes && typeof extra.redes === 'object') ? extra.redes : {};
+    const waCuenta = `https://wa.me/51${String(whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent('Hola ' + (cfg.nombre_tienda || '') + ', quiero consultar mi pedido')}`;
+    const benef = Array.isArray(extra.beneficios) ? extra.beneficios : [];
+    const muestra = (g) => articulos.filter((p) => enGrupo(p, g) && imagenProducto(p)).slice(0, 3);
+
+    const tarjeta = (p, i, compacta) => {
+      const img = imagenProducto(p), pr = precioProducto(p), fav = favs.includes(p.id), ec = enCarrito(p);
+      return (
+        <div key={p.id || i} className={compacta ? 'ch-card ch-card-s' : 'ch-card'} style={{ border: ec ? `2px solid ${DOR}` : undefined }}>
+          <div className="ch-card-img" onClick={() => abrirModal(p)}>
+            {img ? <img src={img} alt={nombreProducto(p)} loading="lazy" /> : <span style={{ fontSize: 40, opacity: .3 }}>👗</span>}
+            <button className="ch-heart" aria-label="Favorito" onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : '#333'} s={20} /></button>
+            {p.codigo && <span className="ch-cod">#{p.codigo}</span>}
+            {ec && <span className="ch-qty">×{ec.cantidad}</span>}
+          </div>
+          <div className="ch-card-body">
+            <div className="ch-card-nom" onClick={() => abrirModal(p)}>{nombreProducto(p)}</div>
+            <div className="ch-card-pie">
+              {!p.es_catalogo && pr != null && pr !== '' && <span className="ch-precio">{formatPrecio(pr)}</span>}
+              <button className="ch-add" aria-label="Agregar al carrito" onClick={() => onAgregar?.(p)}><Ic n="carrito" c="#fff" s={18} /></button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const seccion = (g, titulo) => {
+      const items = muestra(g);
+      return (
+        <div className="ch-sec">
+          <div className="ch-sec-head">
+            <span className="ch-sec-tit"><Ic n="gancho" c={DOR} s={30} /> {titulo}</span>
+            <span className="ch-vermas" onClick={() => elegir(g)}>Ver más ›</span>
+          </div>
+          {items.length
+            ? <div className="ch-sec-grid">{items.map((p, i) => tarjeta(p, i, true))}</div>
+            : <div className="ch-pronto">✨ Muy pronto nuevas prendas</div>}
+        </div>
+      );
+    };
+
+    return (
+      <div style={{ width: '100%', minHeight: '100vh', background: '#fff', color: '#1f1b14', fontFamily: "'Segoe UI', Arial, sans-serif" }}>
+        <style>{`
+          .ch-top { position:sticky; top:0; z-index:100; background:${NEG}; box-shadow:0 2px 12px rgba(0,0,0,.35); }
+          .ch-head { max-width:1240px; margin:0 auto; padding:10px 24px 8px; display:flex; align-items:center; gap:22px; border-bottom:1px solid ${DOR}; }
+          .ch-brand { display:flex; align-items:center; gap:16px; flex:0 0 auto; }
+          .ch-brand img { height:46px; width:auto; display:block; }
+          .ch-brand .sep { width:1px; height:42px; background:${DOR}; opacity:.8; }
+          .ch-slogan { color:${DOR}; font-family:Georgia, 'Times New Roman', serif; font-style:italic; font-size:16px; line-height:1.15; max-width:190px; }
+          .ch-search { flex:1 1 auto; max-width:420px; margin:0 auto; position:relative; }
+          .ch-search input { width:100%; box-sizing:border-box; padding:10px 16px 10px 42px; border-radius:24px; border:none; font-size:14px; outline:none; }
+          .ch-search .lupa { position:absolute; left:14px; top:50%; transform:translateY(-50%); display:flex; }
+          .ch-icons { display:flex; gap:22px; flex:0 0 auto; }
+          .ch-icon { background:none; border:none; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:12px; position:relative; text-decoration:none; padding:0; }
+          .ch-badge { position:absolute; top:-6px; right:-8px; background:${DOR}; color:${NEG}; font-size:11px; font-weight:800; min-width:18px; height:18px; border-radius:9px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+          .ch-nav { max-width:1240px; margin:0 auto; display:flex; justify-content:space-around; align-items:center; padding:6px 24px; }
+          .ch-nav-item { position:relative; }
+          .ch-nav-btn { background:none; border:none; color:#fff; font-size:15px; font-weight:600; cursor:pointer; padding:7px 14px; border-radius:20px; display:flex; align-items:center; gap:5px; }
+          .ch-nav-btn.on { background:linear-gradient(180deg,#f3d27a,${DOR}); color:${NEG}; font-weight:800; }
+          .ch-drop { display:none; position:absolute; top:100%; left:50%; transform:translateX(-50%); background:#fff; border:1px solid ${DOR}; border-radius:12px; padding:8px 0; min-width:180px; box-shadow:0 10px 24px rgba(0,0,0,.18); z-index:120; }
+          .ch-nav-item:hover .ch-drop { display:block; }
+          .ch-drop div { padding:8px 18px; font-size:14px; color:#222; cursor:pointer; white-space:nowrap; }
+          .ch-drop div:hover { background:#f7f0dd; }
+          .ch-benef { display:flex; justify-content:space-around; align-items:center; background:#f7f1e3; padding:14px 4%; gap:12px; }
+          .ch-benef-it { display:flex; align-items:center; gap:14px; flex:1 1 0; justify-content:center; }
+          .ch-benef-it + .ch-benef-it { border-left:1px solid #d9c79a; }
+          .ch-benef-tit { font-weight:700; font-size:17px; color:#1f1b14; }
+          .ch-benef-sub { font-size:14px; color:#444; }
+          .ch-benef-sub.dest { color:${DOR}; font-family:Georgia, serif; font-style:italic; font-weight:800; font-size:22px; }
+          .ch-secs { display:flex; gap:22px; padding:26px 3%; flex-wrap:wrap; }
+          .ch-sec { flex:1 1 460px; background:#faf6ec; border-radius:22px; padding:16px 18px 18px; }
+          .ch-sec-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+          .ch-sec-tit { font-family:Georgia, serif; font-style:italic; font-weight:700; font-size:26px; display:flex; align-items:center; gap:10px; }
+          .ch-vermas { font-size:14px; font-weight:600; cursor:pointer; text-decoration:underline; }
+          .ch-sec-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+          .ch-pronto { padding:40px 10px; text-align:center; color:#8a7340; font-family:Georgia, serif; font-style:italic; font-size:18px; }
+          .ch-card { background:#fff; border-radius:16px; overflow:hidden; box-shadow:0 2px 10px rgba(40,30,10,.10); display:flex; flex-direction:column; border:1px solid #efe6d2; }
+          .ch-card-img { position:relative; height:200px; background:#f5f2ec; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+          .ch-card-s .ch-card-img { height:150px; }
+          .ch-card-img img { width:100%; height:100%; object-fit:cover; }
+          .ch-heart { position:absolute; top:8px; right:8px; background:rgba(255,255,255,.92); border:none; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+          .ch-cod { position:absolute; top:8px; left:8px; background:rgba(255,255,255,.9); color:#888; font-size:11px; font-weight:700; padding:2px 7px; border-radius:10px; }
+          .ch-qty { position:absolute; bottom:8px; left:8px; background:${DOR}; color:${NEG}; font-size:12px; font-weight:800; padding:2px 8px; border-radius:10px; }
+          .ch-card-body { padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; flex:1; }
+          .ch-card-nom { font-size:14px; font-weight:600; color:#222; cursor:pointer; min-height:34px; }
+          .ch-card-pie { display:flex; justify-content:space-between; align-items:center; margin-top:auto; }
+          .ch-precio { background:linear-gradient(180deg,#f6dc8c,${DOR}); color:${NEG}; font-weight:800; padding:5px 12px; border-radius:16px; font-size:15px; }
+          .ch-add { background:${NEG}; border:none; border-radius:10px; width:40px; height:34px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+          .ch-todos { padding:10px 3% 40px; background:#fff; }
+          .ch-h2 { font-family:Georgia, serif; font-style:italic; font-size:26px; margin:8px 0 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+          .ch-chip-g { font-family:Arial; font-style:normal; font-size:13px; background:${DOR}; color:${NEG}; padding:4px 12px; border-radius:14px; cursor:pointer; font-weight:700; }
+          .ch-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:16px; }
+          .ch-foot { background:${NEG}; color:#fff; border-top:3px solid ${DOR}; position:relative; }
+          .ch-foot-in { max-width:1240px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:22px 24px; flex-wrap:wrap; }
+          .ch-foot-it { display:flex; align-items:center; gap:12px; font-size:15px; }
+          .ch-foot-it + .ch-foot-it { border-left:1px solid rgba(212,165,55,.45); padding-left:18px; }
+          .ch-foot-dest { color:${DOR}; font-weight:800; font-size:18px; }
+          .ch-foot-wa { font-size:24px; font-weight:800; letter-spacing:.5px; }
+          .ch-red { width:40px; height:40px; border-radius:50%; background:${DOR}; display:flex; align-items:center; justify-content:center; }
+          .ch-foot-line { height:2px; background:linear-gradient(90deg,transparent,${DOR},transparent); }
+          @media (max-width:900px){
+            .ch-slogan, .ch-brand .sep { display:none; }
+            .ch-head { flex-wrap:wrap; gap:10px; padding:10px 14px; }
+            .ch-search { order:3; flex:1 1 100%; max-width:none; }
+            .ch-icons { margin-left:auto; gap:16px; }
+            .ch-nav { overflow-x:auto; justify-content:flex-start; gap:4px; padding:6px 10px; }
+            .ch-nav-btn { white-space:nowrap; font-size:14px; }
+            .ch-drop { display:none !important; }
+            .ch-benef { flex-direction:column; align-items:stretch; }
+            .ch-benef-it + .ch-benef-it { border-left:none; border-top:1px solid #d9c79a; padding-top:10px; }
+            .ch-benef-it { justify-content:flex-start; }
+            .ch-sec-grid { grid-template-columns:repeat(3,1fr); gap:8px; }
+            .ch-card-s .ch-card-img { height:120px; }
+            .ch-grid { grid-template-columns:repeat(2,1fr); gap:10px; }
+            .ch-foot-it + .ch-foot-it { border-left:none; padding-left:0; }
+          }
+        `}</style>
+
+        {/* ══ CABECERA + MENÚ ══ */}
+        <div className="ch-top">
+          <header className="ch-head">
+            <div className="ch-brand" onClick={irInicio} style={{ cursor: 'pointer' }}>
+              {cfg.logo_url ? <img src={cfg.logo_url} alt={cfg.nombre_tienda || ''} /> : <strong style={{ color: DOR, fontSize: 24 }}>{cfg.nombre_tienda}</strong>}
+              {cfg.slogan && <><span className="sep" /><span className="ch-slogan">{cfg.slogan}</span></>}
+            </div>
+            <div className="ch-search">
+              <span className="lupa"><Ic n="lupa" c="#333" s={18} /></span>
+              <input value={busqueda} onChange={(e) => { setBusqueda(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') irProductos(); }} type="search" placeholder="Buscar productos..." />
+            </div>
+            <div className="ch-icons">
+              {whatsapp && <a className="ch-icon" href={waCuenta} target="_blank" rel="noopener noreferrer"><Ic n="usuario" c="#fff" s={24} />Mi Cuenta</a>}
+              <button className="ch-icon" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}>
+                <Ic n="corazon" c="#fff" s={24} />Favoritos{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}
+              </button>
+              <button className="ch-icon" onClick={onVerCarrito}>
+                <Ic n="carrito" c="#fff" s={24} />Carrito<span className="ch-badge">{totalItems}</span>
+              </button>
+            </div>
+          </header>
+          <nav className="ch-nav">
+            <div className="ch-nav-item"><button className={'ch-nav-btn' + (!grupo ? ' on' : '')} onClick={irInicio}>Inicio</button></div>
+            {menu.map((m) => {
+              const tipos = m.sub ? tiposDe(m.k) : [];
+              return (
+                <div key={m.k} className="ch-nav-item">
+                  <button className={'ch-nav-btn' + (grupo === m.k ? ' on' : '')} onClick={() => elegir(m.k)}>
+                    {m.t}{m.sub && <Ic n="abajo" c={grupo === m.k ? NEG : '#fff'} s={14} />}
+                  </button>
+                  {m.sub && tipos.length > 0 && (
+                    <div className="ch-drop">
+                      <div onClick={() => elegir(m.k)}><b>Ver todo</b></div>
+                      {tipos.map((t) => <div key={t} onClick={() => elegir(m.k, t)}>{t}</div>)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div className="ch-nav-item"><a className="ch-nav-btn" href="#visitanos" style={{ textDecoration: 'none' }}>Visítanos</a></div>
+          </nav>
+        </div>
+
+        {/* ══ BANNERS ══ */}
+        {banners.length > 0
+          ? <Carrusel banners={banners} alt={cfg.nombre_tienda || ''} fondo={NEG} />
+          : cfg.hero_url ? <img src={cfg.hero_url} alt="" style={{ width: '100%', display: 'block' }} /> : null}
+
+        {/* ══ BENEFICIOS (íconos de línea dorados) ══ */}
+        {benef.length > 0 && (
+          <section className="ch-benef">
+            {benef.map((b, i) => (
+              <div key={i} className="ch-benef-it">
+                <Ic n={b[0]} c={DOR} s={44} />
+                <div>
+                  <div className="ch-benef-tit">{b[1]}</div>
+                  {b[2] && <div className={'ch-benef-sub' + (b[3] ? ' dest' : '')}>{b[2]}</div>}
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* ══ MODA MUJER / MODA HOMBRE ══ */}
+        {!grupo && !busqueda && (
+          <section className="ch-secs">
+            {seccion('mujer', 'Moda Mujer')}
+            {seccion('hombre', 'Moda Hombre')}
+          </section>
+        )}
+
+        {/* ══ CATÁLOGO COMPLETO (con filtros) ══ */}
+        <section id="productos" className="ch-todos">
+          <h2 className="ch-h2">
+            {grupo === 'mujer' ? 'Ropa Mujer' : grupo === 'hombre' ? 'Ropa Hombre' : grupo === 'accesorios' ? 'Accesorios'
+              : grupo === 'ofertas' ? 'Ofertas' : grupo === 'favoritos' ? 'Mis favoritos' : 'Todos nuestros productos'}
+            {fTipo && <span className="ch-chip-g" onClick={() => setFTipo('')}>{fTipo} ✕</span>}
+            {grupo && <span className="ch-chip-g" onClick={() => { setGrupo(null); setFTipo(''); }} style={{ background: '#eee', color: '#333' }}>Ver todo ✕</span>}
+          </h2>
+          <div style={{ background: '#fff', border: '1px solid #efe6d2', borderRadius: 16, padding: '12px 14px', marginBottom: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {opciones.tallas.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.talla}</span>
+                {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}
+              </div>
+            )}
+            {opciones.colores.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.color}</span>
+                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
+              </div>
+            )}
+            {opciones.precios.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.precio}</span>
+                {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}
+              </div>
+            )}
+            {hayFiltros && <div><span onClick={limpiarFiltros} style={{ fontSize: 12, color: '#8a7340', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline' }}>{T.limpiar}</span></div>}
+          </div>
+          <p style={{ fontSize: 13, color: '#999', margin: '0 0 12px' }}>{T.nResultados(filtrados.length)}</p>
+          {filtrados.length
+            ? <div className="ch-grid">{filtrados.map((p, i) => tarjeta(p, i, false))}</div>
+            : <div className="ch-pronto">{grupo === 'favoritos' ? 'Aún no tienes favoritos: toca el ♡ de una prenda' : '✨ Muy pronto nuevas prendas aquí'}</div>}
+        </section>
+
+        {/* ══ VISÍTANOS ══ */}
+        <section id="visitanos" style={{ padding: '36px 4%', background: '#faf6ec' }}>
+          <h2 className="ch-h2" style={{ justifyContent: 'center' }}>Visítanos</h2>
+          <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+            {cfg.mapa_url && <div style={{ flex: '1 1 320px' }}><img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: '100%', borderRadius: 18, display: 'block' }} /></div>}
+            <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {cfg.horarios && <div style={{ background: '#fff', borderRadius: 18, padding: '18px 20px', border: '1px solid #efe6d2' }}><b>🕒 Horarios de atención</b><p style={{ margin: '8px 0 0', whiteSpace: 'pre-line' }}>{cfg.horarios}</p></div>}
+              <div style={{ background: '#fff', borderRadius: 18, padding: '18px 20px', border: '1px solid #efe6d2' }}>
+                <b>📞 Contáctanos</b>
+                {cfg.direccion && <p style={{ margin: '8px 0' }}>📍 {cfg.direccion}</p>}
+                {whatsapp && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', gap: 8, background: '#25D366', color: '#fff', padding: '10px 20px', borderRadius: 50, fontWeight: 800, textDecoration: 'none' }}>WhatsApp {whatsapp}</a>}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ══ PIE ══ */}
+        <footer className="ch-foot">
+          <div className="ch-foot-in">
+            {benef[0] && <div className="ch-foot-it"><Ic n="tienda" c={DOR} s={34} /><span>{benef[0][1]} <span className="ch-foot-dest">{benef[0][2]}</span></span></div>}
+            {cfg.direccion && <div className="ch-foot-it"><Ic n="pin" c={DOR} s={30} /><span>{cfg.direccion}</span></div>}
+            {whatsapp && <a className="ch-foot-it" href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#fff', textDecoration: 'none' }}><Ic n="whatsapp" c={DOR} s={34} /><span>Contáctanos:<br /><span className="ch-foot-wa">{String(whatsapp).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}</span></span></a>}
+            {benef[1] && <div className="ch-foot-it"><Ic n="camion" c={DOR} s={34} /><span>{benef[1][1]}</span></div>}
+            {(redes.facebook || redes.instagram || redes.tiktok) && (
+              <div className="ch-foot-it"><span style={{ fontSize: 14 }}>Síguenos en:</span>
+                {redes.facebook && <a className="ch-red" href={redes.facebook} target="_blank" rel="noopener noreferrer"><Ic n="facebook" c={NEG} s={20} /></a>}
+                {redes.instagram && <a className="ch-red" href={redes.instagram} target="_blank" rel="noopener noreferrer"><Ic n="instagram" c={NEG} s={20} /></a>}
+                {redes.tiktok && <a className="ch-red" href={redes.tiktok} target="_blank" rel="noopener noreferrer"><Ic n="tiktok" c={NEG} s={20} /></a>}
+              </div>
+            )}
+          </div>
+          <div className="ch-foot-line" />
+          {onIntranet && <p onClick={onIntranet} style={{ textAlign: 'center', fontSize: 11, color: '#666', padding: '8px', cursor: 'pointer', margin: 0 }}>· intranet ·</p>}
+        </footer>
+        {overlays}
+      </div>
+    );
+  }
 
   return (
     <div style={{ width: "100%", minHeight: "100vh", background: tm.pageBg, color: tm.text, fontFamily: "Arial, Helvetica, sans-serif" }}>
@@ -578,94 +970,7 @@ export default function PlantillaP1({
       </footer>
       {onIntranet && <p onClick={onIntranet} style={{ textAlign: 'center', fontSize: 11, color: '#bbb', padding: '10px', cursor: 'pointer', background: '#fff' }}>· intranet ·</p>}
 
-      {/* ══ POPUP DE PRODUCTO (con flechas ‹ › y responsive) ══ */}
-      {prodModal && (() => {
-        const idx = filtrados.findIndex((p) => p.id === prodModal.id);
-        const total = filtrados.length;
-        return (
-          <div onClick={() => { resetZoom(); setProdModal(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-            <style>{`
-              .lc-modal { background:#fff; border-radius:20px; max-width:780px; width:100%; max-height:92vh; overflow:auto; display:flex; flex-wrap:wrap; position:relative; }
-              .lc-modal-img { flex:1 1 300px; background:${tm.cardImgBg}; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
-              .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:12px; }
-              .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; transform-origin:center; user-select:none; -webkit-user-select:none; }
-              .lc-modal-info { flex:1 1 280px; padding:22px; display:flex; flex-direction:column; gap:11px; }
-              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:${tm.acento}; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
-              .lc-nav:hover { background:${tm.acento}; color:#fff; transform:translateY(-50%) scale(1.06); }
-              .lc-close { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.18); font-size:22px; cursor:pointer; z-index:10; display:flex; align-items:center; justify-content:center; color:#555; line-height:1; }
-              .lc-close:hover { background:${tm.acento}; color:#fff; }
-              @media (max-width:640px){
-                .lc-modal-img { min-height:200px; max-height:38vh; }
-                .lc-modal-img img { max-height:36vh; }
-                .lc-modal-info { padding:16px; }
-                .lc-nav { width:36px; height:36px; font-size:18px; }
-              }
-            `}</style>
-            <div onClick={(e) => e.stopPropagation()} className="lc-modal">
-              {/* Botón cerrar flotante (arriba-derecha, no choca con flechas) */}
-              <button className="lc-close" onClick={() => { resetZoom(); setProdModal(null); }}>✕</button>
-              {/* Flechas */}
-              {total > 1 && (
-                <>
-                  <button className="lc-nav" style={{ left: 10 }} onClick={() => navegarModal(-1)}>‹</button>
-                  <button className="lc-nav" style={{ right: 10 }} onClick={() => navegarModal(1)}>›</button>
-                </>
-              )}
-              <div className="lc-modal-img">
-                <div className="lc-zoom" ref={zoomRef}>
-                  {imagenProducto(prodModal)
-                    ? <>
-                        <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
-                          onClick={() => { setZoom({ s: 1, x: 0, y: 0, moving: false }); setFotoFull(imagenProducto(prodModal)); }}
-                          style={{ cursor: 'zoom-in' }} />
-                        <span style={{ position: 'absolute', bottom: 10, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 14, pointerEvents: 'none' }}>🔍 Toca para ampliar</span>
-                      </>
-                    : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
-                </div>
-                {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
-              </div>
-              <div className="lc-modal-info">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                  <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: tm.text, lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
-                </div>
-                <p style={{ margin: 0, fontSize: 28, fontWeight: 900, color: primario }}>{formatPrecio(precioProducto(prodModal))}</p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  {generoDe(prodModal) && <span style={pill()}>👤 {generoDe(prodModal)}</span>}
-                  {tallaDe(prodModal) && <span style={pill()}>📏 Talla {tallaDe(prodModal)}</span>}
-                  {/* En Belleza y Cuidado Personal NO se muestra el color (es una variante, no un color de ropa) */}
-                  {prodModal.color && !/belleza|cuidado personal/i.test(prodModal.lineas?.nombre || '') && <span style={pill()}>🎨 {prodModal.color}</span>}
-                  {prodModal.categorias?.nombre && <span style={pill()}>{prodModal.categorias.nombre}</span>}
-                </div>
-                {prodModal.observacion && <p style={{ margin: 0, fontSize: 14, color: "#777", lineHeight: 1.6 }}>{prodModal.observacion}</p>}
-                {prodModal.detalle_web && <p style={{ margin: 0, fontSize: 14, color: "#555", lineHeight: 1.6 }}>{prodModal.detalle_web}</p>}
-                {prodModal.link_info && <a href={prodModal.link_info} target="_blank" rel="noreferrer" style={{ fontSize: 14, color: primario, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>🔎 Ver más información</a>}
-                <div style={{ display: "flex", gap: 10, marginTop: "auto", flexWrap: "wrap", paddingTop: 8 }}>
-                  <button onClick={() => { onAgregar?.(prodModal); setProdModal(null); }} style={{ ...boton, flex: "1 1 150px", padding: "13px", fontSize: 15 }}>{T.agregar}</button>
-                  <a href={waProducto(prodModal)} onClick={() => { try { onTrack?.(prodModal?.id, 'consultar'); } catch {} }} target="_blank" rel="noreferrer" style={{ flex: "1 1 120px", textAlign: "center", background: "#25D366", color: "#fff", padding: "13px", borderRadius: 25, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>{T.consultar}</a>
-                </div>
-                {total > 1 && idx >= 0 && <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", margin: "4px 0 0" }}>{T.navegar(idx + 1, total)}</p>}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Visor de foto a PANTALLA COMPLETA — zoom libre con los dedos (pinch) y doble toque */}
-      {fotoFull && (
-        <div
-          onClick={() => { setFotoFull(null); resetZoom(); }}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', touchAction: 'none' }}>
-          <button onClick={(e) => { e.stopPropagation(); setFotoFull(null); resetZoom(); }}
-            style={{ position: 'absolute', top: 14, right: 14, zIndex: 3, width: 44, height: 44, borderRadius: 22, border: 'none', background: 'rgba(255,255,255,.2)', color: '#fff', fontSize: 22, cursor: 'pointer' }}>✕</button>
-          <span style={{ position: 'absolute', top: 18, left: 16, zIndex: 3, color: 'rgba(255,255,255,.7)', fontSize: 12, fontWeight: 600, pointerEvents: 'none' }}>Pellizca para zoom · doble toque · arrastra</span>
-          <img
-            src={fotoFull} alt="" draggable={false}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => { e.stopPropagation(); setZoom(z => z.s > 1 ? { s: 1, x: 0, y: 0, moving: false } : { s: 2.6, x: 0, y: 0, moving: false }); }}
-            onTouchStart={onZoomTouchStart} onTouchMove={onZoomTouchMove} onTouchEnd={onZoomTouchEnd}
-            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', transform: `scale(${zoom.s}) translate(${zoom.x}px, ${zoom.y}px)`, transition: zoom.moving ? 'none' : 'transform .15s ease', transformOrigin: 'center', touchAction: 'none', cursor: zoom.s > 1 ? 'grab' : 'zoom-in', userSelect: 'none' }} />
-        </div>
-      )}
+      {overlays}
     </div>
   );
 
@@ -716,4 +1021,29 @@ function Carrusel({ banners, alt, fondo }) {
       )}
     </div>
   );
+}
+
+// ─── Íconos de línea (SVG) para la plantilla "chic" ─────────────
+function Ic({ n, c = '#fff', s = 24 }) {
+  const p = { fill: 'none', stroke: c, strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  const f = { fill: c, stroke: 'none' };
+  const d = {
+    lupa: <><circle cx="11" cy="11" r="7" {...p} /><path d="M20 20l-4-4" {...p} /></>,
+    usuario: <><circle cx="12" cy="8" r="4" {...p} /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" {...p} /></>,
+    corazon: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" {...p} />,
+    corazonLleno: <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" {...f} />,
+    carrito: <><path d="M3 4h2l2.4 11h10.2l2-8H6.2" {...p} /><circle cx="9.5" cy="19" r="1.5" {...p} /><circle cx="16.5" cy="19" r="1.5" {...p} /></>,
+    abajo: <path d="M6 9l6 6 6-6" {...p} />,
+    gancho: <><path d="M12 7a2 2 0 1 1 2-2c0 1.2-2 1.6-2 3v1" {...p} /><path d="M12 9l-9 7.5h18z" {...p} /></>,
+    tienda: <><path d="M3 9l1.5-5h15L21 9" {...p} /><path d="M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0" {...p} /><path d="M4.5 11v9h15v-9" {...p} /><path d="M9.5 20v-5h5v5" {...p} /></>,
+    camion: <><path d="M2 6h11v10H2z" {...p} /><path d="M13 9h4.5l3.5 3.5V16h-8" {...p} /><circle cx="6" cy="17.5" r="1.8" {...p} /><circle cx="17" cy="17.5" r="1.8" {...p} /></>,
+    escudo: <><path d="M12 3l7 3v5c0 5-3.2 8.3-7 10-3.8-1.7-7-5-7-10V6z" {...p} /><path d="M8.5 12l2.5 2.5 4.5-5" {...p} /></>,
+    pin: <><path d="M12 21s-6.5-6.2-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" {...p} /><circle cx="12" cy="9.5" r="2.3" {...p} /></>,
+    whatsapp: <><path d="M4 20l1.3-4A8 8 0 1 1 8.5 19z" {...p} /><path d="M9 9.5c.4 2 2.2 4 4.5 4.8l1.3-1.2 1.8.9c-.2 1-1 1.8-2 1.8-3.4 0-6.6-3.2-6.6-6.6 0-1 .8-1.8 1.8-2l.9 1.8z" {...p} /></>,
+    facebook: <path d="M14 8h2.5V4.5H14c-2.2 0-3.5 1.5-3.5 3.7V10H8v3.5h2.5V21H14v-7.5h2.5L17 10h-3V8.6c0-.4.3-.6.7-.6z" {...f} />,
+    instagram: <><rect x="4" y="4" width="16" height="16" rx="4.5" {...p} strokeWidth="2" /><circle cx="12" cy="12" r="3.6" {...p} strokeWidth="2" /><circle cx="17" cy="7" r="1.1" {...f} /></>,
+    tiktok: <path d="M14 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1v6.4A5.5 5.5 0 1 1 11.5 9.5v3.1a2.5 2.5 0 1 0 2.5 2.4z" {...f} />,
+  }[n];
+  if (!d) return <span style={{ fontSize: s * 0.8, lineHeight: 1 }}>{n}</span>; // si no es un ícono conocido, se muestra tal cual (emoji)
+  return <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: '0 0 auto', display: 'block' }}>{d}</svg>;
 }
