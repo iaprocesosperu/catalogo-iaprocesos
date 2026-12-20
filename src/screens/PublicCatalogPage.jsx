@@ -102,7 +102,8 @@ export default function PublicCatalogPage({ onIntranet }) {
         //  - false → solo la línea ligada al subdominio (cfg.linea_id)
         const { data: lns } = await supabase.from('lineas').select('*')
           .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('por_defecto', { ascending: false }).order('nombre')
-        setLineas(lns || [])
+        // Si la web muestra solo su línea, el menú también (no mostrar líneas vacías)
+        setLineas((!cfg.mostrar_todas_lineas && cfg.linea_id) ? (lns || []).filter(l => String(l.id) === String(cfg.linea_id)) : (lns || []))
         let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre)')
           .eq('empresa_id', cfg.empresa_id)
           .eq('activo', true).eq('oculto', false).eq('mostrar_en_web', true)
@@ -269,7 +270,8 @@ export default function PublicCatalogPage({ onIntranet }) {
   )
 
   // ─── Despacho por plantilla (con datos ya cargados) ───
-  if (config && config.plantilla === 'personalizado_1') {
+  // Plantillas con el motor PlantillaP1: 'personalizado_1' (casita, rosa) y 'chic' (negro y dorado)
+  if (config && (config.plantilla === 'personalizado_1' || config.plantilla === 'chic')) {
     return (
       <>
         <PlantillaP1

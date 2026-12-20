@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 
 // ═══════════════════════════════════════════════════════════════
 // PLANTILLA PERSONALIZADO 1 — "La Casita del Ahorro" (diseño rosa)
@@ -149,6 +149,36 @@ export default function PlantillaP1({
   const secundario = cfg.color_secundario || "#ffcf00";
   const whatsapp = cfg.whatsapp || "";
 
+  // ─── TEMA ───────────────────────────────────────────────────
+  // La plantilla NO lleva colores/textos fijos de una tienda: todo sale de aquí.
+  // Valores por defecto = diseño "casita" (rosa) EXACTO. La plantilla "chic"
+  // (negro y dorado) trae su propio preset. Cada tienda puede sobrescribir
+  // cualquier clave desde subdominios.config.tema (solo le afecta a ella).
+  const extra = (cfg.config && typeof cfg.config === 'object') ? cfg.config : {};
+  const TEMA_CASITA = {
+    headerBg: '#fff', searchBorder: '#e6cbd7', navBg: `linear-gradient(90deg, ${primario}, #bd004e)`,
+    onSec: '#74002e', cardBg: '#ffffff', cardBorder: '#f3dce5', cardImgBg: '#fffafa', sombra: '0 3px 12px rgba(80,30,50,0.09)',
+    chipBorder: '#f0d5e0', chipText: '#8a5a70', sectionBg: '#fffafd', benefSep: '#f3d6e2',
+    softBg: '#fff0f5', softText: '#760035', filtroLabel: '#9a6a80', boxBorder: '#f9e0e9', boxText: '#5a4650',
+    mapaBorder: '#f0cede', heroBg: `linear-gradient(120deg, ${primario}, #bd004e)`,
+    footerBg: `linear-gradient(100deg, ${primario}, #b90050)`, pageBg: '#fff', text: '#34303a', logoColor: primario,
+    bannerBg: '#fff', footerSlogan: 'Aquí todo es barato', direccionDef: 'Caraz', acento: '#c2185b', pillText: '#8a3a5a',
+  };
+  const TEMA_CHIC = {
+    headerBg: '#0b0b0b', searchBorder: '#c9a54a', navBg: '#0b0b0b',
+    onSec: '#1a1508', cardBg: '#ffffff', cardBorder: '#ece3cf', cardImgBg: '#faf7f0', sombra: '0 3px 12px rgba(40,30,10,0.10)',
+    chipBorder: '#e3d3a8', chipText: '#5c4a1e', sectionBg: '#fbf8f1', benefSep: '#e3d3a8',
+    softBg: '#f6efdd', softText: '#4a3b15', filtroLabel: '#8a7340', boxBorder: '#ece3cf', boxText: '#3d3528',
+    mapaBorder: '#e3d3a8', heroBg: 'linear-gradient(120deg, #0b0b0b, #2a2418)',
+    footerBg: '#0b0b0b', pageBg: '#fff', text: '#1f1b14', logoColor: secundario,
+    bannerBg: '#0b0b0b', footerSlogan: '', direccionDef: '', acento: '#b8862b', pillText: '#4a3b15',
+  };
+  const tm = { ...(cfg.plantilla === 'chic' ? TEMA_CHIC : TEMA_CASITA), ...(extra.tema || {}) };
+  // Beneficios (franja bajo el banner): de la config de la tienda; si no hay, los del idioma.
+  const beneficios = Array.isArray(extra.beneficios) && extra.beneficios.length ? extra.beneficios : T.benef;
+  // Carrusel de banners: config.banners = [url, url, ...]; si no hay, el hero_url de siempre.
+  const banners = Array.isArray(extra.banners) ? extra.banners.filter(Boolean) : [];
+
   const whatsappUrl = String(whatsapp).startsWith("http")
     ? whatsapp
     : `https://wa.me/51${String(whatsapp).replace(/\D/g, "")}`;
@@ -176,8 +206,8 @@ export default function PlantillaP1({
   const formatPrecio = (precio) =>
     precio !== undefined && precio !== null && precio !== "" ? `S/ ${Number(precio).toFixed(2)}` : "";
 
-  const sombra = "0 3px 12px rgba(80,30,50,0.09)";
-  const card = { background: "#ffffff", border: "1px solid #f3dce5", borderRadius: "18px", overflow: "hidden", boxShadow: sombra };
+  const sombra = tm.sombra;
+  const card = { background: tm.cardBg, border: "1px solid " + tm.cardBorder, borderRadius: "18px", overflow: "hidden", boxShadow: sombra };
   const boton = { background: primario, color: "#ffffff", border: "none", borderRadius: "25px", padding: "10px 20px", fontWeight: 700, cursor: "pointer" };
 
   // Solo líneas activas y marcadas para web, ordenadas
@@ -262,8 +292,8 @@ export default function PlantillaP1({
 
   const chipFiltro = (activo) => ({
     padding: "6px 14px", borderRadius: "20px", fontSize: "13px", fontWeight: 600, cursor: "pointer",
-    border: "1px solid " + (activo ? primario : "#f0d5e0"),
-    background: activo ? primario : "#fff", color: activo ? "#fff" : "#8a5a70", whiteSpace: "nowrap"
+    border: "1px solid " + (activo ? primario : tm.chipBorder),
+    background: activo ? primario : "#fff", color: activo ? "#fff" : tm.chipText, whiteSpace: "nowrap"
   });
 
   const renderProducto = (producto, index) => {
@@ -276,17 +306,17 @@ export default function PlantillaP1({
       <div key={producto.id || producto.codigo || index}
         style={{ ...card, width: "100%", maxWidth: "235px", minWidth: "155px", flex: "1 1 180px", display: "flex", flexDirection: "column", border: ec ? `2px solid ${primario}` : card.border }}>
         <div onClick={() => abrirModal(producto)}
-          style={{ height: "190px", background: "#fffafa", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "10px", cursor: "pointer" }}>
+          style={{ height: "190px", background: tm.cardImgBg, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", padding: "10px", cursor: "pointer" }}>
           {imagen ? <img src={imagen} alt={nombre} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 10 }} />
             : <span style={{ fontSize: 44, opacity: .3 }}>📦</span>}
           {producto.codigo && <span style={{ position: 'absolute', top: 8, right: 8, background: '#fff', color: '#999', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 12 }}>#{producto.codigo}</span>}
           {ec && <span style={{ position: 'absolute', top: 8, left: 8, background: primario, color: '#fff', fontSize: 12, fontWeight: 700, padding: '2px 9px', borderRadius: 12 }}>×{ec.cantidad}</span>}
         </div>
         <div style={{ padding: "12px", display: "flex", flexDirection: "column", gap: "9px", flex: 1 }}>
-          <div onClick={() => abrirModal(producto)} style={{ color: "#34303a", fontWeight: 700, fontSize: "14px", minHeight: "36px", cursor: "pointer" }}>{nombre}</div>
+          <div onClick={() => abrirModal(producto)} style={{ color: tm.text, fontWeight: 700, fontSize: "14px", minHeight: "36px", cursor: "pointer" }}>{nombre}</div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "5px", marginTop: "auto", flexWrap: "wrap" }}>
             {!producto.es_catalogo && precio !== undefined && precio !== null && precio !== "" && (
-              <span style={{ background: secundario, color: "#74002e", padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
+              <span style={{ background: secundario, color: tm.onSec, padding: "6px 12px", borderRadius: "20px", fontWeight: 800, fontSize: "15px" }}>{formatPrecio(precio)}</span>
             )}
             <button onClick={() => onAgregar?.(producto)} style={{ ...boton, padding: "7px 13px", fontSize: "12px" }}>{producto.es_catalogo ? '📖 Compra por Catálogo' : T.agregar}</button>
           </div>
@@ -296,18 +326,18 @@ export default function PlantillaP1({
   };
 
   return (
-    <div style={{ width: "100%", minHeight: "100vh", background: "#fff", color: "#34303a", fontFamily: "Arial, Helvetica, sans-serif" }}>
+    <div style={{ width: "100%", minHeight: "100vh", background: tm.pageBg, color: tm.text, fontFamily: "Arial, Helvetica, sans-serif" }}>
 
       {/* ══ CABECERA + NAV (fijos) ══ */}
       <style>{`
         /* ─── ESCRITORIO (sin cambios) ─── */
-        .lc-header { background:#fff; padding:10px 4%; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+        .lc-header { background:${tm.headerBg}; padding:10px 4%; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
         .lc-logo { display:flex; align-items:center; }
         .lc-logo img { width:200px; max-width:100%; height:48px; object-fit:contain; }
-        .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid #e6cbd7; border-radius:25px; font-size:14px; box-sizing:border-box; }
+        .lc-search { flex:1 1 180px; max-width:340px; padding:11px 18px; border:1px solid ${tm.searchBorder}; border-radius:25px; font-size:14px; box-sizing:border-box; }
         .lc-vende { flex:1 1 260px; max-width:400px; display:flex; align-items:center; justify-content:center; }
         .lc-vende img { width:100%; height:auto; max-height:56px; object-fit:contain; display:block; }
-        .lc-nav { background:linear-gradient(90deg, ${primario}, #bd004e); padding:12px 4%; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
+        .lc-nav { background:${tm.navBg}; padding:12px 4%; display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; }
         .lc-navbtn { padding:9px 20px; border-radius:25px; font-weight:800; border:none; cursor:pointer; font-size:14px; }
         .lc-navbtn .ic { display:none; }
 
@@ -328,28 +358,28 @@ export default function PlantillaP1({
           <div className="lc-logo">
             {cfg.logo_url
               ? <img src={cfg.logo_url} alt={cfg.nombre_tienda || "La Casita del Ahorro"} />
-              : <strong style={{ color: primario, fontSize: "22px" }}>{cfg.nombre_tienda || "LA CASITA DEL AHORRO"}</strong>}
+              : <strong style={{ color: tm.logoColor, fontSize: "22px" }}>{cfg.nombre_tienda || "LA CASITA DEL AHORRO"}</strong>}
           </div>
           <input className="lc-search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} type="search" placeholder={T.buscar} style={{ outlineColor: primario }} />
           {cfg.banner_vende_url && (
-            <a className="lc-vende" href={`https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent('Hola La Casita del Ahorro! 🛍️ Vi en su página el botón "¿Tienes productos para vender?" y quiero ofrecerles productos para vender / dejar en consignación.')}`}
+            <a className="lc-vende" href={`https://wa.me/51${String(whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent('Hola ' + (cfg.nombre_tienda || 'La Casita del Ahorro') + '! 🛍️ Vi en su página el botón "¿Tienes productos para vender?" y quiero ofrecerles productos para vender / dejar en consignación.')}`}
               target="_blank" rel="noopener noreferrer" style={{ cursor: "pointer", textDecoration: "none" }}>
               <img src={cfg.banner_vende_url} alt="¿Tienes productos para vender? Click aquí" />
             </a>
           )}
-          <button className="lc-cart" onClick={onVerCarrito} style={{ background: secundario, border: "none", color: "#74002e", cursor: "pointer", fontWeight: 800, padding: "10px 16px", borderRadius: 25, fontSize: 13, whiteSpace: "nowrap" }}>
+          <button className="lc-cart" onClick={onVerCarrito} style={{ background: secundario, border: "none", color: tm.onSec, cursor: "pointer", fontWeight: 800, padding: "10px 16px", borderRadius: 25, fontSize: 13, whiteSpace: "nowrap" }}>
             🛒 {totalItems > 0 ? `${totalItems} · S/ ${Number(totalPrecio).toFixed(2)}` : T.carrito}
           </button>
         </header>
 
         <nav className="lc-nav">
           <button className="lc-navbtn" onClick={irInicio}
-            style={{ background: lineaSel === 'todas' ? secundario : 'rgba(255,255,255,.12)', color: lineaSel === 'todas' ? "#74002e" : '#fff' }}>
+            style={{ background: lineaSel === 'todas' ? secundario : 'rgba(255,255,255,.12)', color: lineaSel === 'todas' ? tm.onSec : '#fff' }}>
             <span className="ic">🏠</span>{T.inicio}
           </button>
           {hayCategorias && categoriasActivas.map((linea, index) => (
             <button key={linea.id || index} className="lc-navbtn" onClick={() => setLineaSel(linea.id)}
-              style={{ color: String(lineaSel) === String(linea.id) ? "#74002e" : "#fff", background: String(lineaSel) === String(linea.id) ? secundario : 'rgba(255,255,255,.12)', fontWeight: 700 }}>
+              style={{ color: String(lineaSel) === String(linea.id) ? tm.onSec : "#fff", background: String(lineaSel) === String(linea.id) ? secundario : 'rgba(255,255,255,.12)', fontWeight: 700 }}>
               <span className="ic">{linea.icono || '🏷️'}</span>{nombreLinea(linea)}
             </button>
           ))}
@@ -362,16 +392,18 @@ export default function PlantillaP1({
       {/* ══ BANNER ══
           PC: cover (llena todo el ancho). Celular: contain (completo, sin recortar). */}
       <style>{`
-        .lc-banner { display:block; width:100%; height:auto; max-height:340px; object-fit:cover; object-position:center; background:#fff; }
+        .lc-banner { display:block; width:100%; height:auto; max-height:340px; object-fit:cover; object-position:center; background:${tm.bannerBg}; }
         @media (max-width:640px){
           .lc-banner { height:150px; object-fit:cover; }
         }
       `}</style>
-      <section style={{ width: "100%", background: "#fff" }}>
-        {cfg.hero_url ? (
+      <section style={{ width: "100%", background: tm.bannerBg }}>
+        {banners.length > 0 ? (
+          <Carrusel banners={banners} alt={cfg.nombre_tienda || ''} fondo={tm.bannerBg} />
+        ) : cfg.hero_url ? (
           <img className="lc-banner" src={cfg.hero_url} alt={cfg.nombre_tienda || "La Casita del Ahorro"} />
         ) : (
-          <div style={{ width: "100%", minHeight: "240px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "30px 6%", textAlign: "center", background: `linear-gradient(120deg, ${primario}, #bd004e)` }}>
+          <div style={{ width: "100%", minHeight: "240px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "30px 6%", textAlign: "center", background: tm.heroBg }}>
             <h1 style={{ color: "#fff", fontSize: "clamp(26px,4vw,44px)", fontWeight: 900, margin: 0 }}>{cfg.slogan || T.slogan}</h1>
             <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ marginTop: 20, background: "#fff", color: primario, padding: "12px 26px", borderRadius: "50px", fontWeight: 900, fontSize: "15px", textDecoration: "none" }}>📲 {whatsapp || T.contactanos}</a>
           </div>
@@ -380,7 +412,7 @@ export default function PlantillaP1({
 
       {/* ══ BENEFICIOS ══ */}
       <style>{`
-        .lc-benef { margin:0 4% 22px; padding:14px 18px; border:1px solid ${secundario}; border-radius:24px; background:#fffafd; display:flex; flex-wrap:wrap; justify-content:space-around; gap:14px; }
+        .lc-benef { margin:0 4% 22px; padding:14px 18px; border:1px solid ${secundario}; border-radius:24px; background:${tm.sectionBg}; display:flex; flex-wrap:wrap; justify-content:space-around; gap:14px; }
         .lc-benef-item { display:flex; align-items:center; gap:12px; flex:1 1 200px; }
         .lc-benef-item .ic { color:${primario}; font-size:28px; }
         .lc-benef-item .tit { color:${primario}; font-size:14px; font-weight:800; }
@@ -389,14 +421,14 @@ export default function PlantillaP1({
         @media (max-width:640px){
           .lc-benef { margin:0 14px 18px; padding:12px 6px; gap:0; flex-wrap:nowrap; }
           .lc-benef-item { flex:1 1 0; min-width:0; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:0 6px; }
-          .lc-benef-item + .lc-benef-item { border-left:1px solid #f3d6e2; }
+          .lc-benef-item + .lc-benef-item { border-left:1px solid ${tm.benefSep}; }
           .lc-benef-item .ic { font-size:22px; }
           .lc-benef-item .tit { font-size:12px; line-height:1.15; }
           .lc-benef-item .sub { font-size:10px; line-height:1.2; }
         }
       `}</style>
       <section className="lc-benef">
-        {T.benef.map((item, index) => (
+        {beneficios.map((item, index) => (
           <div key={index} className="lc-benef-item">
             <span className="ic">{item[0]}</span>
             <div><strong className="tit">{item[1]}</strong>{item[2] && <div className="sub">{item[2]}</div>}</div>
@@ -415,16 +447,16 @@ export default function PlantillaP1({
       )}
 
       {/* ══ TODOS LOS PRODUCTOS + FILTROS ══ */}
-      <section style={{ padding: "0 4% 40px", background: "#fffafd" }}>
+      <section style={{ padding: "0 4% 40px", background: tm.sectionBg }}>
         <h2 style={{ color: primario, fontSize: "26px", fontStyle: "italic" }}>{T.todos}</h2>
 
         {/* Chips de línea */}
         {hayCategorias && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "9px", marginBottom: "14px" }}>
-            <span onClick={() => setLineaSel('todas')} style={{ ...boton, padding: "9px 25px", background: lineaSel === 'todas' ? primario : '#fff0f5', color: lineaSel === 'todas' ? '#fff' : '#760035' }}>{T.todosChip}</span>
+            <span onClick={() => setLineaSel('todas')} style={{ ...boton, padding: "9px 25px", background: lineaSel === 'todas' ? primario : tm.softBg, color: lineaSel === 'todas' ? '#fff' : tm.softText }}>{T.todosChip}</span>
             {categoriasActivas.map((linea, index) => (
               <span key={linea.id || index} onClick={() => setLineaSel(linea.id)}
-                style={{ background: String(lineaSel) === String(linea.id) ? primario : "#fff0f5", color: String(lineaSel) === String(linea.id) ? '#fff' : "#760035", padding: "9px 20px", borderRadius: "25px", fontSize: "13px", cursor: 'pointer' }}>
+                style={{ background: String(lineaSel) === String(linea.id) ? primario : tm.softBg, color: String(lineaSel) === String(linea.id) ? '#fff' : tm.softText, padding: "9px 20px", borderRadius: "25px", fontSize: "13px", cursor: 'pointer' }}>
                 {linea.icono ? linea.icono + ' ' : ''}{nombreLinea(linea)}
               </span>
             ))}
@@ -437,14 +469,14 @@ export default function PlantillaP1({
           @media (max-width:640px){
             .lc-fchips-tc { display:none !important; }
             .lc-fcombo { display:flex !important; align-items:center; gap:8px; }
-            .lc-fcombo select { flex:1; padding:8px 10px; border-radius:10px; border:1px solid #f3dce5; font-size:13px; font-weight:600; color:#333; background:#fff; }
+            .lc-fcombo select { flex:1; padding:8px 10px; border-radius:10px; border:1px solid ${tm.cardBorder}; font-size:13px; font-weight:600; color:#333; background:#fff; }
           }
         `}</style>
         {/* Fila de FILTROS (género / talla / color) — solo los que existen */}
-        <div style={{ background: "#fff", border: "1px solid #f3dce5", borderRadius: 16, padding: "12px 14px", marginBottom: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ background: "#fff", border: "1px solid " + tm.cardBorder, borderRadius: 16, padding: "12px 14px", marginBottom: 20, display: "flex", flexDirection: "column", gap: 10 }}>
           {opciones.generos.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.para}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.para}</span>
               {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
             </div>
           )}
@@ -452,12 +484,12 @@ export default function PlantillaP1({
             <>
               {/* PC: chips */}
               <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.tipo}</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.tipo}</span>
                 {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
               </div>
               {/* Celular: combo */}
               <div className="lc-fcombo">
-                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 50 }}>{T.tipo}</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 50 }}>{T.tipo}</span>
                 <select value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
                   <option value="">{T.todosChip}</option>
                   {opciones.tipos.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
@@ -467,7 +499,7 @@ export default function PlantillaP1({
           )}
           {opciones.tallas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.talla}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.talla}</span>
               {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}
             </div>
           )}
@@ -475,12 +507,12 @@ export default function PlantillaP1({
             <>
               {/* PC: chips */}
               <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.color}</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.color}</span>
                 {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
               </div>
               {/* Celular: combo */}
               <div className="lc-fcombo">
-                <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 50 }}>{T.color}</span>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 50 }}>{T.color}</span>
                 <select value={fColor} onChange={(e) => setFColor(e.target.value)}>
                   <option value="">{T.todosChip}</option>
                   {opciones.colores.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -490,7 +522,7 @@ export default function PlantillaP1({
           )}
           {opciones.precios.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, fontWeight: 800, color: "#9a6a80", minWidth: 70 }}>{T.precio}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.precio}</span>
               {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}
             </div>
           )}
@@ -513,19 +545,19 @@ export default function PlantillaP1({
         <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 24, alignItems: "stretch" }}>
           <div style={{ flex: "1 1 320px", minHeight: 240 }}>
             {cfg.mapa_url
-              ? <img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: "100%", borderRadius: 18, border: "1px solid #f3dce5", display: "block" }} />
-              : <div style={{ height: "100%", minHeight: 240, borderRadius: 18, border: "2px dashed #f0cede", display: "flex", alignItems: "center", justifyContent: "center", color: "#bbb", fontSize: 14 }}>Mapa próximamente</div>}
+              ? <img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: "100%", borderRadius: 18, border: "1px solid " + tm.cardBorder, display: "block" }} />
+              : <div style={{ height: "100%", minHeight: 240, borderRadius: 18, border: "2px dashed " + tm.mapaBorder, display: "flex", alignItems: "center", justifyContent: "center", color: "#bbb", fontSize: 14 }}>Mapa próximamente</div>}
           </div>
           <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ background: "#fff0f5", borderRadius: 18, padding: "20px 22px", border: "1px solid #f9e0e9" }}>
+            <div style={{ background: tm.softBg, borderRadius: 18, padding: "20px 22px", border: "1px solid " + tm.boxBorder }}>
               <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.horarios}</p>
-              <p style={{ margin: 0, color: "#5a4650", fontSize: 15, lineHeight: 1.7, whiteSpace: "pre-line" }}>
+              <p style={{ margin: 0, color: tm.boxText, fontSize: 15, lineHeight: 1.7, whiteSpace: "pre-line" }}>
                 {cfg.horarios || "Miércoles, Sábados, Domingos y Feriados\n12:00 pm a 8:00 pm"}
               </p>
             </div>
-            <div style={{ background: "#fff0f5", borderRadius: 18, padding: "20px 22px", border: "1px solid #f9e0e9" }}>
+            <div style={{ background: tm.softBg, borderRadius: 18, padding: "20px 22px", border: "1px solid " + tm.boxBorder }}>
               <p style={{ margin: "0 0 10px", fontWeight: 900, color: primario, fontSize: 18 }}>{T.contacto}</p>
-              {cfg.direccion && <p style={{ margin: "0 0 10px", color: "#5a4650", fontSize: 14 }}>📍 {cfg.direccion}</p>}
+              {cfg.direccion && <p style={{ margin: "0 0 10px", color: tm.boxText, fontSize: 14 }}>📍 {cfg.direccion}</p>}
               {whatsapp && (
                 <a href={whatsappUrl} target="_blank" rel="noopener noreferrer"
                   style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#25D366", color: "#fff", padding: "11px 22px", borderRadius: 50, fontWeight: 800, textDecoration: "none", fontSize: 15 }}>
@@ -538,11 +570,11 @@ export default function PlantillaP1({
       </section>
 
       {/* ══ FOOTER ══ */}
-      <footer style={{ background: `linear-gradient(100deg, ${primario}, #b90050)`, borderTop: `7px solid ${secundario}`, color: "#fff", padding: "25px 4%", display: "flex", alignItems: "center", justifyContent: "space-around", gap: "18px", flexWrap: "wrap" }}>
+      <footer style={{ background: tm.footerBg, borderTop: `7px solid ${secundario}`, color: "#fff", padding: "25px 4%", display: "flex", alignItems: "center", justifyContent: "space-around", gap: "18px", flexWrap: "wrap" }}>
         <div style={{ fontWeight: 900, fontSize: "20px" }}>{(cfg.nombre_tienda || "LA CASITA DEL AHORRO").toUpperCase()}</div>
-        <div style={{ fontStyle: "italic", fontSize: "17px" }}>{cfg.slogan || "Aquí todo es barato"}</div>
-        {whatsapp && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ background: "#fff", color: primario, textDecoration: "none", padding: "12px 22px", borderRadius: "30px", fontSize: "20px", fontWeight: 900 }}>☎ WhatsApp {whatsapp}</a>}
-        <div style={{ background: secundario, color: "#74002e", padding: "10px 22px", borderRadius: "30px", fontWeight: 900 }}>📍 {cfg.direccion || "Caraz"}</div>
+        <div style={{ fontStyle: "italic", fontSize: "17px" }}>{cfg.slogan || tm.footerSlogan}</div>
+        {whatsapp && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" style={{ background: "#fff", color: cfg.plantilla === 'chic' ? '#0b0b0b' : primario, textDecoration: "none", padding: "12px 22px", borderRadius: "30px", fontSize: "20px", fontWeight: 900 }}>☎ WhatsApp {whatsapp}</a>}
+        {(cfg.direccion || tm.direccionDef) && <div style={{ background: secundario, color: tm.onSec, padding: "10px 22px", borderRadius: "30px", fontWeight: 900 }}>📍 {cfg.direccion || tm.direccionDef}</div>}
       </footer>
       {onIntranet && <p onClick={onIntranet} style={{ textAlign: 'center', fontSize: 11, color: '#bbb', padding: '10px', cursor: 'pointer', background: '#fff' }}>· intranet ·</p>}
 
@@ -554,14 +586,14 @@ export default function PlantillaP1({
           <div onClick={() => { resetZoom(); setProdModal(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
             <style>{`
               .lc-modal { background:#fff; border-radius:20px; max-width:780px; width:100%; max-height:92vh; overflow:auto; display:flex; flex-wrap:wrap; position:relative; }
-              .lc-modal-img { flex:1 1 300px; background:#fffafa; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
+              .lc-modal-img { flex:1 1 300px; background:${tm.cardImgBg}; display:flex; align-items:center; justify-content:center; min-height:300px; padding:16px; position:relative; }
               .lc-zoom { width:100%; height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:12px; }
               .lc-modal-img img { max-width:100%; max-height:400px; object-fit:contain; border-radius:12px; transform-origin:center; user-select:none; -webkit-user-select:none; }
               .lc-modal-info { flex:1 1 280px; padding:22px; display:flex; flex-direction:column; gap:11px; }
-              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:#c2185b; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
-              .lc-nav:hover { background:#c2185b; color:#fff; transform:translateY(-50%) scale(1.06); }
+              .lc-nav { position:absolute; top:50%; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:#fff; box-shadow:0 4px 14px rgba(116,0,46,.28); font-size:26px; font-weight:700; cursor:pointer; z-index:5; display:flex; align-items:center; justify-content:center; color:${tm.acento}; line-height:1; padding-bottom:3px; transition:background .15s, transform .15s; }
+              .lc-nav:hover { background:${tm.acento}; color:#fff; transform:translateY(-50%) scale(1.06); }
               .lc-close { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:50%; border:none; background:rgba(255,255,255,.95); box-shadow:0 2px 10px rgba(0,0,0,.18); font-size:22px; cursor:pointer; z-index:10; display:flex; align-items:center; justify-content:center; color:#555; line-height:1; }
-              .lc-close:hover { background:#c2185b; color:#fff; }
+              .lc-close:hover { background:${tm.acento}; color:#fff; }
               @media (max-width:640px){
                 .lc-modal-img { min-height:200px; max-height:38vh; }
                 .lc-modal-img img { max-height:36vh; }
@@ -594,7 +626,7 @@ export default function PlantillaP1({
               </div>
               <div className="lc-modal-info">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                  <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: "#34303a", lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
+                  <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: tm.text, lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
                 </div>
                 <p style={{ margin: 0, fontSize: 28, fontWeight: 900, color: primario }}>{formatPrecio(precioProducto(prodModal))}</p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -638,6 +670,50 @@ export default function PlantillaP1({
   );
 
   function pill() {
-    return { background: "#fff0f5", color: "#8a3a5a", padding: "6px 14px", borderRadius: 20, fontSize: 13, fontWeight: 700, border: "1px solid #f9e0e9" };
+    return { background: tm.softBg, color: tm.pillText, padding: "6px 14px", borderRadius: 20, fontSize: 13, fontWeight: 700, border: "1px solid " + tm.boxBorder };
   }
+}
+
+// ─── Carrusel de banners (config.banners) ───────────────────────
+// Muestra cada banner COMPLETO (sin recortar el texto), pasa solo cada 6 s,
+// con flechas ‹ › y puntitos. Si hay un solo banner, no muestra controles.
+function Carrusel({ banners, alt, fondo }) {
+  const [i, setI] = useState(0);
+  const n = banners.length;
+  const ir = (k) => setI(((k % n) + n) % n);
+  useEffect(() => {
+    if (n < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % n), 6000);
+    return () => clearInterval(t);
+  }, [n]);
+  const flecha = (lado) => ({
+    position: 'absolute', top: '50%', [lado]: 14, transform: 'translateY(-50%)', width: 40, height: 40,
+    borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,.92)', color: '#111', fontSize: 22,
+    fontWeight: 700, cursor: 'pointer', boxShadow: '0 2px 10px rgba(0,0,0,.25)', display: 'flex',
+    alignItems: 'center', justifyContent: 'center', lineHeight: 1, zIndex: 2,
+  });
+  return (
+    <div style={{ position: 'relative', width: '100%', background: fondo, overflow: 'hidden' }}>
+      <style>{`
+        .lc-carr-img { display:block; width:100%; height:auto; max-height:460px; object-fit:contain; margin:0 auto; }
+        @media (max-width:640px){ .lc-carr-flecha { display:none !important; } }
+      `}</style>
+      {banners.map((url, k) => (
+        <img key={url + k} className="lc-carr-img" src={url} alt={alt} loading={k === 0 ? 'eager' : 'lazy'}
+          style={{ display: k === i ? 'block' : 'none' }} />
+      ))}
+      {n > 1 && (
+        <>
+          <button className="lc-carr-flecha" aria-label="Anterior" onClick={() => ir(i - 1)} style={flecha('left')}>‹</button>
+          <button className="lc-carr-flecha" aria-label="Siguiente" onClick={() => ir(i + 1)} style={flecha('right')}>›</button>
+          <div style={{ position: 'absolute', bottom: 10, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: 8, zIndex: 2 }}>
+            {banners.map((_, k) => (
+              <span key={k} onClick={() => ir(k)} style={{ width: 10, height: 10, borderRadius: '50%', cursor: 'pointer',
+                background: k === i ? '#D4A537' : 'rgba(255,255,255,.75)', boxShadow: '0 1px 3px rgba(0,0,0,.3)' }} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
