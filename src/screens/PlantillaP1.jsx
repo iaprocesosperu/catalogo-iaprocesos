@@ -699,7 +699,7 @@ function Carrusel({ banners, alt, fondo }) {
         @media (max-width:640px){ .lc-carr-flecha { display:none !important; } }
       `}</style>
       {banners.map((url, k) => (
-        <img key={url + k} className="lc-carr-img" src={url} alt={alt} loading={k === 0 ? 'eager' : 'lazy'}
+        <img key={url + k} className="lc-carr-img" src={url} alt={alt} loading="eager"
           style={{ display: k === i ? 'block' : 'none' }} />
       ))}
       {n > 1 && (
