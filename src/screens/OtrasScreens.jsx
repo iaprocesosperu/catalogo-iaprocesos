@@ -4,6 +4,7 @@ import { supabase, subirFoto } from '../supabase'
 import { G, iS } from '../constants'
 import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, componerConPlantilla } from '../helpers'
 import { Hdr, Crd, VoiceBtn } from '../components/index'
+import { asegurarColor, colorDuplicado } from '../coloresHelper'
 import { registrarVenta, editarVenta, calcularSaldo, saldoDeuda as saldoDeudaH, cobrarSaldo } from '../ventasHelper'
 
 /* ═══ SUBMENÚ ═══ */
@@ -1101,6 +1102,11 @@ export function MantScr(P) {
 
   const agregar = async () => {
     if (!nuevo.trim()) return
+    if (tipo === 'colores') {
+      const r = await asegurarColor(eid, nuevo)
+      if (r.error) { notify('Error: ' + r.error, 'error'); return }
+      setNuevo(''); notify(r.existia ? `Ya existe: "${r.nombre}"` : 'Agregado'); await loadAll(); return
+    }
     const row = { empresa_id: eid, nombre: nuevo.trim() }
     if (tipo === 'categorias') { row.linea_id = lid; row.tallas = []; row.atributos = [] }
     await supabase.from(tipo).insert(row); setNuevo(''); notify('Agregado'); await loadAll()
@@ -1114,6 +1120,10 @@ export function MantScr(P) {
 
   const actualizar = async id => {
     if (!eVal.trim()) return
+    if (tipo === 'colores') {
+      const otro = await colorDuplicado(eid, eVal, id)
+      if (otro) { notify(`Ya existe el color "${otro.nombre}"`, 'error'); return }
+    }
     const upd = { nombre: eVal.trim() }
     if (tipo === 'lineas') upd.incluir_origen_nombre = eOrigenNombre
     await supabase.from(tipo).update(upd).eq('id', id)

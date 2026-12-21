@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
+import { asegurarColor } from '../coloresHelper'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
@@ -328,9 +329,10 @@ export default function RegistrarScreen(P) {
 
   const crearColRapido = async () => {
     if (!newColName.trim()) return
-    const { error } = await supabase.from('colores').insert({ empresa_id: eid, nombre: newColName.trim(), tercero_id: miTercIdReg })
-    if (error) { notify('Error: ' + error.message, 'error'); return }
-    await loadAll(); s('color', newColName.trim()); setColSrch(''); setShowNewCol(false); setNewColName(''); notify('Color creado')
+    const r = await asegurarColor(eid, newColName, { tercero_id: miTercIdReg })
+    if (r.error) { notify('Error: ' + r.error, 'error'); return }
+    await loadAll(); s('color', r.nombre); setColSrch(''); setShowNewCol(false); setNewColName('')
+    notify(r.existia ? `Ese color ya existía: se usó "${r.nombre}"` : 'Color creado')
   }
 
   // Crear un ORIGEN nuevo ahí mismo (solo nombre; el proveedor se asigna luego
