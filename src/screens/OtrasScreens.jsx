@@ -6,7 +6,73 @@ import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, 
 import { Hdr, Crd, VoiceBtn } from '../components/index'
 import { asegurarColor, colorDuplicado } from '../coloresHelper'
 import { buscarCategoria, categoriaExistente, esRepetido } from '../maestrosHelper'
+import { cargarEquivalencias, SISTEMAS_TALLA, GENEROS_TALLA } from '../components/ConvertirTalla'
 import { registrarVenta, editarVenta, calcularSaldo, saldoDeuda as saldoDeudaH, cobrarSaldo } from '../ventasHelper'
+
+/* ═══ EQUIVALENCIAS DE TALLA (UK/EU/US → letras) ═══ */
+export function EquivTallaScr(P) {
+  const { eid, tit, notify, setScr } = P
+  const [eqs, setEqs] = useState([])
+  const [sistema, setSistema] = useState('UK')
+  const [genero, setGenero] = useState('Mujer')
+  const [valor, setValor] = useState('')
+  const [talla, setTalla] = useState('')
+  const cargar = async () => { const { data } = await cargarEquivalencias(eid); setEqs(data) }
+  useEffect(() => { cargar() }, [eid])
+
+  const filas = eqs.filter(e => e.sistema === sistema && e.genero === genero)
+    .sort((a, b) => (parseFloat(a.valor) - parseFloat(b.valor)) || a.talla.localeCompare(b.talla))
+
+  const agregar = async () => {
+    const v = valor.trim(), t = talla.trim().toUpperCase()
+    if (!v || !t) { notify('Escribe el número y la talla', 'error'); return }
+    if (filas.some(e => e.valor === v && e.talla.toUpperCase() === t)) { notify('Esa equivalencia ya existe', 'error'); return }
+    const { error } = await supabase.from('equivalencias_talla').insert({ empresa_id: eid, sistema, genero, valor: v, talla: t, orden: parseInt(v) || 0 })
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    setValor(''); setTalla(''); notify(`${sistema} ${v} → ${t} agregado`); await cargar()
+  }
+  const quitar = async (e) => {
+    if (!confirm(`¿Quitar ${e.sistema} ${e.valor} → ${e.talla}?`)) return
+    const { error } = await supabase.from('equivalencias_talla').delete().eq('id', e.id).eq('empresa_id', eid)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    notify('Quitado'); await cargar()
+  }
+  const chip = (on) => ({ padding: '7px 14px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer', background: on ? G.gold : G.goldSf, color: on ? '#fff' : G.goldDk })
+
+  return (
+    <div>
+      <Hdr tit={tit} sec="↔️ Equivalencias de talla" onBack={() => setScr('submenu')} />
+      <div style={{ padding: 16 }}>
+        <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>
+          Al registrar una prenda, el botón <b>↔ Convertir</b> usa esta tabla: la etiqueta dice UK 8 y se pone la talla en letras.
+          Un mismo número puede tener dos tallas (se elige al registrar).
+        </p>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+          {SISTEMAS_TALLA.map(x => <button key={x} onClick={() => setSistema(x)} style={chip(sistema === x)}>{x}</button>)}
+          <span style={{ width: 10 }} />
+          {GENEROS_TALLA.map(x => <button key={x} onClick={() => setGenero(x)} style={chip(genero === x)}>{x}</button>)}
+        </div>
+        <Crd G={G}>
+          {filas.length === 0 && <p style={{ fontSize: 13, color: G.muted, margin: 0 }}>Sin equivalencias para {sistema} {genero}.</p>}
+          {filas.map(e => (
+            <div key={e.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid ' + G.border }}>
+              <span style={{ fontSize: 14 }}><b>{e.sistema} {e.valor}</b> → <b style={{ color: G.goldDk || G.gold }}>{e.talla}</b></span>
+              <button onClick={() => quitar(e)} style={{ background: 'none', border: 'none', color: G.err, fontSize: 13, cursor: 'pointer' }}>Quitar</button>
+            </div>
+          ))}
+        </Crd>
+        <Crd G={G}>
+          <b style={{ fontSize: 13 }}>Agregar a {sistema} {genero}</b>
+          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+            <input value={valor} onChange={e => setValor(e.target.value)} placeholder={`Número ${sistema} (ej. 8)`} style={{ ...iS(G), flex: 1, marginBottom: 0 }} />
+            <input value={talla} onChange={e => setTalla(e.target.value)} placeholder="Talla (ej. M)" style={{ ...iS(G), flex: 1, marginBottom: 0 }} />
+            <button onClick={agregar} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: G.gold, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Agregar</button>
+          </div>
+        </Crd>
+      </div>
+    </div>
+  )
+}
 
 /* ═══ SUBMENÚ ═══ */
 export function SubMenu(P) {
@@ -19,6 +85,7 @@ export function SubMenu(P) {
     { id: 'reporteOrigenes', i: '📈', l: 'Reporte Orígenes', d: 'Inversión por proveedor' },
     { id: 'colores', i: '🎨', l: 'Colores', d: 'Maestro de colores' },
     { id: 'listaTallas', i: '📐', l: 'Listas de Tallas', d: 'Mis listas de tallas' },
+    { id: 'equivTalla', i: '↔️', l: 'Equivalencias de talla', d: 'UK / EU / US → letras' },
     { id: 'secciones', i: '🗂️', l: 'Secciones', d: 'Zonas de la tienda' },
     { id: 'pedidos', i: '🛒', l: 'Pedidos', d: 'Compras online' },
     { id: 'inventario', i: '📦', l: 'Inventario', d: 'Conteo físico' },

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { asegurarColor, normColor } from '../coloresHelper'
 import { categoriaExistente, esRepetido } from '../maestrosHelper'
+import ConvertirTalla from '../components/ConvertirTalla'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
@@ -935,6 +936,11 @@ export default function RegistrarScreen(P) {
                   {tallas.map(t => <button key={t} type="button" onClick={() => sA('talla', t)} style={{ padding: '5px 9px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.talla === t ? G.gold : G.goldSf, color: f.atributos?.talla === t ? '#fff' : G.goldDk }}>{t}</button>)}
                 </div>
               )}
+              {/* Etiqueta en UK / EU / US → talla en letras */}
+              <div style={{ marginBottom: 6 }}>
+                <ConvertirTalla eid={eid} G={G} generoActual={f.atributos?.genero}
+                  onUsar={(t) => { sA('talla', t); setOtraTalla(''); notify('Talla ' + t + ' puesta') }} />
+              </div>
               {/* Talla libre: escribir una que no esté en la lista */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
                 <input value={otraTalla} onChange={e => { setOtraTalla(e.target.value); if (e.target.value.trim()) sA('talla', e.target.value.trim().toUpperCase()) }}
