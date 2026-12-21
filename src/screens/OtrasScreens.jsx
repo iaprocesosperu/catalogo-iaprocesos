@@ -74,6 +74,56 @@ export function EquivTallaScr(P) {
   )
 }
 
+/* ═══ PRECIOS POR DEFECTO (por categoría de la línea activa) ═══ */
+export function PreciosDefectoScr(P) {
+  const { tit, cats, notify, loadAll, setScr, linAct } = P
+  const [vals, setVals] = useState({})
+  const [guardando, setGuardando] = useState(false)
+  useEffect(() => {
+    const v = {}; (cats || []).forEach(c => { v[c.id] = c.precio_defecto != null ? String(Number(c.precio_defecto)) : '' }); setVals(v)
+  }, [cats])
+  const lista = [...(cats || [])].sort((a, b) => a.nombre.localeCompare(b.nombre))
+  const cambiados = lista.filter(c => (vals[c.id] ?? '') !== (c.precio_defecto != null ? String(Number(c.precio_defecto)) : ''))
+  const guardar = async () => {
+    for (const c of cambiados) {
+      const t = String(vals[c.id] ?? '').trim()
+      if (t && !(parseFloat(t) >= 0)) { notify('Precio inválido en ' + c.nombre, 'error'); return }
+    }
+    setGuardando(true)
+    for (const c of cambiados) {
+      const t = String(vals[c.id] ?? '').trim()
+      const { error } = await supabase.from('categorias').update({ precio_defecto: t ? parseFloat(t) : null }).eq('id', c.id)
+      if (error) { setGuardando(false); notify('Error en ' + c.nombre + ': ' + error.message, 'error'); return }
+    }
+    setGuardando(false); notify(cambiados.length + ' precio(s) guardado(s)'); await loadAll()
+  }
+  return (
+    <div>
+      <Hdr tit={tit} sec="💲 Precios por defecto" onBack={() => setScr('submenu')} />
+      <div style={{ padding: 16 }}>
+        <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>
+          Precio de venta que se pone solo al elegir la categoría en <b>Registrar</b>{linAct?.nombre ? <> (línea <b>{linAct.nombre}</b>)</> : null}. Se puede cambiar en cada prenda. Vacío = sin precio por defecto.
+        </p>
+        <Crd G={G}>
+          {lista.length === 0 && <p style={{ fontSize: 13, color: G.muted, margin: 0 }}>No hay categorías en esta línea.</p>}
+          {lista.map(c => (
+            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid ' + G.border }}>
+              <span style={{ flex: 1, fontSize: 14 }}>{c.nombre}</span>
+              <span style={{ fontSize: 13, color: G.muted }}>S/</span>
+              <input value={vals[c.id] ?? ''} onChange={e => setVals(v => ({ ...v, [c.id]: e.target.value }))} type="number" min="0" step="0.5" placeholder="—"
+                style={{ ...iS(G), width: 90, marginBottom: 0, textAlign: 'right' }} />
+            </div>
+          ))}
+        </Crd>
+        <button onClick={guardar} disabled={!cambiados.length || guardando}
+          style={{ width: '100%', padding: 12, borderRadius: 10, border: 'none', background: cambiados.length ? G.gold : '#ccc', color: '#fff', fontWeight: 800, fontSize: 15, cursor: cambiados.length ? 'pointer' : 'default' }}>
+          {guardando ? 'Guardando…' : cambiados.length ? `Guardar ${cambiados.length} cambio(s)` : 'Sin cambios'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 /* ═══ SUBMENÚ ═══ */
 export function SubMenu(P) {
   const { tit, setScr } = P
@@ -86,6 +136,7 @@ export function SubMenu(P) {
     { id: 'colores', i: '🎨', l: 'Colores', d: 'Maestro de colores' },
     { id: 'listaTallas', i: '📐', l: 'Listas de Tallas', d: 'Mis listas de tallas' },
     { id: 'equivTalla', i: '↔️', l: 'Equivalencias de talla', d: 'UK / EU / US → letras' },
+    { id: 'preciosDefecto', i: '💲', l: 'Precios por defecto', d: 'Precio sugerido por categoría' },
     { id: 'secciones', i: '🗂️', l: 'Secciones', d: 'Zonas de la tienda' },
     { id: 'pedidos', i: '🛒', l: 'Pedidos', d: 'Compras online' },
     { id: 'inventario', i: '📦', l: 'Inventario', d: 'Conteo físico' },

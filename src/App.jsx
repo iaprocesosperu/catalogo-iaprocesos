@@ -7,7 +7,7 @@ import RegistrarScreen from './screens/RegistrarScreen'
 import BuscarScreen from './screens/BuscarScreen'
 import VentaScreen from './screens/VentaScreen'
 import GananciasScreen from './screens/GananciasScreen'
-import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr, GruposScr, ConfigIAScr, EquivTallaScr } from './screens/OtrasScreens'
+import { SubMenu, OrigenesScr, CatsScr, MantScr, ClientesScr, StockScr, HistorialScr, ListasTallasScr, SeccionesScr, PedidosScr, InventarioScr, ConciliacionScr, MarketingScr, PromoCreatorScr, ProveedoresScr, ReporteOrigenesScr, PublicacionesScr, ProgramadorScr, GruposScr, ConfigIAScr, EquivTallaScr, PreciosDefectoScr } from './screens/OtrasScreens'
 import PublicProductPage from './screens/PublicProductPage'
 import PublicCatalogPage from './screens/PublicCatalogPage'
 import PaginaWebScr from './screens/PaginaWebScr'
@@ -250,6 +250,7 @@ export default function App() {
           {scr === 'historial'   && <HistorialScr {...P} />}
           {scr === 'listaTallas' && <ListasTallasScr {...P} />}
           {scr === 'equivTalla' && <EquivTallaScr {...P} />}
+          {scr === 'preciosDefecto' && <PreciosDefectoScr {...P} />}
           {scr === 'secciones'   && <SeccionesScr {...P} />}
           {scr === 'pedidos'     && <PedidosScr {...P} />}
           {scr === 'inventario'  && <InventarioScr {...P} />}
@@ -292,6 +293,7 @@ export default function App() {
       {scr === 'historial'   && <HistorialScr {...P} />}
       {scr === 'listaTallas' && <ListasTallasScr {...P} />}
           {scr === 'equivTalla' && <EquivTallaScr {...P} />}
+          {scr === 'preciosDefecto' && <PreciosDefectoScr {...P} />}
       {scr === 'secciones'   && <SeccionesScr {...P} />}
       {scr === 'pedidos'     && <PedidosScr {...P} />}
       {scr === 'inventario'  && <InventarioScr {...P} />}

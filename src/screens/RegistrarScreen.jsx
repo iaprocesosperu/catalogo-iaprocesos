@@ -155,6 +155,20 @@ export default function RegistrarScreen(P) {
     const a = pts.filter(Boolean).join(' '); if (a) s('nombre', a)
   }, [f.categoria_id, f.color, f.atributos, cats])
 
+  // ── Precio por defecto de la categoría (Más → Precios por defecto) ──
+  // Se pone solo al elegir la categoría si el precio está vacío o lo había puesto la
+  // categoría anterior; si alguien lo escribió a mano, no se toca. Siempre editable.
+  const precioAutoRef = useRef('')
+  const onCategoriaChange = (v) => {
+    s('categoria_id', v)
+    const c = cats.find(x => x.id === parseInt(v))
+    const pd = c?.precio_defecto != null && c.precio_defecto !== '' ? String(Number(c.precio_defecto)) : ''
+    if (pd && (!f.precio_venta || f.precio_venta === precioAutoRef.current)) {
+      s('precio_venta', pd); precioAutoRef.current = pd
+    }
+  }
+  const precioEsDefecto = !!precioAutoRef.current && f.precio_venta === precioAutoRef.current
+
   // Control de unidades por origen
   const onOrigenChange = async (v) => {
     s('origen_id', v)
@@ -213,7 +227,7 @@ export default function RegistrarScreen(P) {
       // Categoría macro: si existe una categoría con ese nombre, la selecciona; si no, la deja sugerida en un campo visible
       if (r.categoria) {
         const cat = (cats || []).find(c => c.nombre?.toLowerCase() === r.categoria.toLowerCase())
-        if (cat) s('categoria_id', String(cat.id))
+        if (cat) onCategoriaChange(String(cat.id))
         else s('categoria_sugerida', r.categoria)
       }
       // Variantes detectadas (para "partir en dos" más adelante)
@@ -925,7 +939,7 @@ export default function RegistrarScreen(P) {
               </div>
             </div>
           )}
-          <select value={f.categoria_id} onChange={e => s('categoria_id', e.target.value)} style={sE('categoria_id')}>
+          <select value={f.categoria_id} onChange={e => onCategoriaChange(e.target.value)} style={sE('categoria_id')}>
             <option value="">Seleccionar</option>{cats.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
 
@@ -1003,6 +1017,7 @@ export default function RegistrarScreen(P) {
                 Precio Venta (S/) c/u {errFields.includes('precio_venta') && '⚠'}
               </label>
               <input value={f.precio_venta} onChange={e => s('precio_venta', e.target.value)} type="number" placeholder="0" style={iE('precio_venta')} />
+              {precioEsDefecto && catSel && <p style={{ fontSize: 10, color: G.goldDk || G.gold, margin: '-4px 0 6px' }}>Precio por defecto de {catSel.nombre} (puedes cambiarlo)</p>}
             </div>
           </div>
           {!f.sin_stock && (
