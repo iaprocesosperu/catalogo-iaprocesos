@@ -30,3 +30,12 @@ export async function colorDuplicado(eid, nombre, idPropio) {
   const { data } = await supabase.from('colores').select('id,nombre').eq('empresa_id', eid)
   return (data || []).find((c) => c.id !== idPropio && normColor(c.nombre) === normColor(nombre)) || null
 }
+
+// Sin preguntar: si el texto coincide con un color de la lista (ignorando
+// mayúsculas, tildes y espacios) devuelve el nombre oficial; si no, el texto limpio.
+export const colorOficial = (cols, nombre) => {
+  const limpio = String(nombre || '').trim().replace(/\s+/g, ' ')
+  if (!limpio) return limpio
+  const igual = (cols || []).find((c) => normColor(c.nombre) === normColor(limpio))
+  return igual ? igual.nombre : limpio
+}

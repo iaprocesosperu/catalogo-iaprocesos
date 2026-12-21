@@ -4,6 +4,7 @@ import { G } from '../constants'
 import { downloadPhoto, exportCSV, detectColor, validarProductoIA, ubicarVariantesIA, recortarImagen } from '../helpers'
 import { registrarVenta, calcularSaldo, estaDisponible, siguienteCodigo, crearProductoConCodigoUnico } from '../ventasHelper'
 import { crearCliente } from '../clientesHelper'
+import { colorOficial } from '../coloresHelper'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
 import CatalogoVisor from '../components/CatalogoVisor'
@@ -469,7 +470,7 @@ export default function CatalogoScreen(P) {
       const { data: prod, error: e1 } = await crearProductoConCodigoUnico({
         linea_id: lid, codigo: codTentativo, nombre: vr.nombre.trim(),
         precio_costo: costo, precio_venta: precio, cantidad: stockCrear,
-        color: vr.color || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
+        color: colorOficial(cols, vr.color) || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
       }, eid)
       if (e1) throw e1
       const codigo = prod.codigo
@@ -518,7 +519,7 @@ export default function CatalogoScreen(P) {
       const { data: prod, error: e1 } = await crearProductoConCodigoUnico({
         linea_id: lid, codigo: codTentativo, nombre: vr.nombre.trim(),
         precio_costo: costo, precio_venta: precio, cantidad: stockCrear,
-        color: vr.color || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
+        color: colorOficial(cols, vr.color) || null, origen_id: vr.origen_id || null, es_generico: true, activo: true, foto_url
       }, eid)
       if (e1) throw e1
       const codigo = prod.codigo
@@ -897,7 +898,7 @@ export default function CatalogoScreen(P) {
       const url0 = await subirFotoDe(0, dividirProd.codigo)
       await supabase.from('productos').update({
         nombre: nombreBase + ' - ' + v0.nombre, cantidad: parseInt(v0.stock) || 0,
-        foto_url: url0, color: v0.nombre, validacion_ia: null
+        foto_url: url0, color: colorOficial(cols, v0.nombre), validacion_ia: null
       }).eq('id', dividirProd.id)
 
       // Cada variante nueva con código único (reintenta si otro tomó el número).
@@ -911,7 +912,7 @@ export default function CatalogoScreen(P) {
           linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
           origen_id: dividirProd.origen_id || null, codigo: codTentativo, nombre: nombreBase + ' - ' + v.nombre,
           precio_costo: dividirProd.precio_costo || 0, precio_venta: dividirProd.precio_venta,
-          cantidad: parseInt(v.stock) || 0, color: v.nombre, foto_url: url,
+          cantidad: parseInt(v.stock) || 0, color: colorOficial(cols, v.nombre), foto_url: url,
           marca: dividirProd.marca || null, mostrar_en_web: dividirProd.mostrar_en_web, activo: true
         }, eid)
         if (eV) throw new Error('Variante "' + v.nombre + '": ' + eV.message)

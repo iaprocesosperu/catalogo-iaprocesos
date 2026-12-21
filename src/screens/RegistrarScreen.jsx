@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
-import { asegurarColor } from '../coloresHelper'
+import { asegurarColor, normColor } from '../coloresHelper'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
@@ -137,7 +137,7 @@ export default function RegistrarScreen(P) {
   const _parseArr = (v) => { if (!v) return []; try { return typeof v === 'string' ? JSON.parse(v) : Array.isArray(v) ? v : [] } catch (e) { return [] } }
   const tallas = _parseArr(catSel?.tallas)
   const attrsDef = _parseArr(catSel?.atributos)
-  const colsFilt = cols.filter(c => !colSrch || c.nombre.toLowerCase().includes(colSrch.toLowerCase()))
+  const colsFilt = cols.filter(c => !colSrch || normColor(c.nombre).includes(normColor(colSrch)))
 
   useEffect(() => {
     // En BELLEZA el nombre es libre (lo pone la varita o la dueña), NO se auto-genera.
@@ -482,6 +482,25 @@ export default function RegistrarScreen(P) {
     }
     setErrFields([])
 
+    // ── Color: siempre el de la LISTA oficial (sin repetidos) ──
+    // "gris ", "GRIS", "Grís" → "Gris". Si no existe, se pregunta antes de crearlo.
+    let colorFinal = String(f.color).trim().replace(/\s+/g, ' ')
+    if (!esBelleza && colorFinal !== 'Estándar') {
+      const igual = cols.find(c => normColor(c.nombre) === normColor(colorFinal))
+      if (igual) colorFinal = igual.nombre
+      else {
+        if (!confirm(`El color "${colorFinal}" no está en la lista.\n\n¿Crearlo como color NUEVO?\n\n(Cancelar = volver y elegir uno de la lista)`)) {
+          setErrFields(['color']); setColSrch(colorFinal); return
+        }
+        const r = await asegurarColor(eid, colorFinal, { tercero_id: miTercIdReg })
+        if (r.error) { notify('Error: ' + r.error, 'error'); return }
+        colorFinal = r.nombre
+      }
+    }
+    const nombreFinal = (!esBelleza && f.color && colorFinal !== f.color && (f.nombre || '').includes(f.color))
+      ? f.nombre.split(f.color).join(colorFinal) : f.nombre
+    if (colorFinal !== f.color) setF(p => ({ ...p, color: colorFinal, nombre: nombreFinal }))
+
     // Con código automático NO se frena aquí: crearProductoConCodigoUnico asigna el
     // siguiente número y avisa con ventana. Solo se valida el código escrito a mano.
     if (!ep && !emp?.codigo_auto) {
@@ -508,9 +527,9 @@ export default function RegistrarScreen(P) {
 
       const data = {
         empresa_id: eid, linea_id: lid, categoria_id: f.categoria_id || null, origen_id: f.origen_id || null,
-        codigo: f.codigo, nombre: f.nombre, precio_costo: parseFloat(f.precio_costo) || 0,
+        codigo: f.codigo, nombre: nombreFinal, precio_costo: parseFloat(f.precio_costo) || 0,
         precio_venta: parseFloat(f.precio_venta) || 0, cantidad: f.sin_stock ? 0 : (parseInt(f.cantidad) || 1),
-        color: f.color, atributos: f.atributos, observacion: f.observacion, foto_url,
+        color: colorFinal, atributos: f.atributos, observacion: f.observacion, foto_url,
         equivalente_granel: f.equivalente_granel ? parseFloat(f.equivalente_granel) : null,
         mostrar_en_web: f.mostrar_en_web !== false, destacado: !!f.destacado,
         sin_stock: !!f.sin_stock,
@@ -961,7 +980,7 @@ export default function RegistrarScreen(P) {
               style={{ padding: '3px 10px', borderRadius: 10, border: '1px solid ' + G.gold, background: f.color === 'Estándar' ? G.gold : G.goldSf, color: f.color === 'Estándar' ? '#fff' : G.goldDk, fontSize: 10, cursor: 'pointer', fontWeight: 700 }}>
               ✓ Estándar
             </button>
-            {colSrch && colsFilt.slice(0, 8).map(c => <button key={c.id} onClick={() => { s('color', c.nombre); setColSrch('') }} style={{ padding: '3px 8px', borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', fontSize: 10, cursor: 'pointer' }}>{c.nombre}</button>)}
+            {colSrch && colsFilt.slice(0, 12).map(c => <button key={c.id} onClick={() => { s('color', c.nombre); setColSrch('') }} style={{ padding: '3px 8px', borderRadius: 10, border: '1px solid ' + G.border, background: '#fff', fontSize: 10, cursor: 'pointer' }}>{c.nombre}</button>)}
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
