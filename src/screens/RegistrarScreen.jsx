@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { asegurarColor, normColor } from '../coloresHelper'
+import { categoriaExistente, esRepetido } from '../maestrosHelper'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
@@ -322,8 +323,13 @@ export default function RegistrarScreen(P) {
   const crearCatRapido = async () => {
     if (!newCatName.trim()) return
     const tallas = newCatTallas ? newCatTallas.split(',').map(t => t.trim()).filter(Boolean) : []
+    const ya = await categoriaExistente(eid, lid, newCatName)
+    if (ya) {
+      await loadAll(); s('categoria_id', String(ya.id)); setShowNewCat(false); setNewCatName(''); setNewCatTallas(''); setListaSelRapida('')
+      notify(`La categoría "${ya.nombre}" ya existía: se usó esa`); return
+    }
     const { data, error } = await supabase.from('categorias').insert({ empresa_id: eid, linea_id: lid, nombre: newCatName.trim(), tallas, atributos: [] }).select().single()
-    if (error) { notify('Error: ' + error.message, 'error'); return }
+    if (error) { notify(esRepetido(error) ? 'Esa categoría ya existe' : 'Error: ' + error.message, 'error'); return }
     await loadAll(); s('categoria_id', String(data.id)); setShowNewCat(false); setNewCatName(''); setNewCatTallas(''); setListaSelRapida(''); notify('Categoría creada')
   }
 

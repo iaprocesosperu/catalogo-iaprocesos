@@ -15,7 +15,8 @@ export async function asegurarColor(eid, nombre, extra = {}) {
   if (!limpio) return { error: 'Escribe un color' }
   const { data, error } = await supabase.from('colores').select('id,nombre,activo').eq('empresa_id', eid)
   if (error) return { error: error.message }
-  const igual = (data || []).find((c) => normColor(c.nombre) === normColor(limpio))
+  const iguales = (data || []).filter((c) => normColor(c.nombre) === normColor(limpio))
+  const igual = iguales.find((c) => c.activo !== false) || iguales[0]
   if (igual) {
     if (igual.activo === false) await supabase.from('colores').update({ activo: true }).eq('id', igual.id)
     return { nombre: igual.nombre, existia: true }

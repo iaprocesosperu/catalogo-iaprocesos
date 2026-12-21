@@ -5,6 +5,7 @@ import { G, iS } from '../constants'
 import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, componerConPlantilla } from '../helpers'
 import { Hdr, Crd, VoiceBtn } from '../components/index'
 import { asegurarColor, colorDuplicado } from '../coloresHelper'
+import { buscarCategoria, categoriaExistente, esRepetido } from '../maestrosHelper'
 import { registrarVenta, editarVenta, calcularSaldo, saldoDeuda as saldoDeudaH, cobrarSaldo } from '../ventasHelper'
 
 /* ═══ SUBMENÚ ═══ */
@@ -1038,8 +1039,15 @@ export function CatsScr(P) {
   const guardar = async () => {
     if (!nombre.trim()) { notify('Nombre obligatorio', 'error'); return }
     const tallas = tallasStr ? tallasStr.split(',').map(t => t.trim()).filter(Boolean) : []
-    if (editCat) { const { error } = await supabase.from('categorias').update({ nombre: nombre.trim(), tallas }).eq('id', editCat.id); if (error) { notify('Error: ' + error.message, 'error'); return }; notify('Actualizado') }
-    else { const { error } = await supabase.from('categorias').insert({ empresa_id: eid, linea_id: lid, nombre: nombre.trim(), tallas, atributos: [] }); if (error) { notify('Error: ' + error.message, 'error'); return }; notify('Agregado') }
+    if (editCat) {
+      const otra = await buscarCategoria(eid, editCat.linea_id || lid, nombre, editCat.id)
+      if (otra) { notify(`Ya existe la categoría "${otra.nombre}"`, 'error'); return }
+      const { error } = await supabase.from('categorias').update({ nombre: nombre.trim(), tallas }).eq('id', editCat.id); if (error) { notify(esRepetido(error) ? 'Esa categoría ya existe' : 'Error: ' + error.message, 'error'); return }; notify('Actualizado')
+    } else {
+      const ya = await categoriaExistente(eid, lid, nombre)
+      if (ya) { notify(ya.reactivada ? `"${ya.nombre}" estaba eliminada: se volvió a activar` : `La categoría "${ya.nombre}" ya existe`, ya.reactivada ? undefined : 'error'); if (!ya.reactivada) return }
+      else { const { error } = await supabase.from('categorias').insert({ empresa_id: eid, linea_id: lid, nombre: nombre.trim(), tallas, atributos: [] }); if (error) { notify(esRepetido(error) ? 'Esa categoría ya existe' : 'Error: ' + error.message, 'error'); return }; notify('Agregado') }
+    }
     setShowAdd(false); setEditCat(null); await loadAll()
   }
 
@@ -1107,9 +1115,15 @@ export function MantScr(P) {
       if (r.error) { notify('Error: ' + r.error, 'error'); return }
       setNuevo(''); notify(r.existia ? `Ya existe: "${r.nombre}"` : 'Agregado'); await loadAll(); return
     }
+    if (tipo === 'categorias') {
+      const ya = await categoriaExistente(eid, lid, nuevo)
+      if (ya) { setNuevo(''); notify(ya.reactivada ? `"${ya.nombre}" estaba eliminada: se volvió a activar` : `Ya existe: "${ya.nombre}"`); await loadAll(); return }
+    }
     const row = { empresa_id: eid, nombre: nuevo.trim() }
     if (tipo === 'categorias') { row.linea_id = lid; row.tallas = []; row.atributos = [] }
-    await supabase.from(tipo).insert(row); setNuevo(''); notify('Agregado'); await loadAll()
+    const { error } = await supabase.from(tipo).insert(row)
+    if (error) { notify(esRepetido(error) ? 'Ya existe' : 'Error: ' + error.message, 'error'); return }
+    setNuevo(''); notify('Agregado'); await loadAll()
   }
 
   const abrirEditar = (it) => {
@@ -1123,6 +1137,11 @@ export function MantScr(P) {
     if (tipo === 'colores') {
       const otro = await colorDuplicado(eid, eVal, id)
       if (otro) { notify(`Ya existe el color "${otro.nombre}"`, 'error'); return }
+    }
+    if (tipo === 'categorias') {
+      const actual = (data || []).find(x => x.id === id)
+      const otra = await buscarCategoria(eid, actual?.linea_id || lid, eVal, id)
+      if (otra) { notify(`Ya existe la categoría "${otra.nombre}"`, 'error'); return }
     }
     const upd = { nombre: eVal.trim() }
     if (tipo === 'lineas') upd.incluir_origen_nombre = eOrigenNombre
