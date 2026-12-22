@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 
-export const SISTEMAS_TALLA = ['UK', 'EU', 'US']
+export const SISTEMAS_TALLA = ['UK', 'EU', 'US', 'KR']
 export const GENEROS_TALLA = ['Mujer', 'Hombre']
 
 export async function cargarEquivalencias(eid) {
