@@ -414,6 +414,7 @@ export default function PlantillaP1({
                   <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: tm.text, lineHeight: 1.2 }}>{nombreProducto(prodModal)}</h3>
                 </div>
                 <p style={{ margin: 0, fontSize: 28, fontWeight: 900, color: primario }}>{formatPrecio(precioProducto(prodModal))}</p>
+                {prodModal.multidiseno && <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: tm.text }}>🎨 Varios diseños disponibles — mira todas las fotos y dinos cuál quieres</p>}
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {generoDe(prodModal) && <span style={pill()}>👤 {generoDe(prodModal)}</span>}
                   {tallaDe(prodModal) && <span style={pill()}>📏 Talla {tallaDe(prodModal)}</span>}

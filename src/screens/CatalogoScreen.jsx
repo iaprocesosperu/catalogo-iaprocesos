@@ -1374,7 +1374,7 @@ export default function CatalogoScreen(P) {
                 {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : <div style={{ width: 48, height: 48, background: G.goldLt, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 18, opacity: 0.3 }}>📦</span></div>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ fontSize: 12, fontWeight: 600, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}{p.oculto ? ' 👁️‍🗨️' : ''}</p>
-                  <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{p.codigo} • Stock: {p.cantidad}{p.color ? ' • ' + p.color : ''}</p>
+                  <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{p.codigo} • Stock: {p.cantidad}{p.color ? ' • ' + p.color : ''}{p.multidiseno ? ' • 🎨 Multidiseño' : ''}</p>
                 </div>
                 <span style={{ fontSize: 14, fontWeight: 800, color: G.gold, flexShrink: 0 }}>S/{p.precio_venta}</span>
               </div>
@@ -1408,6 +1408,7 @@ export default function CatalogoScreen(P) {
                   <span style={{ fontSize: 12, fontWeight: 800, color: G.gold }}>S/{p.precio_venta}</span>
                 </div>
                 <p style={{ fontSize: 11, fontWeight: 600, margin: '3px 0 1px', color: G.text, lineHeight: 1.2 }}>{p.nombre}</p>
+                {p.multidiseno && <span style={{ display: 'inline-block', fontSize: 9, background: '#F3E8FF', color: '#6B21A8', padding: '1px 6px', borderRadius: 4, fontWeight: 700 }}>🎨 Multidiseño ×{p.cantidad}</span>}
                 <p style={{ fontSize: 9, color: G.muted, margin: 0 }}>Stock: {p.cantidad} {p.color ? '• ' + p.color : ''}</p>
                 {vista !== 'pequeno' && p.secciones?.nombre && <p style={{ fontSize: 8, color: G.goldDk, margin: '1px 0 0', fontWeight: 600 }}>🗂️ {p.secciones.nombre}</p>}
                 {p.validacion_ia?.estado === 'observado' && (p.validacion_ia.observaciones || []).length > 0 && (

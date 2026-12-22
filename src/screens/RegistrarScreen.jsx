@@ -20,8 +20,8 @@ export default function RegistrarScreen(P) {
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado, sin_stock: !!ep.sin_stock,
     detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo,
-    marca: ep.marca || ''
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false })
+    marca: ep.marca || '', multidiseno: !!ep.multidiseno
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false, multidiseno: false })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -575,6 +575,8 @@ export default function RegistrarScreen(P) {
         detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         es_catalogo: !!f.es_catalogo,
         marca: f.marca || null,
+        // Multidiseño: la cantidad son prendas iguales de distinto color/diseño (solo tiene sentido con más de 1)
+        multidiseno: !!f.multidiseno && !f.sin_stock && (parseInt(f.cantidad) || 1) > 1,
         updated_at: new Date().toISOString()
       }
 
@@ -1056,6 +1058,17 @@ export default function RegistrarScreen(P) {
               <input value={f.cantidad} onChange={e => s('cantidad', e.target.value)} type="number" style={iE('cantidad')} />
             </div>
           </div>
+          )}
+          {/* Multidiseño: misma prenda, varios colores/diseños dentro de la cantidad */}
+          {!f.sin_stock && ((parseInt(f.cantidad) || 0) > 1 || f.multidiseno) && (
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 10px', margin: '0 0 8px', borderRadius: 8, background: f.multidiseno ? G.goldLt : '#fafafa', border: '1px solid ' + (f.multidiseno ? G.gold : G.border), cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!f.multidiseno} onChange={e => s('multidiseno', e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+              <span style={{ fontSize: 13 }}>
+                <b>🎨 Multidiseño</b> — las {parseInt(f.cantidad) || ''} prendas son iguales pero de distinto color o diseño
+                {f.multidiseno && <span style={{ display: 'block', fontSize: 11, color: G.goldDk || G.gold, marginTop: 2 }}>📸 Sube una foto de cada diseño (la primera es la principal).</span>}
+                {f.multidiseno && (parseInt(f.cantidad) || 0) <= 1 && <span style={{ display: 'block', fontSize: 11, color: G.err, marginTop: 2 }}>Con cantidad 1 no se guarda como multidiseño.</span>}
+              </span>
+            </label>
           )}
 
           <label style={{ fontSize: 11, color: G.muted }}>{esBelleza ? 'Nombre del producto (el que va en la web)' : 'Nombre (auto-generado)'}</label>
