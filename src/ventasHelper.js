@@ -291,14 +291,45 @@ export async function editarVenta(ventaOrig, cambios, ctx, opts = {}) {
 }
 
 // ────────────────────────────────────────────────────────────
-//  siguienteCodigo — próximo código numérico de producto de la
-//  empresa (contador POR empresa, formato 001, 002, ...)
+//  CÓDIGOS AUTOMÁTICOS SIN REPETIR
+//  La base entrega el número (función reservar_codigo, con candado):
+//  cada pantalla recibe uno distinto aunque dos personas registren a la vez.
+//  - Reutiliza primero los que alguien soltó sin guardar (aunque quede desordenado)
+//  - Nunca entrega un código que ya tenga prenda o venta
+//  - Reserva sin usar por más de N horas (empresas.codigo_reserva_horas, 2 por defecto) se libera sola
 // ────────────────────────────────────────────────────────────
+export const nuevaSesionCodigo = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+// Plan B (solo si la base no responde): mayor código + 1, leyendo TODAS las prendas por páginas
+async function maximoCodigoLocal(eid) {
+  let max = 0, desde = 0
+  for (;;) {
+    const { data, error } = await supabase.from('productos').select('codigo').eq('empresa_id', eid).range(desde, desde + 999)
+    if (error || !data?.length) break
+    data.forEach(p => { const n = /^\d+$/.test(p.codigo || '') ? parseInt(p.codigo, 10) : NaN; if (!isNaN(n) && n > max) max = n })
+    if (data.length < 1000) break
+    desde += 1000
+  }
+  return max
+}
+const fmtCodigo = (n) => (n < 1000 ? String(n).padStart(3, '0') : String(n))
+
+// Reserva un código para esta pantalla. Devuelve { codigo, reservado }
+export async function reservarCodigo(eid, sesion) {
+  const { data, error } = await supabase.rpc('reservar_codigo', { p_empresa: eid, p_sesion: sesion })
+  if (!error && data) return { codigo: String(data), reservado: true }
+  return { codigo: fmtCodigo((await maximoCodigoLocal(eid)) + 1), reservado: false }
+}
+
+// Suelta el código si se salió sin guardar (la base solo lo suelta si es de esta pantalla y no tiene prenda)
+export async function liberarCodigo(eid, codigo, sesion) {
+  if (!codigo || !sesion) return
+  try { await supabase.rpc('liberar_codigo', { p_empresa: eid, p_codigo: String(codigo), p_sesion: sesion }) } catch (e) { /* si falla, vence solo */ }
+}
+
+// Próximo código para uso inmediato (venta rápida, dividir, reintentos): también reservado
 export async function siguienteCodigo(eid) {
-  const { data } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
-  const nums = (data || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
-  const next = nums.length ? Math.max(...nums) + 1 : 1
-  return String(next).padStart(3, '0')
+  return (await reservarCodigo(eid, nuevaSesionCodigo())).codigo
 }
 
 // ────────────────────────────────────────────────────────────
@@ -319,8 +350,8 @@ export async function crearProductoConCodigoUnico(filaBase, eid) {
     ultimoError = error
     const esDuplicado = error.code === '23505' || /duplicate|unique/i.test(error.message || '')
     if (!esDuplicado) break
-    const sig = await siguienteCodigo(eid)
-    codigo = parseInt(sig) > parseInt(codigo) ? sig : String((parseInt(codigo) || 0) + 1).padStart(3, '0')
+    // Otro tomó ese número: se pide uno nuevo reservado (nunca repetido)
+    codigo = await siguienteCodigo(eid)
   }
   return { data: null, error: ultimoError }
 }

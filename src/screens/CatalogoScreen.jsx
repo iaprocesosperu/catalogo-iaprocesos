@@ -903,10 +903,9 @@ export default function CatalogoScreen(P) {
 
       // Cada variante nueva con código único (reintenta si otro tomó el número).
       // Antes el insert no revisaba error: si chocaba, la variante se perdía en silencio.
-      let siguiente = parseInt(await siguienteCodigo(eid))
       for (let i = 1; i < divVariantes.length; i++) {
         const v = divVariantes[i]
-        const codTentativo = String(siguiente).padStart(3, '0')
+        const codTentativo = await siguienteCodigo(eid)   // reservado: nadie más lo recibe
         const url = await subirFotoDe(i, codTentativo)
         const { data: nueva, error: eV } = await crearProductoConCodigoUnico({
           linea_id: dividirProd.linea_id, categoria_id: dividirProd.categoria_id || null,
@@ -916,7 +915,7 @@ export default function CatalogoScreen(P) {
           marca: dividirProd.marca || null, mostrar_en_web: dividirProd.mostrar_en_web, activo: true
         }, eid)
         if (eV) throw new Error('Variante "' + v.nombre + '": ' + eV.message)
-        siguiente = (parseInt(nueva.codigo) || siguiente) + 1
+        if (!nueva) throw new Error('Variante "' + v.nombre + '" no se guardó')
       }
       notify(`✅ Dividido en ${divVariantes.length} variantes`)
       setDividirProd(null); setDivVariantes([]); setDivPreview(null)

@@ -6,7 +6,7 @@ import ConvertirTalla from '../components/ConvertirTalla'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
 import { CamModal, Hdr, Crd, VoiceBtn } from '../components/index'
-import { crearProductoConCodigoUnico } from '../ventasHelper'
+import { crearProductoConCodigoUnico, reservarCodigo, liberarCodigo, nuevaSesionCodigo } from '../ventasHelper'
 
 export default function RegistrarScreen(P) {
   const { eid, lid, tit, cats, oris, cols, notify, loadAll, setScr, editP, emp, retorno, setRetorno, consign } = P
@@ -126,14 +126,32 @@ export default function RegistrarScreen(P) {
   }
   const setPaginaTag = (tagId, val) => setTagPaginas(prev => ({ ...prev, [tagId]: val === '' ? '' : Number(val) }))
 
+  // ── Código automático RESERVADO para esta pantalla (nunca se repite entre dos personas) ──
+  const sesionCodRef = useRef(nuevaSesionCodigo())   // identifica esta pantalla
+  const codReservadoRef = useRef(null)               // código que esta pantalla tiene apartado
+  const [codReservado, setCodReservado] = useState(false)
+  const [cambiandoCod, setCambiandoCod] = useState(false)
   const calcAutoCode = async () => {
-    const { data } = await supabase.from('productos').select('codigo').eq('empresa_id', eid)
-    const nums = (data || []).map(p => parseInt(p.codigo)).filter(n => !isNaN(n))
-    const next = nums.length > 0 ? Math.max(...nums) + 1 : 1
-    setF(prev => ({ ...prev, codigo: String(next).padStart(3, '0') }))
+    const r = await reservarCodigo(eid, sesionCodRef.current)
+    codReservadoRef.current = r.reservado ? r.codigo : null
+    setCodReservado(r.reservado)
+    setF(prev => ({ ...prev, codigo: r.codigo }))
+  }
+  // "Otro código": primero se aparta el nuevo y luego se suelta el anterior
+  const otroCodigo = async () => {
+    if (cambiandoCod) return
+    setCambiandoCod(true)
+    const anterior = codReservadoRef.current
+    await calcAutoCode()
+    if (anterior) await liberarCodigo(eid, anterior, sesionCodRef.current)
+    setCambiandoCod(false)
   }
 
-  useEffect(() => { if (emp?.codigo_auto && !ep) calcAutoCode() }, [])
+  useEffect(() => {
+    if (emp?.codigo_auto && !ep) calcAutoCode()
+    // Al salir sin guardar, el código vuelve a quedar libre para otra persona
+    return () => { if (codReservadoRef.current) liberarCodigo(eid, codReservadoRef.current, sesionCodRef.current) }
+  }, [])
 
   const catSel = cats.find(c => c.id === parseInt(f.categoria_id))
   const _parseArr = (v) => { if (!v) return []; try { return typeof v === 'string' ? JSON.parse(v) : Array.isArray(v) ? v : [] } catch (e) { return [] } }
@@ -792,7 +810,16 @@ export default function RegistrarScreen(P) {
           {emp?.codigo_auto ? (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <div style={{ width: 110, padding: 10, borderRadius: 8, border: '2px solid ' + G.gold, fontSize: 20, fontWeight: 700, textAlign: 'center', letterSpacing: 3, color: G.gold, background: G.goldLt }}>{f.codigo || '...'}</div>
-              <div style={{ flex: 1, padding: '10px 12px', borderRadius: 8, background: G.goldLt, fontSize: 12, color: G.muted, textAlign: 'center', border: '1px dashed ' + G.gold }}>🔢 Código automático</div>
+              <div style={{ flex: 1, padding: '6px 10px', borderRadius: 8, background: G.goldLt, fontSize: 12, color: G.muted, textAlign: 'center', border: '1px dashed ' + G.gold }}>
+                🔢 Código automático
+                {!ep && codReservado && <div style={{ fontSize: 10, color: G.goldDk || G.gold, fontWeight: 700 }}>🔒 Apartado para ti</div>}
+              </div>
+              {!ep && (
+                <button type="button" onClick={otroCodigo} disabled={cambiandoCod || saving}
+                  style={{ padding: '10px 10px', borderRadius: 8, border: '1px solid ' + G.gold, background: '#fff', color: G.goldDk || G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  {cambiandoCod ? '⏳' : '🔄 Otro código'}
+                </button>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
