@@ -22,6 +22,12 @@ export default function ConvertirTalla({ eid, G, generoActual, onUsar }) {
   const [sistema, setSistema] = useState('UK')
   const [genero, setGenero] = useState(generoActual === 'Hombre' ? 'Hombre' : 'Mujer')
   const [valor, setValor] = useState('')
+  // Número que no está en la tabla: se escribe y se crea la equivalencia
+  const [nuevo, setNuevo] = useState(false)
+  const [nNum, setNNum] = useState('')
+  const [nTalla, setNTalla] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [msg, setMsg] = useState('')
 
   useEffect(() => { if (generoActual === 'Hombre' || generoActual === 'Mujer') setGenero(generoActual) }, [generoActual])
   useEffect(() => {
@@ -35,6 +41,19 @@ export default function ConvertirTalla({ eid, G, generoActual, onUsar }) {
   }, [eqs, sistema, genero])
   const resultado = (eqs || []).filter((e) => e.sistema === sistema && e.genero === genero && e.valor === valor).map((e) => e.talla)
 
+  const crearEquivalencia = async () => {
+    const v = nNum.trim(); const t = nTalla.trim().toUpperCase()
+    if (!v || !t) return
+    setGuardando(true); setMsg('')
+    const { error } = await supabase.from('equivalencias_talla')
+      .insert({ empresa_id: eid, sistema, genero, valor: v, talla: t, orden: parseInt(v) || 0 })
+    setGuardando(false)
+    if (error && error.code !== '23505') { setMsg('Error: ' + error.message); return }
+    const { data } = await cargarEquivalencias(eid); setEqs(data)
+    onUsar(t, { nueva: true })
+    setNuevo(false); setNNum(''); setNTalla(''); setAbierto(false); setValor('')
+  }
+
   const chip = (on) => ({
     padding: '6px 11px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: 700, cursor: 'pointer',
     background: on ? G.gold : G.goldSf, color: on ? '#fff' : G.goldDk,
@@ -44,7 +63,7 @@ export default function ConvertirTalla({ eid, G, generoActual, onUsar }) {
     return (
       <button type="button" onClick={() => setAbierto(true)}
         style={{ padding: '5px 10px', borderRadius: 6, border: '1px dashed ' + G.gold, background: '#fff', color: G.goldDk || G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-        ↔ Convertir (UK / EU / US)
+        ↔ Convertir (UK / EU / US / KR)
       </button>
     )
   }
@@ -68,8 +87,24 @@ export default function ConvertirTalla({ eid, G, generoActual, onUsar }) {
           <span style={{ fontSize: 11, color: G.muted, minWidth: 56 }}>Número</span>
           {valores.length
             ? valores.map((v) => <button key={v} type="button" onClick={() => setValor(v)} style={chip(valor === v)}>{v}</button>)
-            : <span style={{ fontSize: 12, color: G.muted }}>Sin datos para {sistema} {genero}. Agrégalos en Más → Equivalencias de talla.</span>}
+            : <span style={{ fontSize: 12, color: G.muted }}>Sin datos para {sistema} {genero}.</span>}
+          <button type="button" onClick={() => { setNuevo(!nuevo); setValor(''); setMsg('') }} style={chip(nuevo)}>＋ Otro</button>
         </div>
+        {nuevo && (
+          <div style={{ marginTop: 8, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700 }}>{sistema} {genero}</span>
+            <input value={nNum} onChange={(e) => setNNum(e.target.value)} placeholder="Número (ej. 120)"
+              style={{ width: 110, padding: '6px 8px', borderRadius: 6, border: '1px solid ' + G.border, fontSize: 13 }} />
+            <span style={{ fontSize: 12 }}>=</span>
+            <input value={nTalla} onChange={(e) => setNTalla(e.target.value)} placeholder="Talla (ej. XXXXL)"
+              style={{ width: 120, padding: '6px 8px', borderRadius: 6, border: '1px solid ' + G.border, fontSize: 13 }} />
+            <button type="button" onClick={crearEquivalencia} disabled={!nNum.trim() || !nTalla.trim() || guardando}
+              style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: nNum.trim() && nTalla.trim() ? '#111' : '#ccc', color: '#fff', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>
+              {guardando ? 'Guardando…' : 'Aceptar'}
+            </button>
+            {msg && <span style={{ fontSize: 11, color: '#c00' }}>{msg}</span>}
+          </div>
+        )}
         {valor && (
           <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, fontWeight: 700 }}>{sistema} {valor} →</span>

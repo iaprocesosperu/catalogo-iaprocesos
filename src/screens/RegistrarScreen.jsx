@@ -408,6 +408,17 @@ export default function RegistrarScreen(P) {
     await loadAll(); sA('talla', t); setOtraTalla(''); notify('Talla "' + t + '" agregada a ' + cat.nombre)
   }
 
+  // Talla creada desde el convertidor: si no está en los botones de la categoría, se agrega
+  const agregarTallaACategoria = async (t) => {
+    const cat = cats.find(c => c.id === parseInt(f.categoria_id))
+    if (!cat) { notify('Talla ' + t + ' puesta'); return }
+    const actuales = _parseArr(cat.tallas)
+    if (actuales.map(x => String(x).toUpperCase()).includes(t)) { notify('Talla ' + t + ' puesta'); return }
+    const { error } = await supabase.from('categorias').update({ tallas: [...actuales, t] }).eq('id', cat.id)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    await loadAll(); sA('talla', t); notify('Talla "' + t + '" creada y agregada a ' + cat.nombre)
+  }
+
   // Refrescar las listas (orígenes, categorías, colores, secciones) sin salir de
   // la pantalla: útil cuando se creó un origen/categoría/color en otra pestaña y
   // no aparece todavía en los combos de aquí.
@@ -982,7 +993,7 @@ export default function RegistrarScreen(P) {
               {/* Etiqueta en UK / EU / US → talla en letras */}
               <div style={{ marginBottom: 6 }}>
                 <ConvertirTalla eid={eid} G={G} generoActual={f.atributos?.genero}
-                  onUsar={(t) => { sA('talla', t); setOtraTalla(''); notify('Talla ' + t + ' puesta') }} />
+                  onUsar={(t, o) => { sA('talla', t); setOtraTalla(''); if (o?.nueva) agregarTallaACategoria(t); else notify('Talla ' + t + ' puesta') }} />
               </div>
               {/* Talla libre: escribir una que no esté en la lista */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
