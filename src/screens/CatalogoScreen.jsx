@@ -57,6 +57,29 @@ export default function CatalogoScreen(P) {
   const [verNoWeb, setVerNoWeb] = useState(fGuardados.verNoWeb || false) // solo los que NO están publicados en la web
 
   // ── GRUPOS INTERNOS DE REVISIÓN (solo admin) ──
+  // Ver la foto ORIGINAL (la primera que se subió de cada producto) en vez de la editada
+  const [verOriginal, setVerOriginal] = useState(() => { try { return localStorage.getItem('lc_ver_original') === '1' } catch { return false } })
+  const [origMap, setOrigMap] = useState({})            // { producto_id: url de la primera foto }
+  useEffect(() => {
+    try { localStorage.setItem('lc_ver_original', verOriginal ? '1' : '0') } catch { /* sin storage */ }
+    if (!verOriginal) return
+    const ids = (allProds || prods || []).filter(p => p.foto_url && !(p.id in origMap)).map(p => p.id)
+    if (!ids.length) return
+    let vivo = true
+    ;(async () => {
+      const m = {}
+      for (let i = 0; i < ids.length; i += 300) {
+        const { data } = await supabase.from('fotos_producto').select('id,producto_id,url')
+          .in('producto_id', ids.slice(i, i + 300)).order('id', { ascending: true })
+        ;(data || []).forEach(x => { if (x.url && !(x.producto_id in m)) m[x.producto_id] = x.url })
+      }
+      ids.forEach(id => { if (!(id in m)) m[id] = null })
+      if (vivo) setOrigMap(o => ({ ...o, ...m }))
+    })()
+    return () => { vivo = false }
+  }, [verOriginal, allProds, prods]) // eslint-disable-line
+  const fotoDe = (p) => (verOriginal && origMap[p.id]) || p.foto_url
+
   const [grupos, setGrupos] = useState([])              // [{id, nombre}]
   const [grupoMap, setGrupoMap] = useState({})          // { producto_id: [grupo_id, ...] }
   const [fGrupo, setFGrupo] = useState('')              // id de grupo filtrado (''=todos)
@@ -1263,6 +1286,7 @@ export default function CatalogoScreen(P) {
             <button onClick={() => { setModoSel(m => !m); setModoNav(false); limpiarSel() }} style={{ background: modoSel ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: modoSel ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{modoSel ? '✕ Cancelar' : '☑️ Sel'}</button>
             <button onClick={() => fileZipRef.current?.click()} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📤 ZIP</button>
             <button onClick={async () => { await loadAll(); notify('🔄 Actualizado') }} title="Volver a cargar productos y líneas" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>🔄 Actualizar</button>
+            <button onClick={() => setVerOriginal(v => !v)} title="Mostrar la primera foto subida (sin editar) de cada producto" style={{ background: verOriginal ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: verOriginal ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>📷 Original {verOriginal ? 'ON' : 'OFF'}</button>
             <button onClick={exportar} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📥</button>
             <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>Salir</button>
           </div>
@@ -1371,7 +1395,7 @@ export default function CatalogoScreen(P) {
                 onClick={() => modoSel ? null : modoNav ? abrirNav(p) : abrirProd(p)}
                 style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#fff', borderRadius: 10, padding: 8, marginBottom: 6, border: modoSel && sel.includes(p.id) ? '2px solid ' + G.gold : '1px solid ' + G.border, opacity: p.oculto ? 0.5 : 1, cursor: 'pointer', userSelect: modoSel ? 'none' : 'auto' }}>
                 {modoSel && <div style={{ flexShrink: 0, width: 24, height: 24, borderRadius: 12, background: sel.includes(p.id) ? G.gold : '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 13, fontWeight: 800 }}>{sel.includes(p.id) ? '✓' : ''}</div>}
-                {p.foto_url ? <img src={p.foto_url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : <div style={{ width: 48, height: 48, background: G.goldLt, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 18, opacity: 0.3 }}>📦</span></div>}
+                {p.foto_url ? <img src={fotoDe(p)} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} /> : <div style={{ width: 48, height: 48, background: G.goldLt, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 18, opacity: 0.3 }}>📦</span></div>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ fontSize: 12, fontWeight: 600, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.nombre}{p.oculto ? ' 👁️‍🗨️' : ''}</p>
                   <p style={{ fontSize: 10, color: G.muted, margin: 0 }}>{p.codigo} • Stock: {p.cantidad}{p.color ? ' • ' + p.color : ''}{p.multidiseno ? ' • 🎨 Multidiseño' : ''}</p>
@@ -1397,7 +1421,7 @@ export default function CatalogoScreen(P) {
                 {!p.validacion_ia && !p.oculto && p.foto_url && <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 2, background: 'rgba(107,114,128,0.85)', color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>○ Sin revisar</div>}
                 {(grupoMap[p.id] || []).length > 0 && <div style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: G.gold, color: '#fff', fontSize: 9, fontWeight: 700, padding: '2px 7px', borderRadius: 6 }}>🏷️ {(grupoMap[p.id] || []).length === 1 ? nombreGrupo(grupoMap[p.id][0]).slice(0, 10) : (grupoMap[p.id] || []).length + ' grupos'}</div>}
                 {p.foto_url
-                  ? <img src={p.foto_url} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, objectFit: 'contain', background: '#faf7f8' }} />
+                  ? <img src={fotoDe(p)} alt="" style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, objectFit: 'contain', background: '#faf7f8' }} />
                   : <div style={{ width: '100%', height: vista === 'pequeno' ? 120 : 180, background: G.goldLt, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 36, opacity: 0.3 }}>📦</span></div>
                 }
                 <div style={{ position: 'absolute', bottom: 4, right: 4, background: 'rgba(0,0,0,0.45)', borderRadius: 6, padding: '2px 6px', fontSize: 9, color: '#fff', pointerEvents: 'none' }}>{modoSel ? 'Tocar' : modoNav ? '👁️ Abrir' : '👁 Ver'}</div>
@@ -1510,7 +1534,7 @@ export default function CatalogoScreen(P) {
             <div style={{ padding: 16 }}>
               <div onClick={() => toggleSel(navProd.id)} style={{ position: 'relative', cursor: 'pointer' }}>
                 {navProd.foto_url
-                  ? <img src={navProd.foto_url} alt="" style={{ width: '100%', height: 340, objectFit: 'contain', borderRadius: 12, background: G.goldLt, outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }} />
+                  ? <img src={fotoDe(navProd)} alt="" style={{ width: '100%', height: 340, objectFit: 'contain', borderRadius: 12, background: G.goldLt, outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }} />
                   : <div style={{ width: '100%', height: 340, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span></div>}
                 <div style={{ position: 'absolute', top: 10, left: 10, width: 32, height: 32, borderRadius: 16, background: sel.includes(navProd.id) ? '#059669' : 'rgba(255,255,255,0.85)', border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : '#ccc'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#fff', fontWeight: 900 }}>{sel.includes(navProd.id) ? '✓' : ''}</div>
               </div>
