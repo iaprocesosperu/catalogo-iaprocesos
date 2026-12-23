@@ -8,6 +8,7 @@ import { colorOficial } from '../coloresHelper'
 import { LineSel } from '../components/index'
 import PhotoViewerModal from '../components/PhotoViewerModal'
 import CatalogoVisor from '../components/CatalogoVisor'
+import ZoomImg from '../components/ZoomImg'
 
 // Input de carrito con edición local: escribes libre y recién guarda al salir (onBlur/Enter)
 function CartNumInput({ value, onCommit, width, align, min }) {
@@ -1534,7 +1535,7 @@ export default function CatalogoScreen(P) {
             <div style={{ padding: 16 }}>
               <div onClick={() => toggleSel(navProd.id)} style={{ position: 'relative', cursor: 'pointer' }}>
                 {navProd.foto_url
-                  ? <img src={fotoDe(navProd)} alt="" style={{ width: '100%', height: 340, objectFit: 'contain', borderRadius: 12, background: G.goldLt, outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }} />
+                  ? <ZoomImg src={fotoDe(navProd)} onTap={() => toggleSel(navProd.id)} style={{ width: '100%', height: 340, borderRadius: 12, background: G.goldLt, outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }} />
                   : <div style={{ width: '100%', height: 340, background: G.goldLt, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', outline: sel.includes(navProd.id) ? '4px solid #059669' : 'none', outlineOffset: -4 }}><span style={{ fontSize: 48, opacity: 0.3 }}>📦</span></div>}
                 <div style={{ position: 'absolute', top: 10, left: 10, width: 32, height: 32, borderRadius: 16, background: sel.includes(navProd.id) ? '#059669' : 'rgba(255,255,255,0.85)', border: '2px solid ' + (sel.includes(navProd.id) ? '#059669' : '#ccc'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#fff', fontWeight: 900 }}>{sel.includes(navProd.id) ? '✓' : ''}</div>
               </div>
