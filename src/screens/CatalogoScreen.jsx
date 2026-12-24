@@ -266,7 +266,7 @@ export default function CatalogoScreen(P) {
   const [carOpen, setCarOpen] = useState(false) // panel abierto
   const [carClientes, setCarClientes] = useState([])
   const [carLiq, setCarLiq] = useState(false)
-  const [liqOpen, setLiqOpen] = useState(false)
+  const [, setLiqOpen] = useState(false)
   const [liqMetodo, setLiqMetodo] = useState('Efectivo')
   const [liqFecha, setLiqFecha] = useState('')
   // Pago dividido ("Varios"): lista de { medio, monto }
@@ -1768,18 +1768,8 @@ export default function CatalogoScreen(P) {
                     <span style={{ fontSize: 13, color: G.muted }}>{carItems.length} prendas</span>
                     <span style={{ fontSize: 22, fontWeight: 900, color: '#059669' }}>Total: S/{totalCarrito.toFixed(2)}</span>
                   </div>
-                  <button onClick={() => { setLiqMetodo('Efectivo'); setLiqFecha(''); setLiqOpen(true) }} disabled={carLiq || !carItems.length} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: carItems.length ? '#059669' : '#ccc', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>💰 Liquidar venta</button>
-                  <button onClick={() => cerrarCarritoVacio(carActivo)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.err, fontSize: 13, cursor: 'pointer' }}>🗑 Descartar carrito</button>
-                </>
-              )}
-            </div>
-
-            {/* Sub-diálogo: método + fecha al liquidar */}
-            {liqOpen && (
-              <div onClick={() => setLiqOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 180, padding: 16 }}>
-                <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, padding: 20, width: '100%', maxWidth: 360 }}>
-                  <h3 style={{ margin: '0 0 4px', fontSize: 16, color: G.text }}>💰 Liquidar — S/{totalCarrito.toFixed(2)}</h3>
-                  <p style={{ fontSize: 12, color: G.muted, margin: '0 0 14px' }}>{carItems.length} prendas</p>
+                  {/* Método + fecha en la misma ventana: un solo paso para liquidar */}
+                  {carItems.length > 0 && <>
                   <label style={{ fontSize: 11, color: G.muted }}>Método de pago</label>
                   <select value={liqMetodo} onChange={e => setLiqMetodo(e.target.value)} style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 14, background: '#fff', marginBottom: 10, boxSizing: 'border-box' }}>
                     <option value="Efectivo">💵 Efectivo</option><option value="Yape">📱 Yape</option><option value="Plin">📱 Plin</option><option value="Transferencia">🏦 Transferencia</option><option value="Por Pagar">⏳ Por Pagar (fiado)</option><option value="Varios">✂️ Varios (dividir pago)</option>
@@ -1808,11 +1798,13 @@ export default function CatalogoScreen(P) {
                   })()}
                   <label style={{ fontSize: 11, color: G.muted }}>Fecha de venta (vacío = hoy)</label>
                   <input type="date" value={liqFecha} onChange={e => setLiqFecha(e.target.value)} style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid ' + G.border, fontSize: 14, boxSizing: 'border-box', marginBottom: 14 }} />
-                  <button onClick={liquidarCarrito} disabled={carLiq} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: '#059669', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{carLiq ? '⏳ Liquidando...' : '✅ Confirmar venta'}</button>
-                  <button onClick={() => setLiqOpen(false)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.muted, fontSize: 13, cursor: 'pointer' }}>Cancelar</button>
-                </div>
-              </div>
-            )}
+                  </>}
+                  <button onClick={liquidarCarrito} disabled={carLiq || !carItems.length} style={{ width: '100%', padding: 14, borderRadius: 10, border: 'none', background: carItems.length ? '#059669' : '#ccc', color: '#fff', fontSize: 15, fontWeight: 800, cursor: 'pointer' }}>{carLiq ? '⏳ Liquidando...' : '💰 Liquidar venta'}</button>
+                  <button onClick={() => cerrarCarritoVacio(carActivo)} style={{ width: '100%', padding: 10, marginTop: 8, borderRadius: 10, border: '1px solid ' + G.border, background: 'transparent', color: G.err, fontSize: 13, cursor: 'pointer' }}>🗑 Descartar carrito</button>
+                </>
+              )}
+            </div>
+
           </div>
         </div>
       )}
