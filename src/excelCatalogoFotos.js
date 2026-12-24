@@ -24,7 +24,7 @@ function cargarExcelJS() {
   })
 }
 
-async function fotoBase64(url) {
+export async function fotoBase64(url) {
   if (!url) return null
   try {
     const r = await fetch(url)
@@ -37,13 +37,9 @@ async function fotoBase64(url) {
   } catch { return null }
 }
 
-// prods: productos a exportar. oris: orígenes (para el costo del origen).
-// onProgreso(hechas, total): avance opcional.
-export async function generarExcelCatalogoFotos(prods, oris, tienda, onProgreso) {
-  const lista = (prods || []).filter(Boolean)
-  if (!lista.length) return { ok: false, error: 'No hay productos para exportar.' }
-  const ExcelJS = await cargarExcelJS()
 
+// Por producto: [original, principal (si es distinta), ...otras], en orden de subida
+export async function fotosPorProducto(lista) {
   // Todas las fotos de esos productos, en el orden en que se subieron
   const fotosDe = {}
   const ids = lista.map(p => p.id)
@@ -63,6 +59,32 @@ export async function generarExcelCatalogoFotos(prods, oris, tienda, onProgreso)
     cols[p.id] = [original, principal, ...otras]
     maxOtras = Math.max(maxOtras, otras.length)
   }
+
+  return { cols, maxOtras }
+}
+
+// Ganancia y costo del origen: mismos cálculos para Excel y PDF
+export function camposProducto(p, costoOri) {
+  const costo = p.precio_costo != null && p.precio_costo !== '' ? Number(p.precio_costo) : null
+  const venta = p.precio_venta != null && p.precio_venta !== '' ? Number(p.precio_venta) : null
+  const cO = costoOri[p.origen_id]
+  return {
+    codigo: p.codigo || '', nombre: p.nombre || '', linea: p.lineas?.nombre || '', categoria: p.categorias?.nombre || '',
+    origen: p.origenes?.nombre || '', costoOrigen: cO != null && cO !== '' ? Number(cO) : null, costo, venta,
+    ganancia: costo != null && venta != null ? venta - costo : null, stock: p.cantidad ?? '', color: p.color || '',
+    talla: p.atributos?.talla || '', genero: p.atributos?.genero || '', observacion: p.observacion || '',
+    fecha: p.created_at ? new Date(p.created_at).toLocaleDateString('es-PE') : ''
+  }
+}
+
+// prods: productos a exportar. oris: orígenes (para el costo del origen).
+// onProgreso(hechas, total): avance opcional.
+export async function generarExcelCatalogoFotos(prods, oris, tienda, onProgreso) {
+  const lista = (prods || []).filter(Boolean)
+  if (!lista.length) return { ok: false, error: 'No hay productos para exportar.' }
+  const ExcelJS = await cargarExcelJS()
+
+  const { cols, maxOtras } = await fotosPorProducto(lista)
   const nImg = 2 + maxOtras
 
   const costoOri = {}
@@ -109,16 +131,9 @@ export async function generarExcelCatalogoFotos(prods, oris, tienda, onProgreso)
   lista.forEach((p, r) => {
     const row = ws.getRow(r + 2)
     row.height = 95
-    const costo = p.precio_costo != null && p.precio_costo !== '' ? Number(p.precio_costo) : null
-    const venta = p.precio_venta != null && p.precio_venta !== '' ? Number(p.precio_venta) : null
-    const cO = costoOri[p.origen_id]
-    const vals = [
-      p.codigo || '', p.nombre || '', p.lineas?.nombre || '', p.categorias?.nombre || '', p.origenes?.nombre || '',
-      cO != null && cO !== '' ? Number(cO) : '', costo ?? '', venta ?? '',
-      costo != null && venta != null ? venta - costo : '',
-      p.cantidad ?? '', p.color || '', p.atributos?.talla || '', p.atributos?.genero || '',
-      p.observacion || '', p.created_at ? new Date(p.created_at).toLocaleDateString('es-PE') : ''
-    ]
+    const d = camposProducto(p, costoOri)
+    const vals = [d.codigo, d.nombre, d.linea, d.categoria, d.origen, d.costoOrigen ?? '', d.costo ?? '', d.venta ?? '', d.ganancia ?? '',
+      d.stock, d.color, d.talla, d.genero, d.observacion, d.fecha]
     vals.forEach((v, i) => {
       const c = row.getCell(nImg + i + 1)
       c.value = v

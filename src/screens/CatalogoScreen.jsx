@@ -1227,15 +1227,19 @@ export default function CatalogoScreen(P) {
 
   // Excel con fotos (original + principal + demás) y todos los campos, de lo filtrado
   const [genXlsFotos, setGenXlsFotos] = useState('')
-  const exportarExcelFotos = async () => {
+  const [menuRep, setMenuRep] = useState(false)
+  const exportarExcelFotos = async (formato) => {
+    setMenuRep(false)
     if (!fl.length) { notify('No hay productos en la vista', 'error'); return }
     if (fl.length > 300 && !window.confirm('Son ' + fl.length + ' productos: el Excel saldrá pesado y puede tardar. ¿Continuar? (Puedes filtrar antes para sacar menos)')) return
     setGenXlsFotos('0%')
     try {
-      const { generarExcelCatalogoFotos } = await import('../excelCatalogoFotos')
-      const r = await generarExcelCatalogoFotos(fl, oris, emp?.nombre, (h, t) => setGenXlsFotos(Math.round(h * 100 / t) + '%'))
+      const prog = (h, t) => setGenXlsFotos(Math.round(h * 100 / t) + '%')
+      const r = formato === 'pdf'
+        ? await (await import('../pdfCatalogoFotos')).generarPdfCatalogoFotos(fl, oris, emp?.nombre, prog)
+        : await (await import('../excelCatalogoFotos')).generarExcelCatalogoFotos(fl, oris, emp?.nombre, prog)
       if (!r.ok) notify(r.error, 'error')
-      else notify('✅ Excel generado: ' + r.items + ' productos, ' + r.fotos + ' fotos')
+      else notify('✅ ' + (formato === 'pdf' ? 'PDF' : 'Excel') + ' generado: ' + r.items + ' productos, ' + r.fotos + ' fotos' + (r.recortadas ? ' (en PDF van hasta 4 fotos por prenda)' : ''))
     } catch (e) { notify('Error: ' + (e.message || e), 'error') }
     setGenXlsFotos('')
   }
@@ -1304,7 +1308,15 @@ export default function CatalogoScreen(P) {
             <button onClick={async () => { await loadAll(); notify('🔄 Actualizado') }} title="Volver a cargar productos y líneas" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>🔄 Actualizar</button>
             <button onClick={() => setVerOriginal(v => !v)} title="Mostrar la primera foto subida (sin editar) de cada producto" style={{ background: verOriginal ? '#fff' : 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: verOriginal ? G.gold : '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>📷 Original {verOriginal ? 'ON' : 'OFF'}</button>
             <button onClick={exportar} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>📥</button>
-            <button onClick={exportarExcelFotos} disabled={!!genXlsFotos} title="Excel de los productos en pantalla con imagen original, principal y las demás, más todos los campos" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, fontWeight: 700, cursor: genXlsFotos ? 'default' : 'pointer' }}>{genXlsFotos ? '⏳ ' + genXlsFotos : '📊 Excel fotos'}</button>
+            <div style={{ position: 'relative' }}>
+              <button onClick={() => setMenuRep(m => !m)} disabled={!!genXlsFotos} title="Reporte de los productos en pantalla con imagen original, principal y las demás, más todos los campos" style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, fontWeight: 700, cursor: genXlsFotos ? 'default' : 'pointer' }}>{genXlsFotos ? '⏳ ' + genXlsFotos : '📊 Reporte fotos ▾'}</button>
+              {menuRep && !genXlsFotos && (
+                <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', borderRadius: 8, boxShadow: '0 4px 14px rgba(0,0,0,.2)', overflow: 'hidden', minWidth: 120 }}>
+                  <button onClick={() => exportarExcelFotos('excel')} style={{ display: 'block', width: '100%', padding: '10px 14px', border: 'none', background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, textAlign: 'left', cursor: 'pointer' }}>📗 Excel</button>
+                  <button onClick={() => exportarExcelFotos('pdf')} style={{ display: 'block', width: '100%', padding: '10px 14px', border: 'none', borderTop: '1px solid ' + G.border, background: '#fff', color: G.text, fontSize: 13, fontWeight: 700, textAlign: 'left', cursor: 'pointer' }}>📕 PDF</button>
+                </div>
+              )}
+            </div>
             <button onClick={logout} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, padding: '6px 10px', color: '#fff', fontSize: 11, cursor: 'pointer' }}>Salir</button>
           </div>
           <input ref={fileZipRef} type="file" accept=".zip" onChange={subirZip} style={{ display: 'none' }} />
