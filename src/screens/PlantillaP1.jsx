@@ -474,6 +474,7 @@ export default function PlantillaP1({
     // Menú configurable por tienda: config.menu = ['mujer','hombre',...]; config.favoritos = false lo oculta
     const menuKeys = Array.isArray(extra.menu) ? extra.menu : ['mujer', 'hombre', 'accesorios', 'ofertas'];
     const conFavs = extra.favoritos !== false;
+    const conCuenta = extra.mi_cuenta !== false; // config.mi_cuenta = false oculta "Mi Cuenta"
     const menu = [
       { k: 'mujer', t: 'Ropa Mujer', sub: true }, { k: 'hombre', t: 'Ropa Hombre', sub: true },
       { k: 'accesorios', t: 'Accesorios', sub: true }, { k: 'ofertas', t: 'Ofertas' },
@@ -625,7 +626,7 @@ export default function PlantillaP1({
                 {cfg.logo_url ? <img src={cfg.logo_url} alt={cfg.nombre_tienda || ''} /> : <strong style={{ color: DOR, fontSize: 22 }}>{cfg.nombre_tienda}</strong>}
               </div>
               <div className="mv-icons">
-                {whatsapp && <a className="mv-btn" href={waCuenta} target="_blank" rel="noopener noreferrer" aria-label="Mi cuenta"><Ic n="usuario" c="#fff" s={24} /></a>}
+                {whatsapp && conCuenta && <a className="mv-btn" href={waCuenta} target="_blank" rel="noopener noreferrer" aria-label="Mi cuenta"><Ic n="usuario" c="#fff" s={24} /></a>}
                 {conFavs && <button className="mv-btn" aria-label="Favoritos" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}><Ic n="corazon" c="#fff" s={24} />{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}</button>}
                 <button className="mv-btn" aria-label="Carrito" onClick={onVerCarrito}><Ic n="carrito" c="#fff" s={24} /><span className="ch-badge">{totalItems}</span></button>
               </div>
@@ -739,7 +740,7 @@ export default function PlantillaP1({
               ))}
               <a className="it" href="#visitanos" onClick={() => setMvMenu(false)}>Visítanos</a>
               {conFavs && <div className="it" onClick={() => elegirMv('favoritos')}>♡ Mis favoritos</div>}
-              {whatsapp && <a className="it" href={waCuenta} target="_blank" rel="noopener noreferrer">Mi cuenta (WhatsApp)</a>}
+              {whatsapp && conCuenta && <a className="it" href={waCuenta} target="_blank" rel="noopener noreferrer">Mi cuenta (WhatsApp)</a>}
             </div>
           </>}
 
@@ -859,7 +860,7 @@ export default function PlantillaP1({
               <input value={busqueda} onChange={(e) => { setBusqueda(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') irProductos(); }} type="search" placeholder="Buscar productos..." />
             </div>
             <div className="ch-icons">
-              {whatsapp && <a className="ch-icon" href={waCuenta} target="_blank" rel="noopener noreferrer"><Ic n="usuario" c="#fff" s={24} />Mi Cuenta</a>}
+              {whatsapp && conCuenta && <a className="ch-icon" href={waCuenta} target="_blank" rel="noopener noreferrer"><Ic n="usuario" c="#fff" s={24} />Mi Cuenta</a>}
 {conFavs && (              <button className="ch-icon" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}>
                 <Ic n="corazon" c="#fff" s={24} />Favoritos{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}
               </button>)}
