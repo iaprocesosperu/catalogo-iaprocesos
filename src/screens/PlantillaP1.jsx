@@ -201,6 +201,7 @@ export default function PlantillaP1({
   const FILTROS = Array.isArray(extra.filtros) ? extra.filtros
     : (cfg.plantilla === 'chic' ? ['talla', 'color', 'precio'] : ['genero', 'categoria', 'talla', 'color', 'precio']);
   const usaF = (k) => FILTROS.includes(k);
+  const conContador = extra.contador !== false; // config.contador = false oculta "N productos"
   // Beneficios (franja bajo el banner): de la config de la tienda; si no hay, los del idioma.
   const beneficios = Array.isArray(extra.beneficios) && extra.beneficios.length ? extra.beneficios : T.benef;
   // Carrusel de banners: config.banners = [url, url, ...]; si no hay, el hero_url de siempre.
@@ -691,7 +692,7 @@ export default function PlantillaP1({
                 </select>
               </label>
             </div>
-            <p style={{ fontSize: 13, color: '#999', margin: '0 14px 10px' }}>{T.nResultados(lista.length)}</p>
+            {conContador && <p style={{ fontSize: 13, color: '#999', margin: '0 14px 10px' }}>{T.nResultados(lista.length)}</p>}
             {lista.length
               ? <div className="mv-lista">{lista.map(fila)}</div>
               : <div className="ch-pronto">{grupo === 'favoritos' ? 'Aún no tienes favoritos: toca el ♡ de una prenda' : '✨ Muy pronto nuevas prendas aquí'}</div>}
@@ -966,7 +967,7 @@ export default function PlantillaP1({
             )}
             {hayFiltros && <div><span onClick={limpiarFiltros} style={{ fontSize: 12, color: '#8a7340', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline' }}>{T.limpiar}</span></div>}
           </div>
-          <p style={{ fontSize: 13, color: '#999', margin: '0 0 12px' }}>{T.nResultados(filtrados.length)}</p>
+          {conContador && <p style={{ fontSize: 13, color: '#999', margin: '0 0 12px' }}>{T.nResultados(filtrados.length)}</p>}
           {filtrados.length
             ? <div className="ch-grid">{filtrados.map((p, i) => tarjeta(p, i, false))}</div>
             : <div className="ch-pronto">{grupo === 'favoritos' ? 'Aún no tienes favoritos: toca el ♡ de una prenda' : '✨ Muy pronto nuevas prendas aquí'}</div>}
@@ -1223,7 +1224,7 @@ export default function PlantillaP1({
           )}
         </div>
 
-        <p style={{ fontSize: 13, color: "#999", margin: "0 0 14px" }}>{T.nResultados(filtrados.length)}</p>
+        {conContador && <p style={{ fontSize: 13, color: "#999", margin: "0 0 14px" }}>{T.nResultados(filtrados.length)}</p>}
 
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "15px" }}>
           {filtrados.map((p, i) => renderProducto(p, i))}
