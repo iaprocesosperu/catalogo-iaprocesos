@@ -312,7 +312,7 @@ export default function PlantillaP1({
     const linObj = categorias.find((l) => String(l.id) === String(lineaSel));
     const esBelleza = /belleza|cuidado personal/i.test(linObj?.nombre || '');
     return {
-      generos: usaF('genero') ? conSel(arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'), fGenero) : [],
+      generos: usaF('genero') ? conSel(arr(g, 10).filter((x) => x.toLowerCase() !== 'sin género'), fGenero) : [],
       tipos: usaF('categoria') ? conSel(arr(tp, cfg.plantilla === 'chic' ? 30 : 12), fTipo) : [],
       marcas: usaF('marca') ? conSel([...mk.keys()].sort((a, b) => a.localeCompare(b)), fMarca) : [],
       tallas: usaF('talla') ? conSel(arr(t, 12), fTalla) : [],
