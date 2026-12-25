@@ -65,8 +65,8 @@ export default function PublicCatalogPage({ onIntranet }) {
   const [verCarrito, setVerCarrito] = useState(false)
   const [cantModal, setCantModal] = useState(null)
   const [catalogoAbierto, setCatalogoAbierto] = useState(null) // producto-catálogo en el visor
-  const [fMarca, setFMarca] = useState('') // filtro por marca
-  const [fCat, setFCat] = useState('')     // filtro por categoría
+  const [fMarca, setFMarca] = useState([]) // filtro por marca
+  const [fCat, setFCat] = useState([])     // filtro por categoría
 
   useEffect(() => {
     const cargar = async () => {
@@ -149,14 +149,14 @@ export default function PublicCatalogPage({ onIntranet }) {
   // Filtros que muestra esta web (config.filtros); sin la marca, solo Marca (como siempre)
   const filtrosWeb = Array.isArray(config?.config?.filtros) ? config.config.filtros : ['marca']
   // Marcas y categorías disponibles (para los filtros de la web)
-  const marcasDisp = filtrosWeb.includes('marca') ? [...new Set(prods.filter(p => !fCat || p.categorias?.nombre === fCat).map(p => p.marca).filter(Boolean).concat(fMarca ? [fMarca] : []))].sort() : []
-  const catsDisp = filtrosWeb.includes('categoria') ? [...new Set(prods.filter(p => !fMarca || p.marca === fMarca).map(p => p.categorias?.nombre).filter(Boolean).concat(fCat ? [fCat] : []))].sort() : []
+  const marcasDisp = filtrosWeb.includes('marca') ? [...new Set(prods.filter(p => !fCat.length || fCat.includes(p.categorias?.nombre)).map(p => p.marca).filter(Boolean).concat(fMarca))].sort() : []
+  const catsDisp = filtrosWeb.includes('categoria') ? [...new Set(prods.filter(p => !fMarca.length || fMarca.includes(p.marca)).map(p => p.categorias?.nombre).filter(Boolean).concat(fCat))].sort() : []
 
   const fl = prods.filter(p =>
     (!busqueda || p.nombre?.toLowerCase().includes(busqueda.toLowerCase()) ||
       p.codigo?.toLowerCase().includes(busqueda.toLowerCase())) &&
-    (!fMarca || p.marca === fMarca) &&
-    (!fCat || p.categorias?.nombre === fCat)
+    (!fMarca.length || fMarca.includes(p.marca)) &&
+    (!fCat.length || fCat.includes(p.categorias?.nombre))
   )
 
   const agregarAlCarrito = (prod, cant) => {
@@ -447,18 +447,18 @@ export default function PublicCatalogPage({ onIntranet }) {
         {/* Filtro por categoría */}
         {catsDisp.length > 0 && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-            <button onClick={() => setFCat('')} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (fCat === '' ? C : '#E0E0E0'), background: fCat === '' ? C : '#fff', color: fCat === '' ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Todas las categorías</button>
+            <button onClick={() => setFCat([])} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (!fCat.length ? C : '#E0E0E0'), background: !fCat.length ? C : '#fff', color: !fCat.length ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Todas las categorías</button>
             {catsDisp.map(c => (
-              <button key={c} onClick={() => setFCat(c === fCat ? '' : c)} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (c === fCat ? C : '#E0E0E0'), background: c === fCat ? C : '#fff', color: c === fCat ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{c}</button>
+              <button key={c} onClick={() => setFCat(fCat.includes(c) ? fCat.filter(x => x !== c) : [...fCat, c])} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (fCat.includes(c) ? C : '#E0E0E0'), background: fCat.includes(c) ? C : '#fff', color: fCat.includes(c) ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{c}</button>
             ))}
           </div>
         )}
         {/* Filtro por marca */}
         {marcasDisp.length > 0 && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
-            <button onClick={() => setFMarca('')} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (fMarca === '' ? C : '#E0E0E0'), background: fMarca === '' ? C : '#fff', color: fMarca === '' ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Todas las marcas</button>
+            <button onClick={() => setFMarca([])} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (!fMarca.length ? C : '#E0E0E0'), background: !fMarca.length ? C : '#fff', color: !fMarca.length ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Todas las marcas</button>
             {marcasDisp.map(m => (
-              <button key={m} onClick={() => setFMarca(m === fMarca ? '' : m)} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (m === fMarca ? C : '#E0E0E0'), background: m === fMarca ? C : '#fff', color: m === fMarca ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
+              <button key={m} onClick={() => setFMarca(fMarca.includes(m) ? fMarca.filter(x => x !== m) : [...fMarca, m])} style={{ padding: '6px 16px', borderRadius: 20, border: '1px solid ' + (fMarca.includes(m) ? C : '#E0E0E0'), background: fMarca.includes(m) ? C : '#fff', color: fMarca.includes(m) ? '#fff' : '#555', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
             ))}
           </div>
         )}

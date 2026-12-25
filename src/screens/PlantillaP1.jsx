@@ -74,15 +74,17 @@ export default function PlantillaP1({
     return 'todas'
   })()
   const [lineaSel, setLineaSel] = useState(lineaInicial);
-  const [fGenero, setFGenero] = useState('');
-  const [fTipo, setFTipo] = useState('');
-  const [fTalla, setFTalla] = useState('');
-  const [fColor, setFColor] = useState('');
-  const [fMarca, setFMarca] = useState('');
-  const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
+  const [fGenero, setFGenero] = useState([]);
+  const [fTipo, setFTipo] = useState([]);
+  const [fTalla, setFTalla] = useState([]);
+  const [fColor, setFColor] = useState([]);
+  const [fMarca, setFMarca] = useState([]);
+  const [fPrecio, setFPrecio] = useState([]); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
   // ── Solo plantilla "chic": grupo del menú (mujer/hombre/accesorios/ofertas/favoritos) y favoritos ──
   const [grupo, setGrupo] = useState(null);
+  // Filtros de pastillas: se pueden elegir VARIAS por grupo (OR dentro del grupo, AND entre grupos)
+  const togSel = (lista, v) => (lista.includes(v) ? lista.filter((x) => x !== v) : [...lista, v]);
   const [verMapa, setVerMapa] = useState(false); // visor ampliado del mapa (Visítanos)
   const favKey = 'fav_' + (config?.empresa_id || '') + '_' + (config?.id || '');
   const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem(favKey) || '[]'); } catch { return []; } });
@@ -274,13 +276,13 @@ export default function PlantillaP1({
   const pasaFiltros = (p, excepto) => {
     if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
     if (grupo && !enGrupo(p, grupo)) return false;
-    if (excepto !== 'genero' && fGenero && generoDe(p) !== fGenero) return false;
-    if (excepto !== 'categoria' && fTipo && tipoDe(p) !== fTipo) return false;
-    if (excepto !== 'talla' && fTalla && tallaDe(p) !== fTalla) return false;
-    if (excepto !== 'color' && fColor && p.color !== fColor) return false;
-    if (excepto !== 'marca' && fMarca && (p.marca || '').trim() !== fMarca) return false;
+    if (excepto !== 'genero' && fGenero.length && !fGenero.includes(generoDe(p))) return false;
+    if (excepto !== 'categoria' && fTipo.length && !fTipo.includes(tipoDe(p))) return false;
+    if (excepto !== 'talla' && fTalla.length && !fTalla.includes(tallaDe(p))) return false;
+    if (excepto !== 'color' && fColor.length && !fColor.includes(p.color)) return false;
+    if (excepto !== 'marca' && fMarca.length && !fMarca.includes((p.marca || '').trim())) return false;
     // El PRECIO del catálogo no se considera (su precio es ficticio)
-    if (excepto !== 'precio' && fPrecio !== '' && fPrecio != null && !p.es_catalogo && Number(precioProducto(p)) !== Number(fPrecio)) return false;
+    if (excepto !== 'precio' && fPrecio.length && !p.es_catalogo && !fPrecio.map(Number).includes(Number(precioProducto(p)))) return false;
     if (busqueda) {
       const t = busqueda.toLowerCase();
       if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
@@ -299,13 +301,13 @@ export default function PlantillaP1({
     const g = cuenta('genero', generoDe), tp = cuenta('categoria', tipoDe), t = cuenta('talla', tallaDe);
     const c = cuenta('color', (p) => p.color), mk = cuenta('marca', (p) => (p.marca || '').trim());
     // el valor elegido siempre queda visible (para poder quitarlo)
-    const conSel = (lista, sel) => (sel && !lista.includes(sel) ? [sel, ...lista] : lista);
+    const conSel = (lista, sel) => [...sel.filter((x) => !lista.includes(x)), ...lista];
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
     const preciosSet = new Set();
     // El precio del catálogo NO entra en los filtros de precio (es ficticio)
     articulos.forEach((p) => { if (p.es_catalogo || !pasaFiltros(p, 'precio')) return; const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
-    if (fPrecio !== '' && fPrecio != null) preciosSet.add(Number(fPrecio));
+    fPrecio.forEach((x) => preciosSet.add(Number(x)));
     const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
     // En "Belleza y Cuidado Personal" NO se muestra el filtro COLOR (los "colores" ahí son
     // variantes/aromas, no colores de ropa). Se detecta por el nombre de la línea seleccionada.
@@ -337,8 +339,8 @@ export default function PlantillaP1({
   }, [articulos, lineaSel]);
 
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
-  const hayFiltros = fGenero || fTipo || fTalla || fColor || fMarca || fPrecio;
-  const limpiarFiltros = () => { setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFMarca(''); setFPrecio(''); };
+  const hayFiltros = [fGenero, fTipo, fTalla, fColor, fMarca, fPrecio].some((x) => x.length > 0);
+  const limpiarFiltros = () => { setFGenero([]); setFTipo([]); setFTalla([]); setFColor([]); setFMarca([]); setFPrecio([]); };
   // "Inicio": recarga la página completa, como entrar de nuevo desde cero
   const irInicio = () => {
     // vuelve a la URL base (sin parámetros de filtro) y recarga
@@ -492,7 +494,7 @@ export default function PlantillaP1({
     const DOR = secundario, NEG = '#0b0b0b';
     const tiposDe = (g) => [...new Set(articulos.filter((p) => enGrupo(p, g)).map(tipoDe).filter(Boolean))].sort();
     const irProductos = () => { try { document.getElementById('productos')?.scrollIntoView({ behavior: 'smooth' }); } catch {} };
-    const elegir = (g, tipo = '') => { setGrupo(g); setFTipo(tipo); setFGenero(''); irProductos(); };
+    const elegir = (g, tipo = '') => { setGrupo(g); setFTipo(tipo ? [tipo] : []); setFGenero([]); irProductos(); };
     // Menú configurable por tienda: config.menu = ['mujer','hombre',...]; config.favoritos = false lo oculta
     const menuKeys = Array.isArray(extra.menu) ? extra.menu : ['mujer', 'hombre', 'accesorios', 'ofertas'];
     const conFavs = extra.favoritos !== false;
@@ -555,7 +557,7 @@ export default function PlantillaP1({
       else lista.sort((a, b) => (b.destacado ? 1 : 0) - (a.destacado ? 1 : 0));
       const tiposGrupo = grupo && grupo !== 'ofertas' && grupo !== 'favoritos' ? tiposDe(grupo) : [];
       const elegirMv = (g, t = '') => { setMvMenu(false); elegir(g, t); };
-      const nFiltros = [fTalla, fColor, fPrecio].filter(Boolean).length;
+      const nFiltros = fTalla.length + fColor.length + fPrecio.length;
 
       const fila = (p, i) => {
         const img = imagenProducto(p), pr = precioProducto(p), fav = favs.includes(p.id), ec = enCarrito(p);
@@ -690,13 +692,13 @@ export default function PlantillaP1({
             <div className="mv-sec-head">
               <span className="mv-sec-tit"><Ic n="gancho" c={DOR} s={28} /> {titulo}</span>
               {grupo
-                ? <button className="mv-vermas" onClick={() => { setGrupo(null); setFTipo(''); }}>Ver todo ✕</button>
+                ? <button className="mv-vermas" onClick={() => { setGrupo(null); setFTipo([]); }}>Ver todo ✕</button>
                 : <button className="mv-vermas" onClick={() => elegir('mujer')}>Ver más ›</button>}
             </div>
             {tiposGrupo.length > 0 && (
               <div className="mv-sub">
-                <span className={!fTipo ? 'on' : ''} onClick={() => setFTipo('')}>Todo</span>
-                {tiposGrupo.map((t) => <span key={t} className={fTipo === t ? 'on' : ''} onClick={() => setFTipo(fTipo === t ? '' : t)}>{t}</span>)}
+                <span className={!fTipo.length ? 'on' : ''} onClick={() => setFTipo([])}>Todo</span>
+                {tiposGrupo.map((t) => <span key={t} className={fTipo.includes(t) ? 'on' : ''} onClick={() => setFTipo(togSel(fTipo, t))}>{t}</span>)}
               </div>
             )}
             <div className="mv-tools" style={{ paddingTop: 10 }}>
@@ -774,12 +776,12 @@ export default function PlantillaP1({
                 <b style={{ fontSize: 18 }}>Filtrar</b>
                 <button onClick={() => setMvFiltros(false)} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer' }}>✕</button>
               </div>
-              {opciones.generos.length > 0 && <><h4>{T.para}</h4><div className="mv-chips">{opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}</div></>}
-              {opciones.tipos.length > 0 && <><h4>{T.categoria}</h4><div className="mv-chips">{opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}</div></>}
-              {opciones.marcas.length > 0 && <><h4>{T.marca}</h4><div className="mv-chips">{opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}</div></>}
-              {opciones.tallas.length > 0 && <><h4>{T.talla}</h4><div className="mv-chips">{opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}</div></>}
-              {opciones.colores.length > 0 && <><h4>{T.color}</h4><div className="mv-chips">{opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}</div></>}
-              {opciones.precios.length > 0 && <><h4>{T.precio}</h4><div className="mv-chips">{opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}</div></>}
+              {opciones.generos.length > 0 && <><h4>{T.para}</h4><div className="mv-chips">{opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(togSel(fGenero, g))} style={chipFiltro(fGenero.includes(g))}>{g}</span>)}</div></>}
+              {opciones.tipos.length > 0 && <><h4>{T.categoria}</h4><div className="mv-chips">{opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(togSel(fTipo, tp))} style={chipFiltro(fTipo.includes(tp))}>{tp}</span>)}</div></>}
+              {opciones.marcas.length > 0 && <><h4>{T.marca}</h4><div className="mv-chips">{opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(togSel(fMarca, m))} style={chipFiltro(fMarca.includes(m))}>{m}</span>)}</div></>}
+              {opciones.tallas.length > 0 && <><h4>{T.talla}</h4><div className="mv-chips">{opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(togSel(fTalla, t))} style={chipFiltro(fTalla.includes(t))}>{t}</span>)}</div></>}
+              {opciones.colores.length > 0 && <><h4>{T.color}</h4><div className="mv-chips">{opciones.colores.map((c) => <span key={c} onClick={() => setFColor(togSel(fColor, c))} style={chipFiltro(fColor.includes(c))}>{c}</span>)}</div></>}
+              {opciones.precios.length > 0 && <><h4>{T.precio}</h4><div className="mv-chips">{opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(togSel(fPrecio, pr))} style={chipFiltro(fPrecio.includes(pr))}>{formatPrecio(pr)}</span>)}</div></>}
               <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
                 <button onClick={limpiarFiltros} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar</button>
                 <button onClick={() => { setMvFiltros(false); irProductos(); }} style={{ flex: 2, padding: 12, borderRadius: 12, border: 'none', background: NEG, color: '#fff', fontWeight: 700 }}>{conContador ? `Ver ${filtrados.length} prendas` : 'Ver todos'}</button>
@@ -946,44 +948,44 @@ export default function PlantillaP1({
           <h2 className="ch-h2">
             {grupo === 'mujer' ? 'Ropa Mujer' : grupo === 'hombre' ? 'Ropa Hombre' : grupo === 'accesorios' ? 'Accesorios'
               : grupo === 'ofertas' ? 'Ofertas' : grupo === 'favoritos' ? 'Mis favoritos' : 'Todos nuestros productos'}
-            {fTipo && <span className="ch-chip-g" onClick={() => setFTipo('')}>{fTipo} ✕</span>}
-            {grupo && <span className="ch-chip-g" onClick={() => { setGrupo(null); setFTipo(''); }} style={{ background: '#eee', color: '#333' }}>Ver todo ✕</span>}
+            {fTipo.length > 0 && <span className="ch-chip-g" onClick={() => setFTipo([])}>{fTipo.join(', ')} ✕</span>}
+            {grupo && <span className="ch-chip-g" onClick={() => { setGrupo(null); setFTipo([]); }} style={{ background: '#eee', color: '#333' }}>Ver todo ✕</span>}
           </h2>
           <div style={{ background: '#fff', border: '1px solid #efe6d2', borderRadius: 16, padding: '12px 14px', marginBottom: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
             {opciones.generos.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.para}</span>
-                {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
+                {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(togSel(fGenero, g))} style={chipFiltro(fGenero.includes(g))}>{g}</span>)}
               </div>
             )}
             {opciones.tipos.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.categoria}</span>
-                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
+                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(togSel(fTipo, tp))} style={chipFiltro(fTipo.includes(tp))}>{tp}</span>)}
               </div>
             )}
             {opciones.marcas.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.marca}</span>
-                {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}
+                {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(togSel(fMarca, m))} style={chipFiltro(fMarca.includes(m))}>{m}</span>)}
               </div>
             )}
             {opciones.tallas.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.talla}</span>
-                {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}
+                {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(togSel(fTalla, t))} style={chipFiltro(fTalla.includes(t))}>{t}</span>)}
               </div>
             )}
             {opciones.colores.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.color}</span>
-                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
+                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(togSel(fColor, c))} style={chipFiltro(fColor.includes(c))}>{c}</span>)}
               </div>
             )}
             {opciones.precios.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.precio}</span>
-                {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}
+                {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(togSel(fPrecio, pr))} style={chipFiltro(fPrecio.includes(pr))}>{formatPrecio(pr)}</span>)}
               </div>
             )}
             {hayFiltros && <div><span onClick={limpiarFiltros} style={{ fontSize: 12, color: '#8a7340', cursor: 'pointer', fontWeight: 700, textDecoration: 'underline' }}>{T.limpiar}</span></div>}
@@ -1185,7 +1187,7 @@ export default function PlantillaP1({
           {opciones.generos.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.para}</span>
-              {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
+              {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(togSel(fGenero, g))} style={chipFiltro(fGenero.includes(g))}>{g}</span>)}
             </div>
           )}
           {opciones.tipos.length > 0 && (
@@ -1193,12 +1195,12 @@ export default function PlantillaP1({
               {/* PC: chips */}
               <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.tipo}</span>
-                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
+                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(togSel(fTipo, tp))} style={chipFiltro(fTipo.includes(tp))}>{tp}</span>)}
               </div>
               {/* Celular: combo */}
               <div className="lc-fcombo">
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 50 }}>{T.tipo}</span>
-                <select value={fTipo} onChange={(e) => setFTipo(e.target.value)}>
+                <select value={fTipo[0] || ''} onChange={(e) => setFTipo(e.target.value ? [e.target.value] : [])}>
                   <option value="">{T.todosChip}</option>
                   {opciones.tipos.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
                 </select>
@@ -1208,13 +1210,13 @@ export default function PlantillaP1({
           {opciones.marcas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.marca}</span>
-              {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}
+              {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(togSel(fMarca, m))} style={chipFiltro(fMarca.includes(m))}>{m}</span>)}
             </div>
           )}
           {opciones.tallas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.talla}</span>
-              {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}
+              {opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(togSel(fTalla, t))} style={chipFiltro(fTalla.includes(t))}>{t}</span>)}
             </div>
           )}
           {opciones.colores.length > 0 && (
@@ -1222,12 +1224,12 @@ export default function PlantillaP1({
               {/* PC: chips */}
               <div className="lc-fchips-tc" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.color}</span>
-                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}
+                {opciones.colores.map((c) => <span key={c} onClick={() => setFColor(togSel(fColor, c))} style={chipFiltro(fColor.includes(c))}>{c}</span>)}
               </div>
               {/* Celular: combo */}
               <div className="lc-fcombo">
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 50 }}>{T.color}</span>
-                <select value={fColor} onChange={(e) => setFColor(e.target.value)}>
+                <select value={fColor[0] || ''} onChange={(e) => setFColor(e.target.value ? [e.target.value] : [])}>
                   <option value="">{T.todosChip}</option>
                   {opciones.colores.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -1237,7 +1239,7 @@ export default function PlantillaP1({
           {opciones.precios.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.precio}</span>
-              {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}
+              {opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(togSel(fPrecio, pr))} style={chipFiltro(fPrecio.includes(pr))}>{formatPrecio(pr)}</span>)}
             </div>
           )}
           {hayFiltros && (
