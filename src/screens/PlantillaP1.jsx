@@ -36,7 +36,7 @@ export default function PlantillaP1({
     es: {
       buscar: '⌕  Buscar productos...', carrito: 'Carrito', inicio: 'Inicio', visitanos: '📍 Visítanos',
       comprarCat: 'Compra por categorías', destacados: '✦ Productos destacados', todos: '✦ Todos nuestros productos',
-      todosChip: 'Todos', agregar: '🛒 Agregar', consultar: '📲 Consultar', para: 'PARA', tipo: 'TIPO', talla: 'TALLA',
+      todosChip: 'Todos', agregar: '🛒 Agregar', consultar: '📲 Consultar', para: 'PARA', tipo: 'TIPO', categoria: 'CATEGORÍA', marca: 'MARCA', talla: 'TALLA',
       color: 'COLOR', precio: 'PRECIO', limpiar: '✕ Limpiar filtros', nResultados: (n) => `${n} producto${n !== 1 ? 's' : ''}`,
       sinResultados: 'No hay productos con ese filtro.', navegar: (i, t) => `${i} de ${t} · usa ‹ › para navegar`,
       horarios: '🕒 Horarios de atención', contacto: '📞 Contáctanos',
@@ -46,7 +46,7 @@ export default function PlantillaP1({
     en: {
       buscar: '⌕  Search products...', carrito: 'Cart', inicio: 'Home', visitanos: '📍 Visit us',
       comprarCat: 'Shop by category', destacados: '✦ Featured products', todos: '✦ All our products',
-      todosChip: 'All', agregar: '🛒 Add', consultar: '📲 Ask', para: 'FOR', tipo: 'TYPE', talla: 'SIZE',
+      todosChip: 'All', agregar: '🛒 Add', consultar: '📲 Ask', para: 'FOR', tipo: 'TYPE', categoria: 'CATEGORY', marca: 'BRAND', talla: 'SIZE',
       color: 'COLOR', precio: 'PRICE', limpiar: '✕ Clear filters', nResultados: (n) => `${n} product${n !== 1 ? 's' : ''}`,
       sinResultados: 'No products match that filter.', navegar: (i, t) => `${i} of ${t} · use ‹ › to navigate`,
       horarios: '🕒 Opening hours', contacto: '📞 Contact us',
@@ -77,6 +77,7 @@ export default function PlantillaP1({
   const [fTipo, setFTipo] = useState('');
   const [fTalla, setFTalla] = useState('');
   const [fColor, setFColor] = useState('');
+  const [fMarca, setFMarca] = useState('');
   const [fPrecio, setFPrecio] = useState(''); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
   // ── Solo plantilla "chic": grupo del menú (mujer/hombre/accesorios/ofertas/favoritos) y favoritos ──
@@ -195,6 +196,11 @@ export default function PlantillaP1({
     bannerBg: '#0b0b0b', footerSlogan: '', direccionDef: '', acento: '#b8862b', pillText: '#4a3b15', horariosDef: '',
   };
   const tm = { ...(cfg.plantilla === 'chic' ? TEMA_CHIC : TEMA_CASITA), ...(extra.tema || {}) };
+  // Filtros de la web: cada tienda elige cuáles (config.filtros). Sin la marca, los de siempre de su plantilla.
+  //   claves: genero, categoria, marca, talla, color, precio
+  const FILTROS = Array.isArray(extra.filtros) ? extra.filtros
+    : (cfg.plantilla === 'chic' ? ['talla', 'color', 'precio'] : ['genero', 'categoria', 'talla', 'color', 'precio']);
+  const usaF = (k) => FILTROS.includes(k);
   // Beneficios (franja bajo el banner): de la config de la tienda; si no hay, los del idioma.
   const beneficios = Array.isArray(extra.beneficios) && extra.beneficios.length ? extra.beneficios : T.benef;
   // Carrusel de banners: config.banners = [url, url, ...]; si no hay, el hero_url de siempre.
@@ -255,9 +261,9 @@ export default function PlantillaP1({
   const opciones = useMemo(() => {
     // Solo los productos de la línea activa (si no es "todas")
     const base = lineaSel === 'todas' ? articulos : articulos.filter((p) => String(p.linea_id) === String(lineaSel));
-    const g = new Map(), tp = new Map(), t = new Map(), c = new Map();
+    const g = new Map(), tp = new Map(), t = new Map(), c = new Map(), mk = new Map();
     const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
-    base.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); });
+    base.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); add(mk, (p.marca || '').trim()); });
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
     const preciosSet = new Set();
@@ -269,13 +275,14 @@ export default function PlantillaP1({
     const linObj = categorias.find((l) => String(l.id) === String(lineaSel));
     const esBelleza = /belleza|cuidado personal/i.test(linObj?.nombre || '');
     return {
-      generos: arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'),
-      tipos: arr(tp, 12),
-      tallas: arr(t, 12),
-      colores: esBelleza ? [] : arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
-      precios,
+      generos: usaF('genero') ? arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género') : [],
+      tipos: usaF('categoria') ? arr(tp, cfg.plantilla === 'chic' ? 30 : 12) : [],
+      marcas: usaF('marca') ? [...mk.keys()].sort((a, b) => a.localeCompare(b)) : [],
+      tallas: usaF('talla') ? arr(t, 12) : [],
+      colores: (esBelleza || !usaF('color')) ? [] : arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
+      precios: usaF('precio') ? precios : [],
     };
-  }, [articulos, lineaSel, categorias]);
+  }, [articulos, lineaSel, categorias, FILTROS.join(',')]); // eslint-disable-line
 
   // ─── Filtro final ───
   const filtrados = useMemo(() => {
@@ -286,6 +293,7 @@ export default function PlantillaP1({
       if (fTipo && tipoDe(p) !== fTipo) return false;
       if (fTalla && tallaDe(p) !== fTalla) return false;
       if (fColor && p.color !== fColor) return false;
+      if (fMarca && (p.marca || '').trim() !== fMarca) return false;
       // El PRECIO del catálogo no se considera (su precio es ficticio)
       if (fPrecio !== '' && fPrecio != null && !p.es_catalogo && Number(precioProducto(p)) !== Number(fPrecio)) return false;
       if (busqueda) {
@@ -296,7 +304,7 @@ export default function PlantillaP1({
     });
     // Los CATÁLOGOS salen primero
     return res.sort((a, b) => (b.es_catalogo ? 1 : 0) - (a.es_catalogo ? 1 : 0));
-  }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fPrecio, busqueda, grupo, favs]);
+  }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fMarca, fPrecio, busqueda, grupo, favs]);
 
   // Destacados: los marcados de la LÍNEA activa; si no hay ninguno, los primeros 4 con foto
   const destacados = useMemo(() => {
@@ -307,8 +315,8 @@ export default function PlantillaP1({
   }, [articulos, lineaSel]);
 
   const enCarrito = (p) => carrito.find((i) => i.id === p.id);
-  const hayFiltros = fGenero || fTipo || fTalla || fColor || fPrecio;
-  const limpiarFiltros = () => { setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFPrecio(''); };
+  const hayFiltros = fGenero || fTipo || fTalla || fColor || fMarca || fPrecio;
+  const limpiarFiltros = () => { setFGenero(''); setFTipo(''); setFTalla(''); setFColor(''); setFMarca(''); setFPrecio(''); };
   // "Inicio": recarga la página completa, como entrar de nuevo desde cero
   const irInicio = () => {
     // vuelve a la URL base (sin parámetros de filtro) y recarga
@@ -740,11 +748,14 @@ export default function PlantillaP1({
                 <b style={{ fontSize: 18 }}>Filtrar</b>
                 <button onClick={() => setMvFiltros(false)} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer' }}>✕</button>
               </div>
+              {opciones.generos.length > 0 && <><h4>{T.para}</h4><div className="mv-chips">{opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}</div></>}
+              {opciones.tipos.length > 0 && <><h4>{T.categoria}</h4><div className="mv-chips">{opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}</div></>}
+              {opciones.marcas.length > 0 && <><h4>{T.marca}</h4><div className="mv-chips">{opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}</div></>}
               {opciones.tallas.length > 0 && <><h4>{T.talla}</h4><div className="mv-chips">{opciones.tallas.map((t) => <span key={t} onClick={() => setFTalla(fTalla === t ? '' : t)} style={chipFiltro(fTalla === t)}>{t}</span>)}</div></>}
               {opciones.colores.length > 0 && <><h4>{T.color}</h4><div className="mv-chips">{opciones.colores.map((c) => <span key={c} onClick={() => setFColor(fColor === c ? '' : c)} style={chipFiltro(fColor === c)}>{c}</span>)}</div></>}
               {opciones.precios.length > 0 && <><h4>{T.precio}</h4><div className="mv-chips">{opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(fPrecio === pr ? '' : pr)} style={chipFiltro(fPrecio === pr)}>{formatPrecio(pr)}</span>)}</div></>}
               <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-                <button onClick={() => { setFTalla(''); setFColor(''); setFPrecio(''); }} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar</button>
+                <button onClick={limpiarFiltros} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar</button>
                 <button onClick={() => { setMvFiltros(false); irProductos(); }} style={{ flex: 2, padding: 12, borderRadius: 12, border: 'none', background: NEG, color: '#fff', fontWeight: 700 }}>Ver {filtrados.length} prendas</button>
               </div>
             </div>
@@ -913,6 +924,24 @@ export default function PlantillaP1({
             {grupo && <span className="ch-chip-g" onClick={() => { setGrupo(null); setFTipo(''); }} style={{ background: '#eee', color: '#333' }}>Ver todo ✕</span>}
           </h2>
           <div style={{ background: '#fff', border: '1px solid #efe6d2', borderRadius: 16, padding: '12px 14px', marginBottom: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {opciones.generos.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.para}</span>
+                {opciones.generos.map((g) => <span key={g} onClick={() => setFGenero(fGenero === g ? '' : g)} style={chipFiltro(fGenero === g)}>{g}</span>)}
+              </div>
+            )}
+            {opciones.tipos.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.categoria}</span>
+                {opciones.tipos.map((tp) => <span key={tp} onClick={() => setFTipo(fTipo === tp ? '' : tp)} style={chipFiltro(fTipo === tp)}>{tp}</span>)}
+              </div>
+            )}
+            {opciones.marcas.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.marca}</span>
+                {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}
+              </div>
+            )}
             {opciones.tallas.length > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 60 }}>{T.talla}</span>
@@ -1149,6 +1178,12 @@ export default function PlantillaP1({
                 </select>
               </div>
             </>
+          )}
+          {opciones.marcas.length > 0 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: tm.filtroLabel, minWidth: 70 }}>{T.marca}</span>
+              {opciones.marcas.map((m) => <span key={m} onClick={() => setFMarca(fMarca === m ? '' : m)} style={chipFiltro(fMarca === m)}>{m}</span>)}
+            </div>
           )}
           {opciones.tallas.length > 0 && (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

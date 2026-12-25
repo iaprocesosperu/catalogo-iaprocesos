@@ -8,6 +8,10 @@ export default function PaginaWebScr({ emp, notify }) {
   const [config, setConfig] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  // Filtros que muestra la web (subdominios.config.filtros)
+  const FILTROS_WEB = [['genero', 'Para (género)'], ['categoria', 'Categoría'], ['marca', 'Marca'], ['talla', 'Talla'], ['color', 'Color'], ['precio', 'Precio']]
+  const filtrosPorDefecto = (sub) => sub?.plantilla === 'chic' ? ['talla', 'color', 'precio'] : ['genero', 'categoria', 'talla', 'color', 'precio']
+  const [filtrosWeb, setFiltrosWeb] = useState([])
   const [f, setF] = useState({
     nombre_tienda: '', slogan: '', whatsapp: '', whatsapp_link: '',
     email: '', direccion: '', facebook_url: '', horarios: '', color_primario: '#C5A55A', color_secundario: '#2D7D7D'
@@ -57,6 +61,7 @@ export default function PaginaWebScr({ emp, notify }) {
 
   const seleccionar = (sub) => {
     setSubSel(sub)
+    setFiltrosWeb(Array.isArray(sub.config?.filtros) ? sub.config.filtros : filtrosPorDefecto(sub))
     setF({
       nombre_tienda:    sub.nombre_tienda    || '',
       slogan:           sub.slogan           || '',
@@ -114,7 +119,7 @@ export default function PaginaWebScr({ emp, notify }) {
     if (!subSel) return
     setSaving(true)
     try {
-      let updates = { ...f }
+      let updates = { ...f, config: { ...(subSel.config || {}), filtros: FILTROS_WEB.map(x => x[0]).filter(k => filtrosWeb.includes(k)) } }
       if (bannerFile) {
         const blob = await comprimirImagen(bannerFile, 1200)
         updates.banner_url = await subirFoto(blob, `banner_${subSel.subdominio}`)
@@ -379,6 +384,18 @@ export default function PaginaWebScr({ emp, notify }) {
             </div>
 
             {/* GUARDAR */}
+            {/* Filtros que verán los clientes en la web */}
+            <div style={{ marginBottom: 14 }}>
+              <span style={lS}>FILTROS DE LA WEB</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {FILTROS_WEB.map(([k, nom]) => {
+                  const on = filtrosWeb.includes(k)
+                  return <button key={k} type="button" onClick={() => setFiltrosWeb(v => on ? v.filter(x => x !== k) : [...v, k])}
+                    style={{ padding: '7px 14px', borderRadius: 20, border: 'none', cursor: 'pointer', fontWeight: 600, fontSize: 13, background: on ? G.gold : '#F0F0F0', color: on ? '#fff' : G.text }}>{on ? '✓ ' : ''}{nom}</button>
+                })}
+              </div>
+              <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0' }}>Solo aparecen en la web si hay productos con ese dato (por ejemplo, Marca solo si hay prendas con marca).</p>
+            </div>
             <button onClick={guardar} disabled={saving}
               style={{ width: '100%', padding: 16, borderRadius: 12, border: 'none', background: saving ? '#ccc' : G.gold, color: '#fff', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}>
               {saving ? '⏳ Guardando...' : '💾 Guardar cambios'}
