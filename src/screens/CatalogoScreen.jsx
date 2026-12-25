@@ -581,7 +581,7 @@ export default function CatalogoScreen(P) {
   const generoDe = (p) => {
     const atrs = typeof p.atributos === 'string' ? (() => { try { return JSON.parse(p.atributos) } catch { return {} } })() : (p.atributos || {})
     for (const v of Object.values(atrs)) {
-      if (['Hombre', 'Mujer', 'Niño', 'Niña', 'Unisex'].includes(v)) return v
+      if (['Hombre', 'Mujer', 'Niño', 'Niña', 'Unisex', 'Unisex infantil'].includes(v)) return v
     }
     const n = (p.nombre || '').toLowerCase()
     if (/\bmujer\b|\bdama\b/.test(n)) return 'Mujer'

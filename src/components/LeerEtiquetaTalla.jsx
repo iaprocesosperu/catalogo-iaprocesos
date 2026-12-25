@@ -81,7 +81,7 @@ export default function LeerEtiquetaTalla({ eid, G, generoActual, marcasTienda, 
       const a = analizarEtiqueta(texto, marcasTienda)
       const { data: eqs } = await cargarEquivalencias(eid)
       // Géneros a probar: el que dice la etiqueta, si no el elegido, si no ambos (o niños)
-      const gElegido = generoActual === 'Unisex' ? 'Hombre' : generoActual
+      const gElegido = generoActual === 'Unisex' ? 'Hombre' : generoActual === 'Unisex infantil' ? 'Niño' : generoActual
       const generos = a.genero ? [a.genero]
         : (gElegido && gElegido !== 'Sin Género') ? [gElegido]
         : a.infantil ? ['Niño', 'Niña'] : ['Mujer', 'Hombre']

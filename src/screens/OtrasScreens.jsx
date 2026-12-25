@@ -1465,7 +1465,7 @@ export function ClientesScr(P) {
               </div>
               <label style={{ fontSize: 11, color: G.muted }}>Género</label>
               <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                {['Mujer','Hombre','Unisex','Niño','Niña'].map(g => (
+                {['Mujer','Hombre','Unisex','Niño','Niña','Unisex infantil'].map(g => (
                   <button key={g} onClick={() => s('genero', f.genero === g ? '' : g)} style={{ flex: 1, padding: '6px 4px', borderRadius: 6, border: 'none', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: f.genero === g ? G.gold : G.goldSf, color: f.genero === g ? '#fff' : G.goldDk }}>{g}</button>
                 ))}
               </div>
@@ -3362,7 +3362,7 @@ export function MarketingScr(P) {
         <Crd title="1. Filtrar clientes">
           <label style={{ fontSize: 11, color: G.muted }}>Género</label>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {['', 'Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña'].map(g => (
+            {['', 'Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña', 'Unisex infantil'].map(g => (
               <button key={g} onClick={() => setFiltroGenero(g)} style={{ flex: 1, padding: '6px 4px', borderRadius: 6, border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', background: filtroGenero === g ? G.gold : G.goldSf, color: filtroGenero === g ? '#fff' : G.goldDk }}>{g || 'Todos'}</button>
             ))}
           </div>

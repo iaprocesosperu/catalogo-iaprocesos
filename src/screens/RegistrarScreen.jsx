@@ -1043,7 +1043,7 @@ export default function RegistrarScreen(P) {
           {catSel && tallas.length > 0 && !attrsDef.find(a => a.key === 'genero') && (
             <><label style={{ fontSize: 11, color: G.muted }}>Género</label>
               <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-                {['Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña', 'Sin Género'].map(g => <button key={g} onClick={() => sA('genero', g)} style={{ flex: '1 0 30%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.genero === g ? G.gold : G.goldSf, color: f.atributos?.genero === g ? '#fff' : G.goldDk }}>{g}</button>)}
+                {['Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña', 'Unisex infantil', 'Sin Género'].map(g => <button key={g} onClick={() => sA('genero', g)} style={{ flex: '1 0 30%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.genero === g ? G.gold : G.goldSf, color: f.atributos?.genero === g ? '#fff' : G.goldDk }}>{g}</button>)}
               </div></>
           )}
 

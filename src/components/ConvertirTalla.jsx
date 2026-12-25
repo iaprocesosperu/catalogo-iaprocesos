@@ -15,7 +15,7 @@ export const sistemasPara = (g) => esInfantil(g) ? ['EDAD', 'CM'] : ['UK', 'EU',
 export const NOMBRE_SISTEMA = { EDAD: 'Edad', CM: 'Estatura cm' }
 const nomSis = (s) => NOMBRE_SISTEMA[s] || s
 // Género de la prenda → tabla del convertidor (Unisex usa la de Hombre)
-export const generoConversor = (g) => (GENEROS_TALLA.includes(g) ? g : g === 'Unisex' ? 'Hombre' : 'Mujer')
+export const generoConversor = (g) => (GENEROS_TALLA.includes(g) ? g : g === 'Unisex' ? 'Hombre' : g === 'Unisex infantil' ? 'Niño' : 'Mujer')
 
 export async function cargarEquivalencias(eid) {
   const { data, error } = await supabase.from('equivalencias_talla').select('*')
