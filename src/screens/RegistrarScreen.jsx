@@ -22,7 +22,7 @@ export default function RegistrarScreen(P) {
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado, sin_stock: !!ep.sin_stock,
     detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo,
     marca: ep.marca || '', multidiseno: !!ep.multidiseno
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: consign ? false : true, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false, multidiseno: false })
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: false, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false, multidiseno: false })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -713,7 +713,7 @@ export default function RegistrarScreen(P) {
       }
       await loadAll()
       if (yNuevo) {
-        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {}, marca: '' }))
+        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {}, marca: '', mostrar_en_web: false }))
         setFotos([]); setFotosEliminadas([])
         if (emp?.codigo_auto) calcAutoCode()
       } else { const dest = retorno || 'catalogo'; if (setRetorno) setRetorno(null); setScr(dest) }
