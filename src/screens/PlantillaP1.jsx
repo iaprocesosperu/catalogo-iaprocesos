@@ -471,10 +471,13 @@ export default function PlantillaP1({
     const tiposDe = (g) => [...new Set(articulos.filter((p) => enGrupo(p, g)).map(tipoDe).filter(Boolean))].sort();
     const irProductos = () => { try { document.getElementById('productos')?.scrollIntoView({ behavior: 'smooth' }); } catch {} };
     const elegir = (g, tipo = '') => { setGrupo(g); setFTipo(tipo); setFGenero(''); irProductos(); };
+    // Menú configurable por tienda: config.menu = ['mujer','hombre',...]; config.favoritos = false lo oculta
+    const menuKeys = Array.isArray(extra.menu) ? extra.menu : ['mujer', 'hombre', 'accesorios', 'ofertas'];
+    const conFavs = extra.favoritos !== false;
     const menu = [
       { k: 'mujer', t: 'Ropa Mujer', sub: true }, { k: 'hombre', t: 'Ropa Hombre', sub: true },
       { k: 'accesorios', t: 'Accesorios', sub: true }, { k: 'ofertas', t: 'Ofertas' },
-    ];
+    ].filter((m) => menuKeys.includes(m.k));
     const redes = (extra.redes && typeof extra.redes === 'object') ? extra.redes : {};
     const waCuenta = `https://wa.me/51${String(whatsapp).replace(/\D/g, '')}?text=${encodeURIComponent('Hola ' + (cfg.nombre_tienda || '') + ', quiero consultar mi pedido')}`;
     const benef = Array.isArray(extra.beneficios) ? extra.beneficios : [];
@@ -486,7 +489,7 @@ export default function PlantillaP1({
         <div key={p.id || i} className={compacta ? 'ch-card ch-card-s' : 'ch-card'} style={{ border: ec ? `2px solid ${DOR}` : undefined }}>
           <div className="ch-card-img" onClick={() => abrirModal(p)}>
             {img ? <img src={img} alt={nombreProducto(p)} loading="lazy" /> : <span style={{ fontSize: 40, opacity: .3 }}>👗</span>}
-            <button className="ch-heart" aria-label="Favorito" onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : '#333'} s={20} /></button>
+            {conFavs && <button className="ch-heart" aria-label="Favorito" onClick={(e) => { e.stopPropagation(); toggleFav(p.id); }}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : '#333'} s={20} /></button>}
             {p.codigo && <span className="ch-cod">#{p.codigo}</span>}
             {ec && <span className="ch-qty">×{ec.cantidad}</span>}
           </div>
@@ -543,7 +546,7 @@ export default function PlantillaP1({
             <div className="mv-card-body">
               <div className="mv-card-top">
                 <div className="mv-card-nom" onClick={() => abrirModal(p)}>{nombreProducto(p)}</div>
-                <button className="mv-heart" aria-label="Favorito" onClick={() => toggleFav(p.id)}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : DOR} s={24} /></button>
+                {conFavs && <button className="mv-heart" aria-label="Favorito" onClick={() => toggleFav(p.id)}><Ic n={fav ? 'corazonLleno' : 'corazon'} c={fav ? '#c0392b' : DOR} s={24} /></button>}
               </div>
               {!p.es_catalogo && pr != null && pr !== '' && <span className="ch-precio mv-precio">{formatPrecio(pr)}</span>}
               <button className="mv-add" onClick={() => onAgregar?.(p)}><Ic n="carrito" c="#fff" s={20} /> Agregar al carrito</button>
@@ -623,7 +626,7 @@ export default function PlantillaP1({
               </div>
               <div className="mv-icons">
                 {whatsapp && <a className="mv-btn" href={waCuenta} target="_blank" rel="noopener noreferrer" aria-label="Mi cuenta"><Ic n="usuario" c="#fff" s={24} /></a>}
-                <button className="mv-btn" aria-label="Favoritos" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}><Ic n="corazon" c="#fff" s={24} />{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}</button>
+                {conFavs && <button className="mv-btn" aria-label="Favoritos" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}><Ic n="corazon" c="#fff" s={24} />{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}</button>}
                 <button className="mv-btn" aria-label="Carrito" onClick={onVerCarrito}><Ic n="carrito" c="#fff" s={24} /><span className="ch-badge">{totalItems}</span></button>
               </div>
             </div>
@@ -735,7 +738,7 @@ export default function PlantillaP1({
                 </div>
               ))}
               <a className="it" href="#visitanos" onClick={() => setMvMenu(false)}>Visítanos</a>
-              <div className="it" onClick={() => elegirMv('favoritos')}>♡ Mis favoritos</div>
+              {conFavs && <div className="it" onClick={() => elegirMv('favoritos')}>♡ Mis favoritos</div>}
               {whatsapp && <a className="it" href={waCuenta} target="_blank" rel="noopener noreferrer">Mi cuenta (WhatsApp)</a>}
             </div>
           </>}
@@ -857,9 +860,9 @@ export default function PlantillaP1({
             </div>
             <div className="ch-icons">
               {whatsapp && <a className="ch-icon" href={waCuenta} target="_blank" rel="noopener noreferrer"><Ic n="usuario" c="#fff" s={24} />Mi Cuenta</a>}
-              <button className="ch-icon" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}>
+{conFavs && (              <button className="ch-icon" onClick={() => elegir(grupo === 'favoritos' ? null : 'favoritos')}>
                 <Ic n="corazon" c="#fff" s={24} />Favoritos{favs.length > 0 && <span className="ch-badge">{favs.length}</span>}
-              </button>
+              </button>)}
               <button className="ch-icon" onClick={onVerCarrito}>
                 <Ic n="carrito" c="#fff" s={24} />Carrito<span className="ch-badge">{totalItems}</span>
               </button>
