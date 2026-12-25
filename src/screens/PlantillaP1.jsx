@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react'
+import ZoomImg from '../components/ZoomImg'
 
 // ═══════════════════════════════════════════════════════════════
 // PLANTILLA PERSONALIZADO 1 — "La Casita del Ahorro" (diseño rosa)
@@ -82,6 +83,7 @@ export default function PlantillaP1({
   const [prodModal, setProdModal] = useState(null);
   // ── Solo plantilla "chic": grupo del menú (mujer/hombre/accesorios/ofertas/favoritos) y favoritos ──
   const [grupo, setGrupo] = useState(null);
+  const [verMapa, setVerMapa] = useState(false); // visor ampliado del mapa (Visítanos)
   const favKey = 'fav_' + (config?.empresa_id || '') + '_' + (config?.id || '');
   const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem(favKey) || '[]'); } catch { return []; } });
   const toggleFav = (id) => setFavs((f) => {
@@ -257,6 +259,16 @@ export default function PlantillaP1({
     .filter((l) => l.mostrar_en_web !== false)
     .sort((a, b) => (a.orden_web || 0) - (b.orden_web || 0));
   const hayCategorias = categoriasActivas.length >= 2; // si hay 1 sola, no tiene sentido mostrar menú/categorías
+
+  // Visor a pantalla completa del mapa de "Visítanos" (pellizcar / rueda / doble toque para zoom)
+  const visorMapa = verMapa && cfg.mapa_url ? (
+    <div onClick={() => setVerMapa(false)} style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <button onClick={() => setVerMapa(false)} aria-label="Cerrar" style={{ position: 'absolute', top: 14, right: 14, zIndex: 2, width: 44, height: 44, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 22, fontWeight: 900, cursor: 'pointer' }}>✕</button>
+      <ZoomImg src={cfg.mapa_url} style={{ width: '100%', height: '100%' }} />
+      <div style={{ position: 'absolute', bottom: 16, left: 0, right: 0, textAlign: 'center', color: '#fff', fontSize: 13, opacity: .8, pointerEvents: 'none' }}>Pellizca o usa la rueda del mouse para hacer zoom · doble toque para ampliar</div>
+    </div>
+  ) : null;
+  const pistaZoom = <div style={{ textAlign: 'center', fontSize: 12, color: '#888', marginTop: 6 }}>🔍 Toca el mapa para ampliarlo</div>;
 
   // ─── ¿El producto pasa los filtros activos? (excepto = filtro que no se evalúa) ───
   const pasaFiltros = (p, excepto) => {
@@ -710,7 +722,7 @@ export default function PlantillaP1({
           {/* ══ VISÍTANOS ══ */}
           <section id="visitanos" style={{ padding: '24px 14px', background: '#f7f1e3' }}>
             <h2 className="ch-h2" style={{ justifyContent: 'center', fontSize: 24 }}>Visítanos</h2>
-            {cfg.mapa_url && <img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: '100%', borderRadius: 16, display: 'block', marginBottom: 12 }} />}
+            {cfg.mapa_url && <div style={{ marginBottom: 12 }}><img src={cfg.mapa_url} alt="Cómo llegar" onClick={() => setVerMapa(true)} style={{ width: '100%', borderRadius: 16, display: 'block', cursor: 'zoom-in' }} />{pistaZoom}</div>}{visorMapa}
             {cfg.horarios && <div style={{ background: '#fff', borderRadius: 16, padding: '14px 16px', border: '1px solid #efe6d2', marginBottom: 12 }}><b>🕒 Horarios de atención</b><p style={{ margin: '6px 0 0', whiteSpace: 'pre-line' }}>{cfg.horarios}</p></div>}
             <div style={{ background: '#fff', borderRadius: 16, padding: '14px 16px', border: '1px solid #efe6d2' }}>
               <b>📞 Contáctanos</b>
@@ -986,7 +998,7 @@ export default function PlantillaP1({
         <section id="visitanos" style={{ padding: '36px 4%', background: '#faf6ec' }}>
           <h2 className="ch-h2" style={{ justifyContent: 'center' }}>Visítanos</h2>
           <div style={{ maxWidth: 1000, margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
-            {cfg.mapa_url && <div style={{ flex: '1 1 320px' }}><img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: '100%', borderRadius: 18, display: 'block' }} /></div>}
+            {cfg.mapa_url && <div style={{ flex: '1 1 320px' }}><img src={cfg.mapa_url} alt="Cómo llegar" onClick={() => setVerMapa(true)} style={{ width: '100%', borderRadius: 18, display: 'block', cursor: 'zoom-in' }} />{pistaZoom}</div>}{visorMapa}
             <div style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               {cfg.horarios && <div style={{ background: '#fff', borderRadius: 18, padding: '18px 20px', border: '1px solid #efe6d2' }}><b>🕒 Horarios de atención</b><p style={{ margin: '8px 0 0', whiteSpace: 'pre-line' }}>{cfg.horarios}</p></div>}
               <div style={{ background: '#fff', borderRadius: 18, padding: '18px 20px', border: '1px solid #efe6d2' }}>
@@ -1247,7 +1259,7 @@ export default function PlantillaP1({
         <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 24, alignItems: "stretch" }}>
           <div style={{ flex: "1 1 320px", minHeight: 240 }}>
             {cfg.mapa_url
-              ? <img src={cfg.mapa_url} alt="Cómo llegar" style={{ width: "100%", borderRadius: 18, border: "1px solid " + tm.cardBorder, display: "block" }} />
+              ? <><img src={cfg.mapa_url} alt="Cómo llegar" onClick={() => setVerMapa(true)} style={{ width: "100%", borderRadius: 18, border: "1px solid " + tm.cardBorder, display: "block", cursor: "zoom-in" }} />{pistaZoom}{visorMapa}</>
               : <div style={{ height: "100%", minHeight: 240, borderRadius: 18, border: "2px dashed " + tm.mapaBorder, display: "flex", alignItems: "center", justifyContent: "center", color: "#bbb", fontSize: 14 }}>Mapa próximamente</div>}
           </div>
           <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 16 }}>
