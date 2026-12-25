@@ -124,6 +124,83 @@ export function PreciosDefectoScr(P) {
   )
 }
 
+/* ═══ MARCAS (mantenimiento): renombrar / unir marcas mal escritas ═══ */
+export function MarcasScr(P) {
+  const { eid, tit, notify, setScr, loadAll } = P
+  const [prods, setProds] = useState(null)
+  const [busca, setBusca] = useState('')
+  const [trabajando, setTrabajando] = useState(false)
+  const cargar = async () => {
+    const { data, error } = await supabase.from('productos').select('id,codigo,nombre,marca')
+      .eq('empresa_id', eid).not('marca', 'is', null).limit(10000)
+    if (error) { notify('Error: ' + error.message, 'error'); return }
+    setProds((data || []).filter(p => (p.marca || '').trim()))
+  }
+  useEffect(() => { cargar() }, [eid]) // eslint-disable-line
+  const clave = (m) => (m || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  const grupos = {}
+  ;(prods || []).forEach(p => { const m = p.marca.trim(); (grupos[m] = grupos[m] || []).push(p) })
+  const marcas = Object.keys(grupos).sort((a, b) => a.localeCompare(b))
+  // Posibles repetidas: misma marca escrita distinto (mayúsculas, espacios, signos)
+  const porClave = {}
+  marcas.forEach(m => { (porClave[clave(m)] = porClave[clave(m)] || []).push(m) })
+  const repetidas = Object.values(porClave).filter(x => x.length > 1)
+  const visibles = marcas.filter(m => !busca || clave(m).includes(clave(busca)))
+
+  const renombrar = async (vieja) => {
+    const nueva = (window.prompt(`Nuevo nombre para la marca "${vieja}" (${grupos[vieja].length} prenda(s)).\nSi escribes una marca que ya existe, se unen.`, vieja) || '').trim().replace(/\s+/g, ' ')
+    if (!nueva || nueva === vieja) return
+    const existente = marcas.find(m => m !== vieja && m.toLowerCase() === nueva.toLowerCase())
+    const destino = existente || nueva
+    if (!window.confirm(existente
+      ? `Se unirá "${vieja}" con "${existente}": ${grupos[vieja].length} prenda(s) pasan a "${existente}" (también en su nombre). ¿Continuar?`
+      : `Se cambiará "${vieja}" por "${destino}" en ${grupos[vieja].length} prenda(s) (también en su nombre). ¿Continuar?`)) return
+    setTrabajando(true)
+    const re = new RegExp(vieja.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
+    let ok = 0
+    for (const p of grupos[vieja]) {
+      const nombre = re.test(p.nombre || '') ? (p.nombre || '').replace(re, destino) : p.nombre
+      re.lastIndex = 0
+      const { error } = await supabase.from('productos').update({ marca: destino, nombre }).eq('id', p.id).eq('empresa_id', eid)
+      if (error) { notify('Error en ' + p.codigo + ': ' + error.message, 'error'); break }
+      ok++
+    }
+    setTrabajando(false)
+    notify(`✅ ${ok} prenda(s) ahora con marca "${destino}"`)
+    await cargar(); if (loadAll) loadAll()
+  }
+
+  return (
+    <div>
+      <Hdr tit={tit} sec="™️ Marcas" onBack={() => setScr('submenu')} />
+      <div style={{ padding: 16 }}>
+        <p style={{ fontSize: 12, color: G.muted, marginTop: 0 }}>
+          Marcas que tienen las prendas. Para corregir una mal escrita o unir dos iguales, toca <b>Renombrar</b>: se cambia en todas sus prendas y en su nombre. No se borra ninguna prenda.
+          Las marcas nuevas se ponen al registrar la prenda (campo <b>Marca</b>).
+        </p>
+        {repetidas.length > 0 && (
+          <Crd G={G}>
+            <b style={{ fontSize: 13, color: '#b45309' }}>⚠️ Posibles repetidas</b>
+            {repetidas.map(g => <div key={g.join()} style={{ fontSize: 13, marginTop: 6 }}>{g.map(m => `${m} (${grupos[m].length})`).join('  ·  ')}</div>)}
+            <p style={{ fontSize: 11, color: G.muted, margin: '6px 0 0' }}>Renombra una con el nombre de la otra para unirlas.</p>
+          </Crd>
+        )}
+        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="🔍 Buscar marca" style={{ ...iS(G), marginBottom: 10 }} />
+        <Crd G={G}>
+          {prods === null && <p style={{ fontSize: 13, color: G.muted, margin: 0 }}>Cargando…</p>}
+          {prods && visibles.length === 0 && <p style={{ fontSize: 13, color: G.muted, margin: 0 }}>Sin marcas.</p>}
+          {visibles.map(m => (
+            <div key={m} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid ' + G.border, gap: 8 }}>
+              <span style={{ fontSize: 14 }}><b>{m}</b> <span style={{ color: G.muted, fontSize: 12 }}>· {grupos[m].length} prenda(s)</span></span>
+              <button disabled={trabajando} onClick={() => renombrar(m)} style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid ' + G.gold, background: '#fff', color: G.gold, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✏️ Renombrar</button>
+            </div>
+          ))}
+        </Crd>
+      </div>
+    </div>
+  )
+}
+
 /* ═══ SUBMENÚ ═══ */
 export function SubMenu(P) {
   const { tit, setScr } = P
@@ -135,7 +212,8 @@ export function SubMenu(P) {
     { id: 'reporteOrigenes', i: '📈', l: 'Reporte Orígenes', d: 'Inversión por proveedor' },
     { id: 'colores', i: '🎨', l: 'Colores', d: 'Maestro de colores' },
     { id: 'listaTallas', i: '📐', l: 'Listas de Tallas', d: 'Mis listas de tallas' },
-    { id: 'equivTalla', i: '↔️', l: 'Equivalencias de talla', d: 'UK / EU / US → letras' },
+    { id: 'marcas', i: '™️', l: 'Marcas', d: 'Corregir y unir marcas' },
+    { id: 'equivTalla', i: '↔️', l: 'Equivalencias de talla', d: 'UK / EU / US / niños → letras' },
     { id: 'preciosDefecto', i: '💲', l: 'Precios por defecto', d: 'Precio sugerido por categoría' },
     { id: 'secciones', i: '🗂️', l: 'Secciones', d: 'Zonas de la tienda' },
     { id: 'pedidos', i: '🛒', l: 'Pedidos', d: 'Compras online' },
