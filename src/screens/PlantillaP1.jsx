@@ -258,51 +258,60 @@ export default function PlantillaP1({
     .sort((a, b) => (a.orden_web || 0) - (b.orden_web || 0));
   const hayCategorias = categoriasActivas.length >= 2; // si hay 1 sola, no tiene sentido mostrar menú/categorías
 
-  // ─── Valores disponibles para los FILTROS (solo lo que existe en la LÍNEA seleccionada) ───
+  // ─── ¿El producto pasa los filtros activos? (excepto = filtro que no se evalúa) ───
+  const pasaFiltros = (p, excepto) => {
+    if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
+    if (grupo && !enGrupo(p, grupo)) return false;
+    if (excepto !== 'genero' && fGenero && generoDe(p) !== fGenero) return false;
+    if (excepto !== 'categoria' && fTipo && tipoDe(p) !== fTipo) return false;
+    if (excepto !== 'talla' && fTalla && tallaDe(p) !== fTalla) return false;
+    if (excepto !== 'color' && fColor && p.color !== fColor) return false;
+    if (excepto !== 'marca' && fMarca && (p.marca || '').trim() !== fMarca) return false;
+    // El PRECIO del catálogo no se considera (su precio es ficticio)
+    if (excepto !== 'precio' && fPrecio !== '' && fPrecio != null && !p.es_catalogo && Number(precioProducto(p)) !== Number(fPrecio)) return false;
+    if (busqueda) {
+      const t = busqueda.toLowerCase();
+      if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
+    }
+    return true;
+  };
+
+  // ─── Valores disponibles para los FILTROS (AND): cada filtro muestra solo lo que existe
+  //     en los productos que cumplen los DEMÁS filtros elegidos (menú, búsqueda, etc.) ───
   const opciones = useMemo(() => {
-    // Solo los productos de la línea activa (si no es "todas")
-    const base = lineaSel === 'todas' ? articulos : articulos.filter((p) => String(p.linea_id) === String(lineaSel));
-    const g = new Map(), tp = new Map(), t = new Map(), c = new Map(), mk = new Map();
-    const add = (map, v) => { if (v) map.set(v, (map.get(v) || 0) + 1); };
-    base.forEach((p) => { add(g, generoDe(p)); add(tp, tipoDe(p)); add(t, tallaDe(p)); add(c, p.color); add(mk, (p.marca || '').trim()); });
+    const cuenta = (clave, valorDe) => {
+      const m = new Map();
+      articulos.forEach((p) => { if (!pasaFiltros(p, clave)) return; const v = valorDe(p); if (v) m.set(v, (m.get(v) || 0) + 1); });
+      return m;
+    };
+    const g = cuenta('genero', generoDe), tp = cuenta('categoria', tipoDe), t = cuenta('talla', tallaDe);
+    const c = cuenta('color', (p) => p.color), mk = cuenta('marca', (p) => (p.marca || '').trim());
+    // el valor elegido siempre queda visible (para poder quitarlo)
+    const conSel = (lista, sel) => (sel && !lista.includes(sel) ? [sel, ...lista] : lista);
     const arr = (m, max) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map((e) => e[0]);
     // Precios ÚNICOS (group by): cada precio distinto que exista, ordenado de menor a mayor
     const preciosSet = new Set();
     // El precio del catálogo NO entra en los filtros de precio (es ficticio)
-    base.forEach((p) => { if (p.es_catalogo) return; const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
+    articulos.forEach((p) => { if (p.es_catalogo || !pasaFiltros(p, 'precio')) return; const pr = precioProducto(p); if (pr != null && pr !== '') preciosSet.add(Number(pr)); });
+    if (fPrecio !== '' && fPrecio != null) preciosSet.add(Number(fPrecio));
     const precios = [...preciosSet].filter((n) => !isNaN(n)).sort((a, b) => a - b);
     // En "Belleza y Cuidado Personal" NO se muestra el filtro COLOR (los "colores" ahí son
     // variantes/aromas, no colores de ropa). Se detecta por el nombre de la línea seleccionada.
     const linObj = categorias.find((l) => String(l.id) === String(lineaSel));
     const esBelleza = /belleza|cuidado personal/i.test(linObj?.nombre || '');
     return {
-      generos: usaF('genero') ? arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género') : [],
-      tipos: usaF('categoria') ? arr(tp, cfg.plantilla === 'chic' ? 30 : 12) : [],
-      marcas: usaF('marca') ? [...mk.keys()].sort((a, b) => a.localeCompare(b)) : [],
-      tallas: usaF('talla') ? arr(t, 12) : [],
-      colores: (esBelleza || !usaF('color')) ? [] : arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'),
+      generos: usaF('genero') ? conSel(arr(g, 6).filter((x) => x.toLowerCase() !== 'sin género'), fGenero) : [],
+      tipos: usaF('categoria') ? conSel(arr(tp, cfg.plantilla === 'chic' ? 30 : 12), fTipo) : [],
+      marcas: usaF('marca') ? conSel([...mk.keys()].sort((a, b) => a.localeCompare(b)), fMarca) : [],
+      tallas: usaF('talla') ? conSel(arr(t, 12), fTalla) : [],
+      colores: (esBelleza || !usaF('color')) ? [] : conSel(arr(c, 12).filter((x) => x.toLowerCase() !== 'estándar'), fColor),
       precios: usaF('precio') ? precios : [],
     };
-  }, [articulos, lineaSel, categorias, FILTROS.join(',')]); // eslint-disable-line
+  }, [articulos, lineaSel, categorias, FILTROS.join(','), grupo, fGenero, fTipo, fTalla, fColor, fMarca, fPrecio, busqueda]); // eslint-disable-line
 
   // ─── Filtro final ───
   const filtrados = useMemo(() => {
-    const res = articulos.filter((p) => {
-      if (lineaSel !== 'todas' && String(p.linea_id) !== String(lineaSel)) return false;
-      if (grupo && !enGrupo(p, grupo)) return false;
-      if (fGenero && generoDe(p) !== fGenero) return false;
-      if (fTipo && tipoDe(p) !== fTipo) return false;
-      if (fTalla && tallaDe(p) !== fTalla) return false;
-      if (fColor && p.color !== fColor) return false;
-      if (fMarca && (p.marca || '').trim() !== fMarca) return false;
-      // El PRECIO del catálogo no se considera (su precio es ficticio)
-      if (fPrecio !== '' && fPrecio != null && !p.es_catalogo && Number(precioProducto(p)) !== Number(fPrecio)) return false;
-      if (busqueda) {
-        const t = busqueda.toLowerCase();
-        if (!nombreProducto(p).toLowerCase().includes(t) && !(p.codigo || '').toLowerCase().includes(t)) return false;
-      }
-      return true;
-    });
+    const res = articulos.filter((p) => pasaFiltros(p));
     // Los CATÁLOGOS salen primero
     return res.sort((a, b) => (b.es_catalogo ? 1 : 0) - (a.es_catalogo ? 1 : 0));
   }, [articulos, lineaSel, fGenero, fTipo, fTalla, fColor, fMarca, fPrecio, busqueda, grupo, favs]);

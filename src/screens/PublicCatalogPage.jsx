@@ -149,8 +149,8 @@ export default function PublicCatalogPage({ onIntranet }) {
   // Filtros que muestra esta web (config.filtros); sin la marca, solo Marca (como siempre)
   const filtrosWeb = Array.isArray(config?.config?.filtros) ? config.config.filtros : ['marca']
   // Marcas y categorías disponibles (para los filtros de la web)
-  const marcasDisp = filtrosWeb.includes('marca') ? [...new Set(prods.map(p => p.marca).filter(Boolean))].sort() : []
-  const catsDisp = filtrosWeb.includes('categoria') ? [...new Set(prods.map(p => p.categorias?.nombre).filter(Boolean))].sort() : []
+  const marcasDisp = filtrosWeb.includes('marca') ? [...new Set(prods.filter(p => !fCat || p.categorias?.nombre === fCat).map(p => p.marca).filter(Boolean).concat(fMarca ? [fMarca] : []))].sort() : []
+  const catsDisp = filtrosWeb.includes('categoria') ? [...new Set(prods.filter(p => !fMarca || p.marca === fMarca).map(p => p.categorias?.nombre).filter(Boolean).concat(fCat ? [fCat] : []))].sort() : []
 
   const fl = prods.filter(p =>
     (!busqueda || p.nombre?.toLowerCase().includes(busqueda.toLowerCase()) ||
