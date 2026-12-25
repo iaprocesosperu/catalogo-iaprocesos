@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { supabase, comprimirImagen, subirFoto } from '../supabase'
 import { asegurarColor, normColor } from '../coloresHelper'
 import { categoriaExistente, esRepetido } from '../maestrosHelper'
+import LeerEtiquetaTalla from '../components/LeerEtiquetaTalla'
 import ConvertirTalla from '../components/ConvertirTalla'
 import { G, iS, sS } from '../constants'
 import { blobToBase64, downloadPhoto, detectColor, mejorarFotoConIA, pdfAImagenes, sugerirNombreIA } from '../helpers'
@@ -1005,9 +1006,14 @@ export default function RegistrarScreen(P) {
                 </div>
               )}
               {/* Etiqueta en UK / EU / US → talla en letras */}
-              <div style={{ marginBottom: 6 }}>
+              <div style={{ marginBottom: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 <ConvertirTalla eid={eid} G={G} generoActual={f.atributos?.genero}
                   onUsar={(t, o) => { sA('talla', t); setOtraTalla(''); if (o?.nueva) agregarTallaACategoria(t); else notify('Talla ' + t + ' puesta') }} />
+                {/* 📷 Foto a la etiqueta → sugerencias de talla, marca y género */}
+                <LeerEtiquetaTalla eid={eid} G={G} generoActual={f.atributos?.genero} marcasTienda={marcasUsadas}
+                  onTalla={(t) => { sA('talla', t); setOtraTalla(''); notify('Talla ' + t + ' puesta') }}
+                  onMarca={esBelleza ? null : (m) => { s('marca', marcaOficial(m)); notify('Marca ' + m + ' puesta') }}
+                  onGenero={(g) => { sA('genero', g); notify('Género ' + g + ' puesto') }} />
               </div>
               {/* Talla libre: escribir una que no esté en la lista */}
               <div style={{ display: 'flex', gap: 6, marginBottom: 8, alignItems: 'center' }}>
