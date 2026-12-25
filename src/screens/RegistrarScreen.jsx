@@ -712,7 +712,7 @@ export default function RegistrarScreen(P) {
       }
       await loadAll()
       if (yNuevo) {
-        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {} }))
+        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {}, marca: '' }))
         setFotos([]); setFotosEliminadas([])
         if (emp?.codigo_auto) calcAutoCode()
       } else { const dest = retorno || 'catalogo'; if (setRetorno) setRetorno(null); setScr(dest) }
