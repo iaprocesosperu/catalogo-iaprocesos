@@ -6,7 +6,7 @@ import { exportCSV, generarCatalogoPDF, generarCatalogoPDFGrid, generarCollage, 
 import { Hdr, Crd, VoiceBtn } from '../components/index'
 import { asegurarColor, colorDuplicado } from '../coloresHelper'
 import { buscarCategoria, categoriaExistente, esRepetido } from '../maestrosHelper'
-import { cargarEquivalencias, SISTEMAS_TALLA, GENEROS_TALLA } from '../components/ConvertirTalla'
+import { cargarEquivalencias, GENEROS_TALLA, sistemasPara, NOMBRE_SISTEMA, esInfantil } from '../components/ConvertirTalla'
 import { registrarVenta, editarVenta, calcularSaldo, saldoDeuda as saldoDeudaH, cobrarSaldo } from '../ventasHelper'
 
 /* ═══ EQUIVALENCIAS DE TALLA (UK/EU/US → letras) ═══ */
@@ -24,7 +24,7 @@ export function EquivTallaScr(P) {
     .sort((a, b) => (parseFloat(a.valor) - parseFloat(b.valor)) || a.talla.localeCompare(b.talla))
 
   const agregar = async () => {
-    const v = valor.trim(), t = talla.trim().toUpperCase()
+    const v = valor.trim(), t = esInfantil(genero) ? talla.trim() : talla.trim().toUpperCase()
     if (!v || !t) { notify('Escribe el número y la talla', 'error'); return }
     if (filas.some(e => e.valor === v && e.talla.toUpperCase() === t)) { notify('Esa equivalencia ya existe', 'error'); return }
     const { error } = await supabase.from('equivalencias_talla').insert({ empresa_id: eid, sistema, genero, valor: v, talla: t, orden: parseInt(v) || 0 })
@@ -48,9 +48,9 @@ export function EquivTallaScr(P) {
           Un mismo número puede tener dos tallas (se elige al registrar).
         </p>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-          {SISTEMAS_TALLA.map(x => <button key={x} onClick={() => setSistema(x)} style={chip(sistema === x)}>{x}</button>)}
+          {GENEROS_TALLA.map(x => <button key={x} onClick={() => { setGenero(x); if (!sistemasPara(x).includes(sistema)) setSistema(sistemasPara(x)[0]) }} style={chip(genero === x)}>{x}</button>)}
           <span style={{ width: 10 }} />
-          {GENEROS_TALLA.map(x => <button key={x} onClick={() => setGenero(x)} style={chip(genero === x)}>{x}</button>)}
+          {sistemasPara(genero).map(x => <button key={x} onClick={() => setSistema(x)} style={chip(sistema === x)}>{NOMBRE_SISTEMA[x] || x}</button>)}
         </div>
         <Crd G={G}>
           {filas.length === 0 && <p style={{ fontSize: 13, color: G.muted, margin: 0 }}>Sin equivalencias para {sistema} {genero}.</p>}
@@ -1387,7 +1387,7 @@ export function ClientesScr(P) {
               </div>
               <label style={{ fontSize: 11, color: G.muted }}>Género</label>
               <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                {['Mujer','Hombre','Niño','Unisex'].map(g => (
+                {['Mujer','Hombre','Unisex','Niño','Niña'].map(g => (
                   <button key={g} onClick={() => s('genero', f.genero === g ? '' : g)} style={{ flex: 1, padding: '6px 4px', borderRadius: 6, border: 'none', fontSize: 11, fontWeight: 600, cursor: 'pointer', background: f.genero === g ? G.gold : G.goldSf, color: f.genero === g ? '#fff' : G.goldDk }}>{g}</button>
                 ))}
               </div>
@@ -3284,7 +3284,7 @@ export function MarketingScr(P) {
         <Crd title="1. Filtrar clientes">
           <label style={{ fontSize: 11, color: G.muted }}>Género</label>
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-            {['', 'Mujer', 'Hombre', 'Niño', 'Unisex'].map(g => (
+            {['', 'Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña'].map(g => (
               <button key={g} onClick={() => setFiltroGenero(g)} style={{ flex: 1, padding: '6px 4px', borderRadius: 6, border: 'none', fontSize: 10, fontWeight: 600, cursor: 'pointer', background: filtroGenero === g ? G.gold : G.goldSf, color: filtroGenero === g ? '#fff' : G.goldDk }}>{g || 'Todos'}</button>
             ))}
           </div>

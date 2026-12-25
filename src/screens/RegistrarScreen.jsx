@@ -59,6 +59,19 @@ export default function RegistrarScreen(P) {
   // Detalle web + link: se muestran para la línea Belleza (sea dueña o consignante)
   const lineaActual = P.lineas?.find(l => l.id === P.lid)
   const esBelleza = /belleza/i.test(lineaActual?.nombre || '') || !!consign
+  // Marcas ya usadas en la empresa (para sugerir y escribirlas siempre igual)
+  const [marcasUsadas, setMarcasUsadas] = useState([])
+  useEffect(() => {
+    if (!eid) return
+    supabase.from('productos').select('marca').eq('empresa_id', eid).not('marca', 'is', null).limit(5000)
+      .then(({ data }) => setMarcasUsadas([...new Set((data || []).map(r => (r.marca || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))))
+  }, [eid])
+  const marcaOficial = (txt) => {
+    const t = (txt || '').trim().replace(/\s+/g, ' ')
+    if (!t) return ''
+    const igual = marcasUsadas.find(m => m.toLowerCase() === t.toLowerCase())
+    return igual || t
+  }
 
   const iE = k => ({ ...iS(G), border: `1px solid ${errFields.includes(k) ? G.err : G.border}` })
   const sE = k => ({ ...sS(G), border: `1px solid ${errFields.includes(k) ? G.err : G.border}` })
@@ -168,10 +181,11 @@ export default function RegistrarScreen(P) {
     const pts = []
     if (linAct?.incluir_origen_nombre && origenAct?.nombre) pts.push(origenAct.nombre)
     pts.push(cat?.nombre || '')
+    if (f.marca && f.marca.trim()) pts.push(f.marca.trim())
     if (f.color && f.color !== 'Estándar') pts.push(f.color)
     if (f.atributos) Object.values(f.atributos).forEach(v => { if (v && v !== 'Sin Género') pts.push(v) })
     const a = pts.filter(Boolean).join(' '); if (a) s('nombre', a)
-  }, [f.categoria_id, f.color, f.atributos, cats])
+  }, [f.categoria_id, f.color, f.atributos, f.marca, cats])
 
   // ── Precio por defecto de la categoría (Más → Precios por defecto) ──
   // Se pone solo al elegir la categoría si el precio está vacío o lo había puesto la
@@ -585,7 +599,7 @@ export default function RegistrarScreen(P) {
         sin_stock: !!f.sin_stock,
         detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         es_catalogo: !!f.es_catalogo,
-        marca: f.marca || null,
+        marca: marcaOficial(f.marca) || null,
         // Multidiseño: la cantidad son prendas iguales de distinto color/diseño (solo tiene sentido con más de 1)
         multidiseno: !!f.multidiseno && !f.sin_stock && (parseInt(f.cantidad) || 1) > 1,
         updated_at: new Date().toISOString()
@@ -1022,8 +1036,8 @@ export default function RegistrarScreen(P) {
 
           {catSel && tallas.length > 0 && !attrsDef.find(a => a.key === 'genero') && (
             <><label style={{ fontSize: 11, color: G.muted }}>Género</label>
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                {['Mujer', 'Hombre', 'Unisex', 'Sin Género'].map(g => <button key={g} onClick={() => sA('genero', g)} style={{ flex: 1, padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.genero === g ? G.gold : G.goldSf, color: f.atributos?.genero === g ? '#fff' : G.goldDk }}>{g}</button>)}
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+                {['Mujer', 'Hombre', 'Unisex', 'Niño', 'Niña', 'Sin Género'].map(g => <button key={g} onClick={() => sA('genero', g)} style={{ flex: '1 0 30%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: f.atributos?.genero === g ? G.gold : G.goldSf, color: f.atributos?.genero === g ? '#fff' : G.goldDk }}>{g}</button>)}
               </div></>
           )}
 
@@ -1098,7 +1112,15 @@ export default function RegistrarScreen(P) {
               <input value={f.marca || ''} onChange={e => s('marca', e.target.value)} placeholder="Ej: Natura, Ésika, Unique" style={iS(G)} />
             </>
           ) : (
-            <input value={f.nombre} onChange={e => s('nombre', e.target.value)} style={iS(G)} />
+            <>
+              <input value={f.nombre} onChange={e => s('nombre', e.target.value)} style={iS(G)} />
+              {/* Marca (ropa): va en el nombre y sirve de filtro; sugiere las ya usadas para escribirlas igual */}
+              <label style={{ fontSize: 11, color: G.muted, display: 'block', marginTop: 8 }}>Marca — opcional</label>
+              <input list="marcas-usadas" value={f.marca || ''} onChange={e => s('marca', e.target.value)}
+                onBlur={e => { const m = marcaOficial(e.target.value); if (m !== (f.marca || '')) s('marca', m) }}
+                placeholder="Ej: Zara, H&M, Nike (si la etiqueta trae marca)" style={iS(G)} />
+              <datalist id="marcas-usadas">{marcasUsadas.map(m => <option key={m} value={m} />)}</datalist>
+            </>
           )}
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>

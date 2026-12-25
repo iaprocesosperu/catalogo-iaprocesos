@@ -46,6 +46,7 @@ export default function CatalogoScreen(P) {
   const [fPrecio, setFPrecio] = useState(fGuardados.fPrecio || '') // filtro rápido por precio exacto
   const [fCategoria, setFCategoria] = useState(fGuardados.fCategoria || '') // filtro por categoría
   const [fGenero, setFGenero] = useState(fGuardados.fGenero || '')          // filtro por género (Hombre/Mujer)
+  const [fMarca, setFMarca] = useState(fGuardados.fMarca || '')             // filtro por marca
   const [viewerProd, setViewerProd] = useState(null)
   const [catAbierto, setCatAbierto] = useState(null) // producto-catálogo en el visor (interno)
   const [fotoCarrito, setFotoCarrito] = useState(null) // índice del item que se está viendo (solo ver fotos)
@@ -119,8 +120,8 @@ export default function CatalogoScreen(P) {
 
   // Persistir filtros cada vez que cambian
   useEffect(() => {
-    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos, verDestacados, verNoWeb })) } catch {}
-  }, [f, fOrigen, fPrecio, fCategoria, fGenero, ocultarAgotados, verOcultos, verGenericos, verDestacados, verNoWeb])
+    try { sessionStorage.setItem(FKEY, JSON.stringify({ f, fOrigen, fPrecio, fCategoria, fGenero, fMarca, ocultarAgotados, verOcultos, verGenericos, verDestacados, verNoWeb })) } catch {}
+  }, [f, fOrigen, fPrecio, fCategoria, fGenero, fMarca, ocultarAgotados, verOcultos, verGenericos, verDestacados, verNoWeb])
 
   // ── Búsqueda visual (foto) ──
   const [bvOpen, setBvOpen] = useState(false)       // menú de foto abierto
@@ -589,6 +590,7 @@ export default function CatalogoScreen(P) {
     if (/\bni[ñn]o\b/.test(n)) return 'Niño'
     return ''
   }
+  const marcasDisp = [...new Set(prods.map(p => (p.marca || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const generosDisp = [...new Set(prods.map(generoDe).filter(Boolean))].sort()
   // Filtro "solo observados por IA" (declarado antes del filtro fl que lo usa)
   const [soloObservados, setSoloObservados] = useState(false)
@@ -607,6 +609,7 @@ export default function CatalogoScreen(P) {
     (!fOrigen || p.origenes?.nombre === fOrigen) &&
     (!fCategoria || p.categorias?.nombre === fCategoria) &&
     (!fGenero || generoDe(p) === fGenero) &&
+    (!fMarca || (p.marca || '').trim() === fMarca) &&
     // Modo "buscar sin stock": SOLO lo sin stock físico (cantidad<=0 o bajo pedido). Si no, filtro normal de agotados.
     (verSoloSinStock ? ((p.cantidad || 0) <= 0 || p.sin_stock) : (verGenericos || !ocultarAgotados || estaDisponible(p))) &&
     (verOcultos ? true : !p.oculto) &&
@@ -1345,6 +1348,13 @@ export default function CatalogoScreen(P) {
               style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: fCategoria ? '#fff' : 'rgba(255,255,255,0.9)', boxSizing: 'border-box', color: G.text }}>
               <option value="">🏷️ Categoría: todas</option>
               {categoriasDisp.map(c => <option key={c} value={c}>{c}</option>)}
+            </select>
+          )}
+          {marcasDisp.length > 0 && (
+            <select value={fMarca} onChange={e => setFMarca(e.target.value)}
+              style={{ padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: fMarca ? '#fff' : 'rgba(255,255,255,0.9)', boxSizing: 'border-box', color: G.text, whiteSpace: 'nowrap' }}>
+              <option value="">™️ Marca: todas</option>
+              {marcasDisp.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           )}
           {generosDisp.length > 0 && (
