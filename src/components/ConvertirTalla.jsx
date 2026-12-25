@@ -11,7 +11,7 @@ export const SISTEMAS_TALLA = ['UK', 'EU', 'US', 'KR', 'EDAD', 'CM']
 export const GENEROS_TALLA = ['Mujer', 'Hombre', 'Niño', 'Niña']
 // Niños: la etiqueta va por edad o estatura. Adultos: UK / EU / US / KR.
 export const esInfantil = (g) => g === 'Niño' || g === 'Niña'
-export const sistemasPara = (g) => esInfantil(g) ? ['EDAD', 'CM'] : ['UK', 'EU', 'US', 'KR']
+export const sistemasPara = (g) => esInfantil(g) ? ['EDAD', 'CM'] : ['UK', 'EU', 'US', 'KR', 'CM']
 export const NOMBRE_SISTEMA = { EDAD: 'Edad', CM: 'Estatura cm' }
 const nomSis = (s) => NOMBRE_SISTEMA[s] || s
 // Género de la prenda → tabla del convertidor (Unisex usa la de Hombre)
