@@ -288,6 +288,17 @@ export default function PublicCatalogPage({ onIntranet }) {
     </>
   )
 
+  // Carrito flotante (abajo a la izquierda): siempre a la vista cuando hay productos, por si algo tapa el de arriba
+  const carritoFlotante = totalCarrito > 0 ? (
+    <button onClick={() => setVerCarrito(true)} aria-label="Ver carrito y terminar compra"
+      style={{ position: 'fixed', left: 16, bottom: 20, zIndex: 250, display: 'flex', alignItems: 'center', gap: 8, padding: '12px 18px 12px 14px', borderRadius: 40, border: '2px solid #fff', background: '#111', color: '#fff', fontWeight: 800, fontSize: 15, boxShadow: '0 6px 20px rgba(0,0,0,.35)', cursor: 'pointer' }}>
+      <span style={{ position: 'relative', fontSize: 22, lineHeight: 1 }}>🛒
+        <span style={{ position: 'absolute', top: -8, right: -10, minWidth: 18, height: 18, borderRadius: 9, background: '#e11d48', color: '#fff', fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>{totalCarrito}</span>
+      </span>
+      <span>Ver carrito · S/ {Number(totalPrecio).toFixed(2)}</span>
+    </button>
+  ) : null
+
   // ─── Despacho por plantilla (con datos ya cargados) ───
   // Plantillas con el motor PlantillaP1: 'personalizado_1' (casita, rosa) y 'chic' (negro y dorado)
   if (config && (config.plantilla === 'personalizado_1' || config.plantilla === 'chic')) {
@@ -305,6 +316,7 @@ export default function PublicCatalogPage({ onIntranet }) {
           totalPrecio={totalPrecio}
           onIntranet={onIntranet}
         />
+        {carritoFlotante}
         {visorCat}
       </>
     )
