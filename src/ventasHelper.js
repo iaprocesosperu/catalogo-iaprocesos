@@ -173,6 +173,11 @@ export async function registrarVenta(datos, ctx, opts = {}) {
     // pero el tercero_id SIEMPRE se resuelve del contexto para no perderlo.
     const dueno = await ctxDueno(consign)
     const origen_id = datos.origen_id != null ? datos.origen_id : dueno.origen_id
+    // Si el origen está marcado "Ya pagué todo al proveedor", la venta no deja costo por devolver
+    let origenPagado = false
+    if (origen_id) {
+      try { const { data: og } = await supabase.from('origenes').select('pagado_proveedor').eq('id', origen_id).maybeSingle(); origenPagado = !!og?.pagado_proveedor } catch { origenPagado = false }
+    }
     const tercero_id = dueno.tercero_id   // null si es la dueña
 
     // Stock primero (con candado atómico) para no registrar venta sin stock.
@@ -205,7 +210,7 @@ export async function registrarVenta(datos, ctx, opts = {}) {
       saldo_pendiente: saldo,
       tipo_entrega: datos.tipo_entrega || null,
       estado: datos.estado || 'entregado',
-      costo_devuelto: !!datos.costo_devuelto,
+      costo_devuelto: !!datos.costo_devuelto || origenPagado,
       nota: datos.nota || null,
       foto_yape: datos.foto_yape || null,
       proveedor_id: datos.proveedor_id || null,

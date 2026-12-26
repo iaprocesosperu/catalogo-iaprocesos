@@ -784,7 +784,7 @@ export function OrigenesScr(P) {
   const [showAdd, setShowAdd] = useState(false)
   const [buscarOri, setBuscarOri] = useState('')
   const [filProvOri, setFilProvOri] = useState('')
-  const [f, setF] = useState({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '', whatsapp: '' })
+  const [f, setF] = useState({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '', whatsapp: '', pagado_proveedor: false })
   const [editId, setEditId] = useState(null)
   const [detalleOrigen, setDetalleOrigen] = useState(null)
   const [usados, setUsados] = useState({})
@@ -911,12 +911,18 @@ export function OrigenesScr(P) {
       if (!window.confirm('⚠️ Este origen no tiene PROVEEDOR asignado.\n\nSin proveedor, sus ventas NO saldrán en el Excel de pago a proveedores.\n\n¿Guardar igual sin proveedor?')) return
     }
     const data = { empresa_id: eid, linea_id: lid, nombre: f.nombre.trim(), cantidad: parseInt(f.cantidad) || 0, precio_costo_defecto: f.precio_costo_defecto !== '' ? parseFloat(f.precio_costo_defecto) : null, precio_venta_defecto: f.precio_venta_defecto !== '' ? parseFloat(f.precio_venta_defecto) : null, fecha: f.fecha || null, observaciones: f.observaciones || null, es_granel: f.es_granel, unidad_base: f.es_granel ? (f.unidad_base || 'kg') : null, stock_granel: f.es_granel ? (parseFloat(f.cantidad) || 0) : null, proveedor_id: f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null, whatsapp: f.whatsapp?.trim() || null }
+    data.pagado_proveedor = !!f.pagado_proveedor
     const nuevoProv = f.proveedor_id !== '' ? parseInt(f.proveedor_id) : null
     const idEditado = editId
     const cambioProv = editId && (provAnterior ?? null) !== (nuevoProv ?? null)
     if (editId) { const upd = { ...data }; if (f.linea_id) upd.linea_id = f.linea_id; await supabase.from('origenes').update(upd).eq('id', editId); notify('Actualizado') }
     else { await supabase.from('origenes').insert({ ...data, estado: 'activo' }); notify('Agregado') }
-    setShowAdd(false); setEditId(null); setF({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '' }); await loadAll()
+    // "Ya pagué todo al proveedor": sus ventas que figuraban como pendientes pasan a pagadas
+    if (idEditado && data.pagado_proveedor) {
+      const { data: pend } = await supabase.from('ventas').update({ costo_devuelto: true }).eq('empresa_id', eid).eq('origen_id', idEditado).eq('costo_devuelto', false).select('id')
+      if (pend && pend.length) notify(`✅ ${pend.length} venta(s) de este origen quedaron como pagadas al proveedor`)
+    }
+    setShowAdd(false); setEditId(null); setF({ nombre: '', cantidad: '', precio_costo_defecto: '', precio_venta_defecto: '', fecha: '', observaciones: '', es_granel: false, unidad_base: 'kg', proveedor_id: '', pagado_proveedor: false }); await loadAll()
 
     if (cambioProv) {
       const { data: vtas } = await supabase.from('ventas')
@@ -957,7 +963,7 @@ export function OrigenesScr(P) {
   }
 
   const editar = o => {
-    setEditId(o.id); setProvAnterior(o.proveedor_id ?? null); setF({ nombre: o.nombre || '', cantidad: String(o.cantidad || ''), precio_costo_defecto: o.precio_costo_defecto != null ? String(o.precio_costo_defecto) : '', precio_venta_defecto: o.precio_venta_defecto != null ? String(o.precio_venta_defecto) : '', fecha: o.fecha || '', observaciones: o.observaciones || '', es_granel: o.es_granel || false, unidad_base: o.unidad_base || 'kg', proveedor_id: o.proveedor_id != null ? String(o.proveedor_id) : '', linea_id: o.linea_id || null, whatsapp: o.whatsapp || '', es_consignante: o.es_consignante || false })
+    setEditId(o.id); setProvAnterior(o.proveedor_id ?? null); setF({ nombre: o.nombre || '', cantidad: String(o.cantidad || ''), precio_costo_defecto: o.precio_costo_defecto != null ? String(o.precio_costo_defecto) : '', precio_venta_defecto: o.precio_venta_defecto != null ? String(o.precio_venta_defecto) : '', fecha: o.fecha || '', observaciones: o.observaciones || '', es_granel: o.es_granel || false, unidad_base: o.unidad_base || 'kg', proveedor_id: o.proveedor_id != null ? String(o.proveedor_id) : '', linea_id: o.linea_id || null, whatsapp: o.whatsapp || '', es_consignante: o.es_consignante || false, pagado_proveedor: !!o.pagado_proveedor })
     setShowAdd(true)
     setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -1065,6 +1071,10 @@ export function OrigenesScr(P) {
                 <option value="">— Sin proveedor —</option>
                 {proveedores.map(pv => <option key={pv.id} value={pv.id}>{pv.nombre}</option>)}
               </select>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, color: G.text, padding: '10px 12px', background: f.pagado_proveedor ? '#E8FBEF' : G.goldLt, borderRadius: 8, marginBottom: 8, border: f.pagado_proveedor ? '1px solid #25D366' : '1px solid transparent' }}>
+                <input type="checkbox" checked={!!f.pagado_proveedor} onChange={e => s('pagado_proveedor', e.target.checked)} style={{ width: 16, height: 16, cursor: 'pointer' }} />
+                <div><b>✅ Ya pagué todo al proveedor</b><div style={{ fontSize: 11, color: G.muted }}>Sus ventas no quedan como "falta devolver" al proveedor</div></div>
+              </label>
               {invCalc > 0 && (<div style={{ background: G.goldLt, borderRadius: 8, padding: 10, marginBottom: 8, textAlign: 'center' }}><p style={{ fontSize: 10, color: G.muted, margin: 0 }}>Inversión calculada</p><p style={{ fontSize: 18, fontWeight: 800, color: G.gold, margin: 0 }}>S/ {invCalc.toFixed(2)}</p><p style={{ fontSize: 9, color: G.muted, margin: 0 }}>{f.cantidad} items × S/{f.precio_costo_defecto}</p></div>)}
               <label style={{ fontSize: 11, color: G.muted }}>Observaciones</label>
               <textarea value={f.observaciones} onChange={e => s('observaciones', e.target.value)} rows={2} style={{ ...iS(G), resize: 'vertical' }} />
