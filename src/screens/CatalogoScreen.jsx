@@ -1335,7 +1335,7 @@ export default function CatalogoScreen(P) {
             <button onClick={limpiarBV} style={{ background: 'none', border: 'none', color: G.err, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar</button>
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {origenesDisp.length > 0 && (
             <select value={fOrigen} onChange={e => setFOrigen(e.target.value)}
               style={{ flex: 1, padding: '10px 12px', borderRadius: 10, border: 'none', fontSize: 14, background: 'rgba(255,255,255,0.9)', boxSizing: 'border-box', color: G.text }}>
