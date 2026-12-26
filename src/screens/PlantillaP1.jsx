@@ -81,6 +81,8 @@ export default function PlantillaP1({
   const [fMarca, setFMarca] = useState([]);
   const [fPrecio, setFPrecio] = useState([]); // clave del rango activo
   const [prodModal, setProdModal] = useState(null);
+  const [fotoIdx, setFotoIdx] = useState(0); // foto elegida en el modal (0 = principal, luego secundarias editadas)
+  useEffect(() => { setFotoIdx(0); }, [prodModal]);
   // ── Solo plantilla "chic": grupo del menú (mujer/hombre/accesorios/ofertas/favoritos) y favoritos ──
   const [grupo, setGrupo] = useState(null);
   // Filtros de pastillas: se pueden elegir VARIAS por grupo (OR dentro del grupo, AND entre grupos)
@@ -399,6 +401,8 @@ export default function PlantillaP1({
       {prodModal && (() => {
         const idx = filtrados.findIndex((p) => p.id === prodModal.id);
         const total = filtrados.length;
+        const fotosModal = imagenProducto(prodModal) ? [imagenProducto(prodModal), ...(prodModal.fotos_extra || [])] : [];
+        const fotoModal = fotosModal[Math.min(fotoIdx, Math.max(fotosModal.length - 1, 0))] || '';
         return (
           <div onClick={() => { resetZoom(); setProdModal(null); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
             <style>{`
@@ -432,14 +436,22 @@ export default function PlantillaP1({
                 <div className="lc-zoom" ref={zoomRef}>
                   {imagenProducto(prodModal)
                     ? <>
-                        <img src={imagenProducto(prodModal)} alt={nombreProducto(prodModal)} draggable={false}
-                          onClick={() => { setZoom({ s: 1, x: 0, y: 0, moving: false }); setFotoFull(imagenProducto(prodModal)); }}
+                        <img src={fotoModal} alt={nombreProducto(prodModal)} draggable={false}
+                          onClick={() => { setZoom({ s: 1, x: 0, y: 0, moving: false }); setFotoFull(fotoModal); }}
                           style={{ cursor: 'zoom-in' }} />
-                        <span style={{ position: 'absolute', bottom: 10, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 14, pointerEvents: 'none' }}>🔍 Toca para ampliar</span>
+                        <span style={{ position: 'absolute', bottom: fotosModal.length > 1 ? 76 : 10, right: 10, background: 'rgba(0,0,0,.55)', color: '#fff', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 14, pointerEvents: 'none' }}>🔍 Toca para ampliar</span>
                       </>
                     : <span style={{ fontSize: 70, opacity: .3 }}>📦</span>}
                 </div>
                 {prodModal.codigo && <span style={{ position: "absolute", top: 12, left: 12, background: "#fff", color: "#999", fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 14, zIndex: 6 }}>#{prodModal.codigo}</span>}
+                {fotosModal.length > 1 && (
+                  <div style={{ position: 'absolute', bottom: 10, left: 0, right: 0, display: 'flex', justifyContent: 'center', gap: 6, zIndex: 6 }}>
+                    {fotosModal.map((u, i) => (
+                      <img key={u} src={u} alt="" onClick={(e) => { e.stopPropagation(); setFotoIdx(i); }}
+                        style={{ width: 46, height: 58, objectFit: 'cover', borderRadius: 8, cursor: 'pointer', background: '#fff', border: i === fotoIdx ? `2px solid ${tm.acento}` : '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,.18)', maxHeight: 'none' }} />
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="lc-modal-info">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>

@@ -499,7 +499,7 @@ export default function CatalogoScreen(P) {
       }, eid)
       if (e1) throw e1
       const codigo = prod.codigo
-      if (foto_url) await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0 })
+      if (foto_url) await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0, tipo: 'original' })
       // agregar al carrito (cantVender veces → una línea con esa cantidad)
       let provId = vr.proveedor_id || null
       if (!provId && vr.origen_id) { const { data: og } = await supabase.from('origenes').select('proveedor_id').eq('id', vr.origen_id).single(); provId = og?.proveedor_id || null }
@@ -548,7 +548,7 @@ export default function CatalogoScreen(P) {
       }, eid)
       if (e1) throw e1
       const codigo = prod.codigo
-      if (foto_url) { await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0 }) }
+      if (foto_url) { await supabase.from('fotos_producto').insert({ producto_id: prod.id, url: foto_url, es_principal: true, orden: 0, tipo: 'original' }) }
       // proveedor: del origen elegido, o el elegido directo
       let provId = vr.proveedor_id || null
       if (!provId && vr.origen_id) { const { data: og } = await supabase.from('origenes').select('proveedor_id').eq('id', vr.origen_id).single(); provId = og?.proveedor_id || null }
@@ -1207,7 +1207,7 @@ export default function CatalogoScreen(P) {
           const url = await subirFoto(comprimida, prod.codigo + '_' + Date.now())
           // marcar todas las anteriores como no principal, insertar nueva como principal
           await supabase.from('fotos_producto').update({ es_principal: false }).eq('producto_id', prod.id)
-          await supabase.from('fotos_producto').insert({ producto_id: prod.id, url, es_principal: true, orden: 0 })
+          await supabase.from('fotos_producto').insert({ producto_id: prod.id, url, es_principal: true, orden: 0, tipo: 'editada' })
           await supabase.from('productos').update({ foto_url: url }).eq('id', prod.id)
           ok++
         } catch (er) { noEnc++; noEncontrados.push(codigo + '(error)') }

@@ -110,12 +110,14 @@ export default function PublicCatalogPage({ onIntranet }) {
           .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('por_defecto', { ascending: false }).order('nombre')
         // Si la web muestra solo su línea, el menú también (no mostrar líneas vacías)
         setLineas((!cfg.mostrar_todas_lineas && cfg.linea_id) ? (lns || []).filter(l => String(l.id) === String(cfg.linea_id)) : (lns || []))
-        let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre)')
+        let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre),fotos_producto(url,tipo,orden,created_at)')
           .eq('empresa_id', cfg.empresa_id)
           .eq('activo', true).eq('oculto', false).eq('mostrar_en_web', true)
           .order('created_at', { ascending: false })
         if (!cfg.mostrar_todas_lineas && cfg.linea_id) q = q.eq('linea_id', cfg.linea_id)
         const { data: ps } = await q
+        // Fotos secundarias EDITADAS (las originales nunca salen en la web)
+        ;(ps || []).forEach(p => { p.fotos_extra = (p.fotos_producto || []).filter(f => f.tipo === 'editada' && f.url !== p.foto_url).sort((a, b) => (a.orden || 0) - (b.orden || 0) || String(a.created_at).localeCompare(String(b.created_at))).map(f => f.url); delete p.fotos_producto })
         // Mostrar los que tienen stock, los "bajo pedido" (sin_stock) o los catálogos de pedido
         setProds((ps || []).filter(p => p.cantidad > 0 || p.sin_stock || p.es_catalogo))
         setLoading(false)
