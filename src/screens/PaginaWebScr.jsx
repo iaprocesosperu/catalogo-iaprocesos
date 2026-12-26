@@ -12,6 +12,8 @@ export default function PaginaWebScr({ emp, notify }) {
   const FILTROS_WEB = [['genero', 'Para (género)'], ['categoria', 'Categoría'], ['marca', 'Marca'], ['talla', 'Talla'], ['color', 'Color'], ['precio', 'Precio']]
   const filtrosPorDefecto = (sub) => sub?.plantilla === 'chic' ? ['talla', 'color', 'precio'] : ['genero', 'categoria', 'talla', 'color', 'precio']
   const [filtrosWeb, setFiltrosWeb] = useState([])
+  // Número para pagar por Yape / Plin (subdominios.config.numero_pago); si está vacío se usa el WhatsApp
+  const [numeroPago, setNumeroPago] = useState('')
   const [f, setF] = useState({
     nombre_tienda: '', slogan: '', whatsapp: '', whatsapp_link: '',
     email: '', direccion: '', facebook_url: '', horarios: '', color_primario: '#C5A55A', color_secundario: '#2D7D7D'
@@ -62,6 +64,7 @@ export default function PaginaWebScr({ emp, notify }) {
   const seleccionar = (sub) => {
     setSubSel(sub)
     setFiltrosWeb(Array.isArray(sub.config?.filtros) ? sub.config.filtros : filtrosPorDefecto(sub))
+    setNumeroPago(sub.config?.numero_pago || '')
     setF({
       nombre_tienda:    sub.nombre_tienda    || '',
       slogan:           sub.slogan           || '',
@@ -119,7 +122,7 @@ export default function PaginaWebScr({ emp, notify }) {
     if (!subSel) return
     setSaving(true)
     try {
-      let updates = { ...f, config: { ...(subSel.config || {}), filtros: FILTROS_WEB.map(x => x[0]).filter(k => filtrosWeb.includes(k)) } }
+      let updates = { ...f, config: { ...(subSel.config || {}), filtros: FILTROS_WEB.map(x => x[0]).filter(k => filtrosWeb.includes(k)), numero_pago: numeroPago.replace(/\s/g, '') } }
       if (bannerFile) {
         const blob = await comprimirImagen(bannerFile, 1200)
         updates.banner_url = await subirFoto(blob, `banner_${subSel.subdominio}`)
@@ -296,8 +299,10 @@ export default function PaginaWebScr({ emp, notify }) {
             {/* CONTACTO */}
             <div style={{ background: '#fff', borderRadius: 12, padding: 16, marginBottom: 12, border: '1px solid ' + G.border }}>
               <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 12px' }}>📞 Contacto</p>
-              <label style={lS}>WHATSAPP (solo números)</label>
+              <label style={lS}>WHATSAPP DE CONSULTAS (solo números)</label>
               <input value={f.whatsapp} onChange={e => s('whatsapp', e.target.value)} placeholder="967539739" style={iS} type="tel" />
+              <label style={lS}>NÚMERO DE PAGO YAPE / PLIN (sale en el carrito; vacío = el de WhatsApp)</label>
+              <input value={numeroPago} onChange={e => setNumeroPago(e.target.value)} placeholder="957231631" style={iS} type="tel" />
               <label style={lS}>LINK WHATSAPP (wa.link/...)</label>
               <input value={f.whatsapp_link} onChange={e => s('whatsapp_link', e.target.value)} placeholder="wa.link/p8pspb" style={iS} />
               <label style={lS}>EMAIL</label>
