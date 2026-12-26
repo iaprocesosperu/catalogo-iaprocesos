@@ -14,6 +14,11 @@ export default function PaginaWebScr({ emp, notify }) {
   const [filtrosWeb, setFiltrosWeb] = useState([])
   // Número para pagar por Yape / Plin (subdominios.config.numero_pago); si está vacío se usa el WhatsApp
   const [numeroPago, setNumeroPago] = useState('')
+  // Banners del carrusel (subdominios.config.banners_admin = [{id,url,url_movil,activo}] en orden).
+  // Al guardar se generan config.banners / config.banners_movil (solo los activos, en ese orden),
+  // que es lo que lee la página pública.
+  const [bannersLista, setBannersLista] = useState([])
+  const [bannersCambio, setBannersCambio] = useState(false)
   const [f, setF] = useState({
     nombre_tienda: '', slogan: '', whatsapp: '', whatsapp_link: '',
     email: '', direccion: '', facebook_url: '', horarios: '', color_primario: '#C5A55A', color_secundario: '#2D7D7D'
@@ -65,6 +70,8 @@ export default function PaginaWebScr({ emp, notify }) {
     setSubSel(sub)
     setFiltrosWeb(Array.isArray(sub.config?.filtros) ? sub.config.filtros : filtrosPorDefecto(sub))
     setNumeroPago(sub.config?.numero_pago || '')
+    setBannersLista(bannersIniciales(sub.config))
+    setBannersCambio(false)
     setF({
       nombre_tienda:    sub.nombre_tienda    || '',
       slogan:           sub.slogan           || '',
@@ -118,11 +125,50 @@ export default function PaginaWebScr({ emp, notify }) {
     const r = new FileReader(); r.onload = ev => setLogoPrev(ev.target.result); r.readAsDataURL(file)
   }
 
+  // Lista de banners: la guardada, o (si nunca se usó) la que ya tiene la web hoy
+  const bannersIniciales = (cfg) => {
+    if (Array.isArray(cfg?.banners_admin)) return cfg.banners_admin.map(b => ({ ...b }))
+    const d = Array.isArray(cfg?.banners) ? cfg.banners.filter(Boolean) : []
+    const m = Array.isArray(cfg?.banners_movil) ? cfg.banners_movil : []
+    return d.map((url, k) => ({ id: 'b' + k + '_' + Date.now(), url, url_movil: m[k] || '', activo: true }))
+  }
+  const leerPrev = (file) => new Promise(res => { const r = new FileReader(); r.onload = ev => res(ev.target.result); r.readAsDataURL(file) })
+  const cambiarBanners = (fn) => { setBannersLista(fn); setBannersCambio(true) }
+  const agregarBanner = async (e) => {
+    const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
+    const prev = await leerPrev(file)
+    cambiarBanners(l => [...l, { id: 'n' + Date.now(), url: '', url_movil: '', activo: true, file, prev }])
+  }
+  const bannerMovil = async (id, e) => {
+    const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
+    const prevMovil = await leerPrev(file)
+    cambiarBanners(l => l.map(b => b.id === id ? { ...b, fileMovil: file, prevMovil } : b))
+  }
+  const moverBanner = (k, d) => cambiarBanners(l => {
+    const j = k + d; if (j < 0 || j >= l.length) return l
+    const n = [...l]; [n[k], n[j]] = [n[j], n[k]]; return n
+  })
+  const quitarBanner = (id) => {
+    if (!window.confirm('¿Quitar este banner de la lista?')) return
+    cambiarBanners(l => l.filter(b => b.id !== id))
+  }
+
   const guardar = async () => {
     if (!subSel) return
     setSaving(true)
     try {
       let updates = { ...f, config: { ...(subSel.config || {}), filtros: FILTROS_WEB.map(x => x[0]).filter(k => filtrosWeb.includes(k)), numero_pago: numeroPago.replace(/\s/g, '') } }
+      if (bannersCambio) {
+        const lista = []
+        for (const [k, b] of bannersLista.entries()) {
+          let url = b.url, url_movil = b.url_movil || ''
+          if (b.file) url = await subirFoto(await comprimirImagen(b.file, 1600), `carrusel_${subSel.subdominio}_${k + 1}`)
+          if (b.fileMovil) url_movil = await subirFoto(await comprimirImagen(b.fileMovil, 1080), `carrusel_movil_${subSel.subdominio}_${k + 1}`)
+          if (url) lista.push({ id: b.id, url, url_movil, activo: !!b.activo })
+        }
+        const act = lista.filter(b => b.activo)
+        updates.config = { ...updates.config, banners_admin: lista, banners: act.map(b => b.url), banners_movil: act.map(b => b.url_movil || b.url) }
+      }
       if (bannerFile) {
         const blob = await comprimirImagen(bannerFile, 1200)
         updates.banner_url = await subirFoto(blob, `banner_${subSel.subdominio}`)
@@ -225,6 +271,42 @@ export default function PaginaWebScr({ emp, notify }) {
                 </a>
               </div>
             </div>
+
+            {/* BANNERS DEL CARRUSEL */}
+            {subSel.plantilla !== 'basico' && (
+            <div style={{ background: '#fff', borderRadius: 12, padding: 16, marginBottom: 12, border: '1px solid ' + G.border }}>
+              <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>🖼️ Banners del carrusel</p>
+              <p style={{ fontSize: 11, color: G.muted, margin: '0 0 12px' }}>Salen arriba en la página, en este orden. Solo se muestran los activos. Tamaño ideal: computadora 1536 × 312 px; celular 1080 × 522 px (si no subes versión celular, se usa la de computadora).</p>
+              {bannersLista.length === 0 && <p style={{ fontSize: 13, color: G.muted, textAlign: 'center', margin: '0 0 10px' }}>Aún no hay banners.</p>}
+              {bannersLista.map((b, k) => {
+                const btn = { padding: '5px 9px', borderRadius: 6, border: '1px solid ' + G.border, background: '#fff', fontSize: 12, cursor: 'pointer' }
+                return (
+                  <div key={b.id} style={{ border: '1px solid ' + G.border, borderRadius: 10, padding: 10, marginBottom: 10, background: b.activo ? '#fff' : '#F5F5F5', opacity: b.activo ? 1 : 0.65 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <span style={{ fontWeight: 800, fontSize: 15, minWidth: 22 }}>{k + 1}º</span>
+                      <img src={b.prev || b.url} alt="" style={{ flex: 1, minWidth: 0, height: 48, objectFit: 'cover', borderRadius: 6 }} />
+                      {(b.prevMovil || b.url_movil) && <img src={b.prevMovil || b.url_movil} alt="" title="Versión celular" style={{ width: 46, height: 48, objectFit: 'cover', borderRadius: 6 }} />}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button type="button" onClick={() => cambiarBanners(l => l.map(x => x.id === b.id ? { ...x, activo: !x.activo } : x))}
+                        style={{ ...btn, border: 'none', fontWeight: 700, background: b.activo ? '#16A34A' : '#9CA3AF', color: '#fff' }}>{b.activo ? '✓ Activo' : '✕ Inactivo'}</button>
+                      <button type="button" onClick={() => moverBanner(k, -1)} disabled={k === 0} style={{ ...btn, opacity: k === 0 ? 0.4 : 1 }}>▲ Subir</button>
+                      <button type="button" onClick={() => moverBanner(k, 1)} disabled={k === bannersLista.length - 1} style={{ ...btn, opacity: k === bannersLista.length - 1 ? 0.4 : 1 }}>▼ Bajar</button>
+                      <label style={{ ...btn, display: 'inline-block' }}>📱 {(b.prevMovil || b.url_movil) ? 'Cambiar celular' : 'Versión celular'}
+                        <input type="file" accept="image/*" onChange={e => bannerMovil(b.id, e)} style={{ display: 'none' }} />
+                      </label>
+                      <button type="button" onClick={() => quitarBanner(b.id)} style={{ ...btn, color: '#DC2626', marginLeft: 'auto' }}>🗑 Quitar</button>
+                    </div>
+                  </div>
+                )
+              })}
+              <label style={{ display: 'block', padding: 14, borderRadius: 10, border: '2px dashed ' + G.gold, background: G.goldLt, textAlign: 'center', cursor: 'pointer' }}>
+                <span style={{ fontSize: 13, color: G.gold, fontWeight: 700 }}>➕ Subir banner nuevo</span>
+                <input type="file" accept="image/*" onChange={agregarBanner} style={{ display: 'none' }} />
+              </label>
+              {bannersCambio && <p style={{ fontSize: 11, color: '#B45309', margin: '8px 0 0', fontWeight: 600 }}>Cambios sin guardar — dale "Guardar cambios" abajo.</p>}
+            </div>
+            )}
 
             {/* BANNER NAV */}
             <div style={{ background: '#fff', borderRadius: 12, padding: 16, marginBottom: 12, border: '1px solid ' + G.border }}>
