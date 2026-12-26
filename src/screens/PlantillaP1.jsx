@@ -461,7 +461,7 @@ export default function PlantillaP1({
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {generoDe(prodModal) && <span style={pill()}>👤 {generoDe(prodModal)}</span>}
                   {tallaDe(prodModal) && <span style={pill()}>📏 Talla {tallaDe(prodModal)}</span>}
-                  {prodModal.estado_prenda && prodModal.estado_prenda !== 'Sin clasificar' && <span style={pill()}>{{ 'Nuevo con etiqueta': '🏷️', 'Como nueva': '✨', 'Buen estado': '💛' }[prodModal.estado_prenda] || ''} {prodModal.estado_prenda}</span>}
+                  {prodModal.estado_prenda && prodModal.estado_prenda !== 'Sin clasificar' && <span style={pill()}>{{ 'Nuevo con etiqueta': '🏷️', 'Nuevo sin etiqueta': '🆕', 'Como nueva': '✨', 'Buen estado': '💛' }[prodModal.estado_prenda] || ''} {prodModal.estado_prenda}</span>}
                   {/* En Belleza y Cuidado Personal NO se muestra el color (es una variante, no un color de ropa) */}
                   {prodModal.color && !/belleza|cuidado personal/i.test(prodModal.lineas?.nombre || '') && <span style={pill()}>🎨 {prodModal.color}</span>}
                   {prodModal.categorias?.nombre && <span style={pill()}>{prodModal.categorias.nombre}</span>}
