@@ -783,8 +783,8 @@ export default function PlantillaP1({
               {opciones.colores.length > 0 && <><h4>{T.color}</h4><div className="mv-chips">{opciones.colores.map((c) => <span key={c} onClick={() => setFColor(togSel(fColor, c))} style={chipFiltro(fColor.includes(c))}>{c}</span>)}</div></>}
               {opciones.precios.length > 0 && <><h4>{T.precio}</h4><div className="mv-chips">{opciones.precios.map((pr) => <span key={pr} onClick={() => setFPrecio(togSel(fPrecio, pr))} style={chipFiltro(fPrecio.includes(pr))}>{formatPrecio(pr)}</span>)}</div></>}
               <div style={{ display: 'flex', gap: 10, marginTop: 18 }}>
-                <button onClick={limpiarFiltros} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar</button>
-                <button onClick={() => { setMvFiltros(false); irProductos(); }} style={{ flex: 2, padding: 12, borderRadius: 12, border: 'none', background: NEG, color: '#fff', fontWeight: 700 }}>{conContador ? `Ver ${filtrados.length} prendas` : 'Ver todos'}</button>
+                <button onClick={limpiarFiltros} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${DOR}`, background: '#fff', fontWeight: 700 }}>Limpiar Filtros</button>
+                <button onClick={() => { setMvFiltros(false); irProductos(); }} style={{ flex: 2, padding: 12, borderRadius: 12, border: 'none', background: NEG, color: '#fff', fontWeight: 700 }}>Aplicar Filtros</button>
               </div>
             </div>
           </>}
