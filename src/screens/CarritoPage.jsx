@@ -18,6 +18,7 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
   const [fotos, setFotos] = useState([]) // array de { file, prev }
   const [enviando, setEnviando] = useState(false)
   const [enviado, setEnviado] = useState(false)
+  const [waPedido, setWaPedido] = useState('') // link de WhatsApp con el mensaje del pedido
   const fileRef = useRef(null)
   const pasteZoneRef = useRef(null)
   const s = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -78,6 +79,9 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
     if (!form.telefono.trim()) { alert('Tu teléfono es obligatorio para coordinar el pedido'); return }
     if (fotos.length === 0) { alert('Adjunta al menos un comprobante de pago'); return }
     if (delivery && !direccion.trim()) { alert('Ingresa tu dirección de entrega'); return }
+    // Se abre la pestaña de WhatsApp YA (en el clic), para que el navegador no la bloquee; luego se le pone el mensaje
+    let waWin = null
+    try { waWin = window.open('', '_blank') } catch { waWin = null }
     setEnviando(true)
     try {
       // ─── VALIDACIÓN DE STOCK EN VIVO ───
@@ -99,7 +103,7 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
           }
         }
         if (sinStock.length) {
-          setEnviando(false)
+          setEnviando(false); if (waWin) try { waWin.close() } catch { /* */ }
           alert('⚠️ Algunos productos cambiaron de disponibilidad:\n\n' + sinStock.join('\n') + '\n\nPor favor ajusta tu carrito antes de enviar el pedido.')
           return
         }
@@ -153,8 +157,19 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
       }))
       await supabase.from('pedido_items').insert(items)
 
+      // Mensaje de WhatsApp a la tienda (o a la consignante si todo es de ella)
+      const waNum = String((soloConsig && consigWa) ? consigWa : (config?.whatsapp || '')).replace(/\D/g, '')
+      if (waNum) {
+        const lineas = carrito.map(i => `• ${i.nombre}${i.codigo ? ' (#' + i.codigo + ')' : ''}${i.cantidad > 1 ? ' x' + i.cantidad : ''}`).join('\n')
+        const msg = `Hola, acabo de comprar en tu tienda${config?.nombre_tienda ? ' ' + config.nombre_tienda : ''} por S/${total.toFixed(2)}${pedido?.id ? ' (pedido N° ' + pedido.id + ')' : ''}.\n${lineas}\n\nYa te envié el comprobante de pago. ¿Me confirmas el pago y coordinamos la entrega?\nSoy ${form.nombre.trim()}.`
+        const url = `https://wa.me/${waNum.length === 9 ? '51' + waNum : waNum}?text=${encodeURIComponent(msg)}`
+        setWaPedido(url)
+        if (waWin) waWin.location.href = url
+      } else if (waWin) waWin.close()
+      waWin = null
+
       setEnviado(true)
-    } catch (e) { alert('Error al enviar: ' + e.message) }
+    } catch (e) { if (waWin) try { waWin.close() } catch { /* */ } alert('Error al enviar: ' + e.message) }
     setEnviando(false)
   }
 
@@ -169,8 +184,8 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
       <p style={{ color: '#888', fontSize: 13, margin: '0 0 8px' }}>{carrito.length} producto{carrito.length > 1 ? 's' : ''} · Total S/{total.toFixed(2)}</p>
       {delivery && <p style={{ color: '#888', fontSize: 13, margin: '0 0 20px' }}>🛵 Delivery a {distrito}, {provincia}</p>}
       <p style={{ color: '#888', fontSize: 13, margin: '0 0 24px' }}>Verificaremos tu pago y nos pondremos en contacto contigo.</p>
-      {config?.whatsapp && (
-        <a href={`https://wa.me/51${config.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"
+      {(waPedido || config?.whatsapp) && (
+        <a href={waPedido || `https://wa.me/51${config.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"
           style={{ display: 'inline-block', background: '#25D366', color: '#fff', padding: '12px 28px', borderRadius: 12, fontWeight: 700, textDecoration: 'none', fontSize: 15, marginBottom: 12 }}>
           💬 Contactar por WhatsApp
         </a>
