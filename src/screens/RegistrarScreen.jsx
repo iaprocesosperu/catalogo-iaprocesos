@@ -21,8 +21,8 @@ export default function RegistrarScreen(P) {
     atributos: ep.atributos || {}, seccion_id: ep.seccion_id || '', equivalente_granel: String(ep.equivalente_granel || ''),
     mostrar_en_web: ep.mostrar_en_web !== false, destacado: !!ep.destacado, sin_stock: !!ep.sin_stock,
     detalle_web: ep.detalle_web || '', link_info: ep.link_info || '', es_catalogo: !!ep.es_catalogo,
-    marca: ep.marca || '', multidiseno: !!ep.multidiseno
-  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: false, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false, multidiseno: false })
+    marca: ep.marca || '', multidiseno: !!ep.multidiseno, estado_prenda: ep.estado_prenda || 'Sin clasificar'
+  } : { codigo: '', nombre: '', precio_costo: '', precio_venta: '', color: '', cantidad: '1', categoria_id: '', origen_id: consign ? String(consign.id) : '', observacion: '', atributos: {}, seccion_id: '', equivalente_granel: '', mostrar_en_web: false, destacado: false, detalle_web: '', link_info: '', es_catalogo: false, marca: '', sin_stock: false, multidiseno: false, estado_prenda: 'Sin clasificar' })
 
   // ── FOTOS (múltiples) ──
   // Cada entrada: { id, url, es_principal, esNueva, file }
@@ -601,6 +601,7 @@ export default function RegistrarScreen(P) {
         detalle_web: f.detalle_web || null, link_info: f.link_info || null,
         es_catalogo: !!f.es_catalogo,
         marca: marcaOficial(f.marca) || null,
+        estado_prenda: f.estado_prenda || 'Sin clasificar',
         // Multidiseño: la cantidad son prendas iguales de distinto color/diseño (solo tiene sentido con más de 1)
         multidiseno: !!f.multidiseno && !f.sin_stock && (parseInt(f.cantidad) || 1) > 1,
         updated_at: new Date().toISOString()
@@ -713,7 +714,7 @@ export default function RegistrarScreen(P) {
       }
       await loadAll()
       if (yNuevo) {
-        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {}, marca: '', mostrar_en_web: false }))
+        setF(p => ({ ...p, codigo: '', nombre: '', color: '', cantidad: '1', observacion: '', atributos: {}, marca: '', estado_prenda: 'Sin clasificar', mostrar_en_web: false }))
         setFotos([]); setFotosEliminadas([])
         if (emp?.codigo_auto) calcAutoCode()
       } else { const dest = retorno || 'catalogo'; if (setRetorno) setRetorno(null); setScr(dest) }
@@ -1126,6 +1127,15 @@ export default function RegistrarScreen(P) {
                 onBlur={e => { const m = marcaOficial(e.target.value); if (m !== (f.marca || '')) s('marca', m) }}
                 placeholder="Ej: Zara, H&M, Nike (si la etiqueta trae marca)" style={iS(G)} />
               <datalist id="marcas-usadas">{marcasUsadas.map(m => <option key={m} value={m} />)}</datalist>
+              {/* Estado de la prenda (solo ropa: categorías con tallas) */}
+              {catSel && tallas.length > 0 && <>
+              <label style={{ fontSize: 11, color: G.muted, display: 'block', marginTop: 8 }}>Estado</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {[['Sin clasificar', '❔'], ['Nueva con etiqueta', '🏷️'], ['Como nueva', '✨'], ['Buen estado', '💛']].map(([e, ic]) => (
+                  <button key={e} type="button" onClick={() => s('estado_prenda', e)} style={{ flex: '1 0 45%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: (f.estado_prenda || 'Sin clasificar') === e ? G.gold : G.goldSf, color: (f.estado_prenda || 'Sin clasificar') === e ? '#fff' : G.goldDk }}>{ic} {e}</button>
+                ))}
+              </div>
+              </>}
             </>
           )}
 
