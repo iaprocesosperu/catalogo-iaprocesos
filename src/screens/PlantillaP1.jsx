@@ -106,7 +106,7 @@ export default function PlantillaP1({
   }, []);
   const [mvMenu, setMvMenu] = useState(false);      // menú ☰ abierto
   const [mvFiltros, setMvFiltros] = useState(false); // panel de filtros abierto
-  const [mvOrden, setMvOrden] = useState('destacados');
+  const [mvOrden, setMvOrden] = useState(''); // '' = orden normal; solo se ofrece menor / mayor precio
   const [fotoFull, setFotoFull] = useState(null); // url de la foto abierta a PANTALLA COMPLETA (zoom libre)
   // ── Zoom táctil (pellizco + arrastre) de la foto en el popup ──
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0, moving: false });
@@ -721,8 +721,7 @@ export default function PlantillaP1({
               </button>
               <label className="mv-orden">Ordenar por:
                 <select value={mvOrden} onChange={(e) => setMvOrden(e.target.value)}>
-                  <option value="destacados">Destacados</option>
-                  <option value="nuevos">Más nuevos</option>
+                  <option value="" disabled hidden>Elegir</option>
                   <option value="menor">Menor precio</option>
                   <option value="mayor">Mayor precio</option>
                 </select>
