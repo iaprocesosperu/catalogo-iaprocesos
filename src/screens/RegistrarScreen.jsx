@@ -1003,7 +1003,7 @@ export default function RegistrarScreen(P) {
               {catSel && tallas.length > 0 && <>
               <label style={{ fontSize: 11, color: G.muted, display: 'block' }}>Estado</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
-                {[['Sin clasificar', '❔'], ['Nueva con etiqueta', '🏷️'], ['Como nueva', '✨'], ['Buen estado', '💛']].map(([e, ic]) => (
+                {[['Sin clasificar', '❔'], ['Nuevo con etiqueta', '🏷️'], ['Como nueva', '✨'], ['Buen estado', '💛']].map(([e, ic]) => (
                   <button key={e} type="button" onClick={() => s('estado_prenda', e)} style={{ flex: '1 0 45%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: (f.estado_prenda || 'Sin clasificar') === e ? G.gold : G.goldSf, color: (f.estado_prenda || 'Sin clasificar') === e ? '#fff' : G.goldDk }}>{ic} {e}</button>
                 ))}
               </div>
