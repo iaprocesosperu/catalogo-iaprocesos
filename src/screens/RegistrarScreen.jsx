@@ -999,6 +999,16 @@ export default function RegistrarScreen(P) {
             <option value="">Seleccionar</option>{cats.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
           </select>
 
+              {/* Estado de la prenda (solo ropa: categorías con tallas) */}
+              {catSel && tallas.length > 0 && <>
+              <label style={{ fontSize: 11, color: G.muted, display: 'block' }}>Estado</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+                {[['Sin clasificar', '❔'], ['Nueva con etiqueta', '🏷️'], ['Como nueva', '✨'], ['Buen estado', '💛']].map(([e, ic]) => (
+                  <button key={e} type="button" onClick={() => s('estado_prenda', e)} style={{ flex: '1 0 45%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: (f.estado_prenda || 'Sin clasificar') === e ? G.gold : G.goldSf, color: (f.estado_prenda || 'Sin clasificar') === e ? '#fff' : G.goldDk }}>{ic} {e}</button>
+                ))}
+              </div>
+              </>}
+
           {catSel && (
             <><label style={{ fontSize: 11, color: G.muted }}>Talla</label>
               {tallas.length > 0 && (
@@ -1127,15 +1137,6 @@ export default function RegistrarScreen(P) {
                 onBlur={e => { const m = marcaOficial(e.target.value); if (m !== (f.marca || '')) s('marca', m) }}
                 placeholder="Ej: Zara, H&M, Nike (si la etiqueta trae marca)" style={iS(G)} />
               <datalist id="marcas-usadas">{marcasUsadas.map(m => <option key={m} value={m} />)}</datalist>
-              {/* Estado de la prenda (solo ropa: categorías con tallas) */}
-              {catSel && tallas.length > 0 && <>
-              <label style={{ fontSize: 11, color: G.muted, display: 'block', marginTop: 8 }}>Estado</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                {[['Sin clasificar', '❔'], ['Nueva con etiqueta', '🏷️'], ['Como nueva', '✨'], ['Buen estado', '💛']].map(([e, ic]) => (
-                  <button key={e} type="button" onClick={() => s('estado_prenda', e)} style={{ flex: '1 0 45%', padding: 7, borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: (f.estado_prenda || 'Sin clasificar') === e ? G.gold : G.goldSf, color: (f.estado_prenda || 'Sin clasificar') === e ? '#fff' : G.goldDk }}>{ic} {e}</button>
-                ))}
-              </div>
-              </>}
             </>
           )}
 
