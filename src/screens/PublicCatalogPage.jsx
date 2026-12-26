@@ -4,6 +4,9 @@ import CarritoPage from './CarritoPage'
 import PlantillaP1 from './PlantillaP1'
 import CatalogoVisor from '../components/CatalogoVisor'
 
+// Solo las columnas que la web pública necesita mostrar (sin costo, sin datos internos de la IA)
+const COLS_WEB = 'id,empresa_id,linea_id,categoria_id,origen_id,seccion_id,codigo,nombre,precio_venta,cantidad,color,atributos,observacion,foto_url,activo,oculto,mostrar_en_web,destacado,detalle_web,link_info,es_catalogo,marca,sin_stock,multidiseno,estado_prenda,created_at'
+
 // Resuelve qué tienda mostrar (igual criterio que App.jsx):
 //  ?tienda=  → subdominio por parámetro (para probar en vercel.app)
 //  *.iaprocesos.com.pe → subdominio
@@ -55,6 +58,16 @@ const BENEFICIOS = [
 ]
 
 export default function PublicCatalogPage({ onIntranet }) {
+  // Protección básica de las fotos en la web pública: sin menú de "guardar imagen", sin arrastrar
+  useEffect(() => {
+    const bloquear = (e) => { if (e.target && e.target.tagName === 'IMG') e.preventDefault() }
+    document.addEventListener('contextmenu', bloquear)
+    document.addEventListener('dragstart', bloquear)
+    const st = document.createElement('style')
+    st.textContent = 'img{-webkit-user-drag:none;user-drag:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}'
+    document.head.appendChild(st)
+    return () => { document.removeEventListener('contextmenu', bloquear); document.removeEventListener('dragstart', bloquear); st.remove() }
+  }, [])
   const [config, setConfig] = useState(null)
   const [prods, setProds] = useState([])
   const [lineas, setLineas] = useState([])
@@ -110,7 +123,7 @@ export default function PublicCatalogPage({ onIntranet }) {
           .eq('empresa_id', cfg.empresa_id).eq('activo', true).order('por_defecto', { ascending: false }).order('nombre')
         // Si la web muestra solo su línea, el menú también (no mostrar líneas vacías)
         setLineas((!cfg.mostrar_todas_lineas && cfg.linea_id) ? (lns || []).filter(l => String(l.id) === String(cfg.linea_id)) : (lns || []))
-        let q = supabase.from('productos').select('*,categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre),fotos_producto(url,tipo,orden,created_at)')
+        let q = supabase.from('productos').select(COLS_WEB + ',categorias(nombre),lineas(nombre),origenes(whatsapp,es_consignante,nombre),fotos_producto(url,tipo,orden,created_at)')
           .eq('empresa_id', cfg.empresa_id)
           .eq('activo', true).eq('oculto', false).eq('mostrar_en_web', true)
           .order('created_at', { ascending: false })
@@ -126,7 +139,7 @@ export default function PublicCatalogPage({ onIntranet }) {
 
       // Diseño básico (El Miau): solo la línea del subdominio
       const { data: ps } = await supabase
-        .from('productos').select('*,categorias(nombre),origenes(whatsapp,es_consignante,nombre)')
+        .from('productos').select(COLS_WEB + ',categorias(nombre),origenes(whatsapp,es_consignante,nombre)')
         .eq('empresa_id', cfg.empresa_id).eq('linea_id', cfg.linea_id)
         .eq('activo', true).eq('oculto', false).order('created_at', { ascending: false })
       setProds((ps || []).filter(p => p.cantidad > 0 || p.sin_stock || p.es_catalogo))
