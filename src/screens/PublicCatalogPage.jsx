@@ -296,7 +296,9 @@ export default function PublicCatalogPage({ onIntranet }) {
     <>
       <CarritoPage carrito={carrito} config={config}
         onVolver={() => setVerCarrito(false)}
-        onPedidoEnviado={() => { setCarrito([]); setVerCarrito(false) }} />
+        onPedidoEnviado={() => { setCarrito([]); setVerCarrito(false) }}
+        onQuitar={(id) => setCarrito(prev => prev.filter(i => i.id !== id))}
+        onVaciar={() => { setCarrito([]); setVerCarrito(false) }} />
       {visorCat}
     </>
   )

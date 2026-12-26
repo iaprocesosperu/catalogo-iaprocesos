@@ -5,7 +5,9 @@ const DPTOS = ['Ica', 'Lima', 'Arequipa', 'Cusco', 'Piura', 'La Libertad', 'Lamb
 const PROVINCIAS = { 'Ica': ['Ica', 'Chincha', 'Pisco', 'Nazca', 'Palpa'], 'Lima': ['Lima', 'Huaura', 'Cañete', 'Huarochirí', 'Yauyos', 'Barranca', 'Cajatambo', 'Huaral', 'Oyón'], 'Arequipa': ['Arequipa', 'Camaná', 'Caravelí', 'Castilla', 'Caylloma', 'Condesuyos', 'Islay', 'La Unión'] }
 const DISTRITOS = { 'Nazca': ['Nazca', 'Marcona', 'Changuillo', 'El Ingenio', 'Vista Alegre'], 'Ica': ['Ica', 'La Tinguiña', 'Los Aquijes', 'Ocucaje', 'Pachacútec', 'Parcona', 'Pueblo Nuevo', 'Salas', 'San José de los Molinos', 'San Juan Bautista', 'Santiago', 'Subtanjalla', 'Tate', 'Yauca del Rosario'], 'Chincha': ['Chincha Alta', 'Chincha Baja', 'El Carmen', 'Grocio Prado', 'Sunampe', 'Tambo de Mora'], 'Lima': ['Lima', 'Miraflores', 'San Isidro', 'Surco', 'La Molina', 'San Borja', 'Barranco', 'Chorrillos', 'Ate', 'San Juan de Lurigancho', 'San Martín de Porres', 'Los Olivos', 'Comas', 'Independencia', 'Carabayllo', 'Puente Piedra', 'Villa El Salvador', 'Villa María del Triunfo', 'San Juan de Miraflores', 'Lince', 'Pueblo Libre', 'Jesús María', 'Breña', 'Rímac', 'El Agustino', 'Santa Anita', 'San Luis', 'La Victoria', 'Magdalena del Mar', 'San Miguel'] }
 
-export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado }) {
+export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado, onQuitar, onVaciar }) {
+  const [verIdx, setVerIdx] = useState(null) // prenda del carrito abierta en el visor (para navegar entre ellas)
+  const toqueX = useRef(null)
   const C = config?.color_primario || '#C5A55A'
   const C2 = config?.color_secundario || '#2D7D7D'
 
@@ -197,6 +199,20 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
     </div>
   )
 
+  // Carrito vacío (por ejemplo, después de quitar todo)
+  if (!enviado && carrito.length === 0) return (
+    <div style={{ minHeight: '100vh', background: '#FFFDF7', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
+      <p style={{ fontSize: 56, margin: 0 }}>🛒</p>
+      <h2 style={{ color: C, fontSize: 20, fontWeight: 900, margin: '10px 0 18px' }}>Tu carrito está vacío</h2>
+      <button onClick={onVolver} style={{ padding: '13px 28px', borderRadius: 12, border: 'none', background: C, color: '#fff', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>Seguir comprando</button>
+    </div>
+  )
+
+  const quitar = (item) => { if (confirm('¿Quitar "' + item.nombre + '" del carrito?')) { onQuitar?.(item.id); setVerIdx(null) } }
+  const vaciar = () => { if (confirm('¿Vaciar el carrito? Se quitarán todas las prendas.')) onVaciar?.() }
+  const itemVer = verIdx != null ? carrito[verIdx] : null
+  const moverVer = (d) => setVerIdx(i => (i + d + carrito.length) % carrito.length)
+
   return (
     <div style={{ minHeight: '100vh', background: '#FFFDF7', fontFamily: 'system-ui, sans-serif' }}>
       {/* Header */}
@@ -214,13 +230,20 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
         <div style={{ background: '#fff', borderRadius: 14, overflow: 'hidden', marginBottom: 14, border: '1px solid #eee' }}>
           {carrito.map((item, idx) => (
             <div key={item.id} style={{ padding: '12px 14px', borderBottom: idx < carrito.length - 1 ? '1px solid #f5f5f5' : 'none', display: 'flex', alignItems: 'center', gap: 10 }}>
-              {item.foto_url && <img src={item.foto_url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8, flexShrink: 0 }} />}
-              <div style={{ flex: 1 }}>
+              {item.foto_url && <img src={item.foto_url} alt="" onClick={() => setVerIdx(idx)} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, flexShrink: 0, cursor: 'pointer' }} />}
+              <div style={{ flex: 1, cursor: 'pointer' }} onClick={() => setVerIdx(idx)}>
                 <p style={{ fontSize: 13, fontWeight: 700, margin: 0 }}>{item.nombre}</p>
                 <p style={{ fontSize: 11, color: '#999', margin: '2px 0 0' }}>{item.cantidad} × S/{item.precio_venta} = <strong style={{ color: C }}>S/{(item.precio_venta * item.cantidad).toFixed(2)}</strong></p>
+                <p style={{ fontSize: 11, color: C, margin: '2px 0 0', fontWeight: 600 }}>👁 Ver prenda</p>
               </div>
+              {onQuitar && <button onClick={() => quitar(item)} aria-label="Quitar del carrito" style={{ border: '1px solid #f3c4c4', background: '#fff5f5', color: '#c62828', borderRadius: 8, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}>✕ Quitar</button>}
             </div>
           ))}
+          {onVaciar && (
+            <div style={{ padding: '8px 14px', textAlign: 'right', borderTop: '1px solid #f5f5f5' }}>
+              <button onClick={vaciar} style={{ border: 'none', background: 'none', color: '#c62828', fontSize: 13, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>🗑️ Vaciar carrito</button>
+            </div>
+          )}
           <div style={{ padding: '12px 14px', background: C, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{carrito.reduce((s, i) => s + i.cantidad, 0)} productos</span>
             <span style={{ color: '#fff', fontSize: 20, fontWeight: 900 }}>Total S/{total.toFixed(2)}</span>
@@ -379,6 +402,26 @@ export default function CarritoPage({ carrito, config, onVolver, onPedidoEnviado
           {enviando ? '⏳ Enviando pedido...' : `✅ Confirmar pedido · S/${total.toFixed(2)}`}
         </button>
       </div>
+      {/* Visor de las prendas del carrito: ‹ › o deslizar para pasar de una a otra */}
+      {itemVer && (
+        <div onClick={() => setVerIdx(null)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.9)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          onTouchStart={e => { toqueX.current = e.touches[0].clientX }}
+          onTouchEnd={e => { if (toqueX.current == null) return; const dx = e.changedTouches[0].clientX - toqueX.current; toqueX.current = null; if (Math.abs(dx) > 50 && carrito.length > 1) moverVer(dx < 0 ? 1 : -1) }}>
+          <button onClick={() => setVerIdx(null)} aria-label="Cerrar" style={{ position: 'absolute', top: 14, right: 14, width: 42, height: 42, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 20, fontWeight: 900, cursor: 'pointer' }}>✕</button>
+          {carrito.length > 1 && <>
+            <button onClick={e => { e.stopPropagation(); moverVer(-1) }} aria-label="Anterior" style={{ position: 'absolute', left: 10, top: '45%', width: 44, height: 44, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>‹</button>
+            <button onClick={e => { e.stopPropagation(); moverVer(1) }} aria-label="Siguiente" style={{ position: 'absolute', right: 10, top: '45%', width: 44, height: 44, borderRadius: '50%', border: 'none', background: '#fff', fontSize: 24, fontWeight: 800, cursor: 'pointer' }}>›</button>
+          </>}
+          <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 16, maxWidth: 420, width: '100%', overflow: 'hidden' }}>
+            {itemVer.foto_url && <img src={itemVer.foto_url} alt="" style={{ width: '100%', maxHeight: '55vh', objectFit: 'contain', background: '#fff', display: 'block' }} />}
+            <div style={{ padding: '12px 16px 16px' }}>
+              <p style={{ fontSize: 15, fontWeight: 800, margin: 0 }}>{itemVer.nombre}</p>
+              <p style={{ fontSize: 14, color: C, fontWeight: 800, margin: '4px 0 12px' }}>{itemVer.cantidad} × S/{itemVer.precio_venta} = S/{(itemVer.precio_venta * itemVer.cantidad).toFixed(2)}</p>
+              {onQuitar && <button onClick={() => quitar(itemVer)} style={{ width: '100%', padding: 11, borderRadius: 10, border: '1px solid #f3c4c4', background: '#fff5f5', color: '#c62828', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar del carrito</button>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
